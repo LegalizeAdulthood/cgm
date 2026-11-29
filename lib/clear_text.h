@@ -71,9 +71,9 @@ public:
     void colorTable(int startIndex, std::vector<Color> const &colors) override;
 
 private:
-    void flushBuffer() override;
-    void appendBufferByte(char chr);
-    void writeString(const char *string);
+    void finishLine();
+    void appendBufferByte(char value);
+    void writeString(const char *text);
     void startElement(int elemClass, int elemCode);
     void flushElement();
     void writeQuotedString(const char *cptr, int slen);

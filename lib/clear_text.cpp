@@ -38,35 +38,40 @@ ClearTextMetafileWriter::ClearTextMetafileWriter(int fd)
 {
 }
 
-void ClearTextMetafileWriter::flushBuffer()
+void ClearTextMetafileWriter::finishLine()
 {
     if (m_outputIndex != 0)
     {
-        m_output[m_outputIndex++] = '\n';
-    }
-    MetafileStreamWriter::flushBuffer();
-}
-
-void ClearTextMetafileWriter::appendBufferByte(char chr)
-{
-    if (m_outputIndex >= cgmt_recl)
+        appendBufferByte('\n');
         flushBuffer();
-
-    m_output[m_outputIndex++] = chr;
-    m_output[m_outputIndex] = '\0';
+    }
 }
 
-void ClearTextMetafileWriter::writeString(const char *string)
+void ClearTextMetafileWriter::appendBufferByte(char value)
 {
-    if ((int) (m_outputIndex + strlen(string)) >= cgmt_recl)
+    if (m_outputIndex == max_buffer)
     {
         flushBuffer();
-        strcpy(m_output, "   ");
-        m_outputIndex = 3;
     }
 
-    strcat(m_output, string);
-    m_outputIndex = m_outputIndex + static_cast<int>(strlen(string));
+    m_output[m_outputIndex++] = value;
+}
+
+void ClearTextMetafileWriter::writeString(const char *text)
+{
+    if (m_outputIndex != 0 && m_outputIndex + strlen(text) >= cgmt_recl)
+    {
+        finishLine();
+        for (int column = 0; column < 3; ++column)
+        {
+            appendBufferByte(' ');
+        }
+    }
+
+    for (; *text; ++text)
+    {
+        appendBufferByte(*text);
+    }
 }
 
 void ClearTextMetafileWriter::startElement(int elemClass, int elemCode)
@@ -78,7 +83,7 @@ void ClearTextMetafileWriter::flushElement()
 {
     const char terminator = ';'; /* std. terminator character: ; or / */
     appendBufferByte(terminator);
-    flushBuffer();
+    finishLine();
 }
 
 void ClearTextMetafileWriter::writeQuotedString(const char *cptr, int slen)
@@ -179,8 +184,6 @@ void ClearTextMetafileWriter::endMetafile()
     startElement(0, (int) E_Mf);
 
     flushElement();
-
-    flushBuffer();
 }
 
 void ClearTextMetafileWriter::beginPicture(char const *identifier)
@@ -347,6 +350,7 @@ void ClearTextMetafileWriter::metafileElementList()
     appendBufferByte(' ');
     appendBufferByte(quoteChar);
 
+    // The element names inside this string are separated by whitespace.
     for (int i = 2; i < 2 * n_melements; i += 2)
     {
         writeString(cgmt_cptr[element_list[i]][element_list[i + 1]]);
@@ -548,7 +552,7 @@ void ClearTextMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int>
 
     for (int iy = 0; iy < ny; iy++)
     {
-        flushBuffer();
+        finishLine();
 
         for (int ix = 0; ix < nx; ix++)
         {

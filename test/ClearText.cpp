@@ -76,6 +76,33 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes metafile descriptio
     REQUIRE(stream.str() == "MFDesc \"this is a foo widget\";\n");
 }
 
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text keeps doubled quotes together in a long description", "[clear-text][formatting]")
+{
+    const int prefixLength = GENERATE(69, 491);
+    CAPTURE(prefixLength);
+    const std::string prefix(prefixLength, 'x');
+    const std::string suffix(1200, 'y');
+    const std::string description = prefix + '"' + suffix;
+    const std::string expected = "MFDesc \"" + prefix + "\"\"" + suffix + "\";\nEndMF;\n";
+
+    writer->metafileDescription(description.c_str());
+    writer->endMetafile();
+
+    REQUIRE(stream.str() == expected);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text preserves format effectors in a font name", "[clear-text][formatting]")
+{
+    using namespace std::string_literals;
+
+    const std::string name = "alpha\0\t%_$,;/'\r\nbeta"s;
+    const std::string expected = "FontList \"alpha\0\t%_$,;/'\r\nbeta\";\n"s;
+
+    writer->fontList({name});
+
+    REQUIRE(stream.str() == expected);
+}
+
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes the VDC type", "[clear-text]")
 {
     using Case = ClearTextCase<cgm::VdcType>;
@@ -275,6 +302,19 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes polyline", "[clear-
 }
 
 // disjoint polyline
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text wraps a long point list between operands", "[clear-text][formatting]")
+{
+    const std::vector<cgm::Point<int>> points(20, {123, 456});
+    const std::string expected =
+        "Line 123,456 123,456 123,456 123,456 123,456 123,456 123,456 123,456 123,456\n"
+        "    123,456 123,456 123,456 123,456 123,456 123,456 123,456 123,456 123,456\n"
+        "    123,456 123,456;\n";
+
+    writer->polyline(points);
+
+    REQUIRE(stream.str() == expected);
+}
+
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes polymarker", "[clear-text]")
 {
     const std::vector<cgm::Point<int>> points{{10, 10}, {20, 20}};
