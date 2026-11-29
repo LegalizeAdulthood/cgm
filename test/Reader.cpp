@@ -1,5 +1,7 @@
 #include <cgm/reader.h>
 
+#include "../lib/reader_numeric.h"
+
 #include <catch2/catch.hpp>
 
 #include <sstream>
@@ -275,6 +277,35 @@ TEST_CASE("Unterminated clear-text strings and comments report their EOF locatio
     CHECK(error.location.column == 5);
     REQUIRE(error.element.has_value());
     CHECK(error.element->elementId == 1);
+}
+
+TEST_CASE("The clear-text integer parser decodes decimal and based operands", "[reader]")
+{
+    const auto fixture = GENERATE(table<std::string_view, std::int64_t>({
+        {"0", 0}, {"+10", 10}, {"-16#FF", -255}, {"2#1010", 10}, {"16#f", 15},
+        {"-9223372036854775808", INT64_MIN}, {"9223372036854775807", INT64_MAX}
+    }));
+
+    const std::optional<std::int64_t> value = cgm::detail::clearInteger(std::get<0>(fixture));
+
+    CHECK(value == std::get<1>(fixture));
+}
+
+TEST_CASE("The clear-text integer parser rejects incomplete or out-of-range operands", "[reader]")
+{
+    const std::string_view input = GENERATE("", "+", "2#102", "17#1", "1#0",
+        "16#", "02#1", "123X", "9223372036854775808", "-9223372036854775809", "1,000");
+
+    CHECK_THROWS_AS(cgm::detail::clearInteger(input), std::invalid_argument);
+}
+
+TEST_CASE("The clear-text integer parser preserves omitted operands", "[reader]")
+{
+    const std::optional<std::string_view> input;
+
+    const std::optional<std::int64_t> value = cgm::detail::clearInteger(input);
+
+    CHECK_FALSE(value.has_value());
 }
 
 // Reader tests

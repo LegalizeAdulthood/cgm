@@ -2,6 +2,7 @@ add_library(cgm
     include/cgm/cgm.h
     include/cgm/reader.h
     reader.cpp
+  reader_numeric.h
     include/cgm/builder.h
     include/cgm/mows.h
     binary.h
