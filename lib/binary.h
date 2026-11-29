@@ -64,6 +64,7 @@ public:
     void polygon(const std::vector<Point<int>> &points) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid) override;
+    void cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
     void lineType(int value) override;
     void lineWidth(float value) override;

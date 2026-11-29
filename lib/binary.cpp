@@ -1017,6 +1017,40 @@ void BinaryMetafileWriter::writePackedCellArray(Point<int> p, Point<int> q, Poin
     flushBuffer();
 }
 
+void BinaryMetafileWriter::cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid)
+{
+    const int width = rasterWidth(grid.localPrecision);
+    if (!gridCellCount(grid.columns, grid.rows) || grid.runs.size() != static_cast<std::size_t>(grid.rows))
+        throw std::invalid_argument("Invalid run-length cell array dimensions");
+    for (const std::vector<ColorRun> &row : grid.runs)
+    {
+        int remaining = grid.columns;
+        for (const ColorRun &run : row)
+        {
+            if (run.count <= 0 || run.count > remaining)
+                throw std::invalid_argument("Invalid cell run count");
+            remaining -= run.count;
+            validateRasterColor(run.color, rasterLimit(width));
+        }
+        if (remaining != 0)
+            throw std::invalid_argument("Cell runs do not fill their row");
+    }
+
+    writeCellHeader(p, q, r, grid.columns, grid.rows, grid.localPrecision, 0);
+    RasterBitWriter bits([this](unsigned int octet) { writeByte(octet); });
+    for (int row = 0; row < grid.rows; ++row)
+    {
+        for (const ColorRun &run : grid.runs[row])
+        {
+            bits.write(run.count, m_intPrecision);
+            bits.writeColor(run.color, width);
+        }
+        bits.finishRow(row != grid.rows - 1);
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid)
 {
     writePackedCellArray(p, q, r, grid, false);

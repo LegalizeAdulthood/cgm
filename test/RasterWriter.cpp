@@ -42,4 +42,26 @@ TEST_CASE_METHOD(RasterBinaryWriter, "Counted cell arrays reject bad dimensions 
     CHECK(stream.str().empty());
 }
 
+TEST_CASE_METHOD(RasterBinaryWriter, "Binary cell runs keep cell counts adjacent to sub-octet colours", "[raster]")
+{
+    const cgm::ColorRunGrid grid{3, 2, 2, {
+        {{1, cgm::ColorIndex{1}}, {2, cgm::ColorIndex{2}}}, {{3, cgm::ColorIndex{3}}}}};
+
+    writer->cellArrayRuns({0, 0}, {3, 2}, {3, 0}, grid);
+
+    CHECK(stream.str() ==
+        "\x41\x3d\x00\x00\x00\x00\x00\x03\x00\x02\x00\x03\x00\x00\x00\x03\x00\x02\x00\x02\x00\x00"
+        "\x00\x01\x40\x00\xa0\x00\x00\x03\xc0\x00"s);
+}
+
+TEST_CASE_METHOD(RasterBinaryWriter, "Binary cell runs reject invalid counts without writing", "[raster]")
+{
+    const int count = GENERATE(-1, 0, 1, 3);
+    const cgm::ColorRunGrid grid{2, 1, 0, {{{count, cgm::ColorIndex{1}}}}};
+
+    CHECK_THROWS_AS(writer->cellArrayRuns({0, 0}, {2, 1}, {2, 0}, grid), std::invalid_argument);
+
+    CHECK(stream.str().empty());
+}
+
 // Raster writer tests

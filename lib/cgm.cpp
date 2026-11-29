@@ -187,6 +187,11 @@ void MetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const C
     throw std::logic_error("Counted cell arrays are unsupported by this writer");
 }
 
+void MetafileWriter::cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid)
+{
+    throw std::logic_error("Run-length cell arrays are unsupported by this writer");
+}
+
 void MetafileWriter::lineColor(ColorValue color)
 {
     throw std::logic_error("Typed colour operands are unsupported by this writer");

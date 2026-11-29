@@ -205,6 +205,20 @@ struct ColorGrid
     std::vector<ColorValue> cells;
 };
 
+struct ColorRun
+{
+    int count;
+    ColorValue color;
+};
+
+struct ColorRunGrid
+{
+    int columns;
+    int rows;
+    std::uint32_t localPrecision;
+    std::vector<std::vector<ColorRun>> runs;
+};
+
 struct Color
 {
     float red;
@@ -273,6 +287,7 @@ public:
     virtual void polygon(const std::vector<Point<int>> &points) = 0;
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);
     virtual void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid);
+    virtual void cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid);
     virtual void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) = 0;
     virtual void lineType(int value) = 0;
     virtual void lineWidth(float value) = 0;
