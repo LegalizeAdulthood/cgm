@@ -70,6 +70,13 @@ private:
     VdcRectangle defaultClipRectangle() const;
     ClipIndicator clearClipIndicator(const std::vector<ClearToken> &parameters) const;
     ClipIndicator binaryClipIndicator(const std::vector<std::uint8_t> &data) const;
+    SizeSpecification setSizeMode(int id, SpecificationMode mode);
+    SizeSpecification clearSizeMode(int id, const std::vector<ClearToken> &parameters);
+    AttributeSize clearSize(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const;
+    AttributeSize binarySize(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const;
+    AttributeSize size(SizeAttribute attribute, NumericOperand value) const;
+    RealVdcCoordinate binaryReal(const std::vector<std::uint8_t> &data, std::size_t &position,
+        BinaryRealPrecision precision) const;
     PictureScaling clearScaling(const std::vector<ClearToken> &parameters) const;
     PictureScaling binaryScaling(const std::vector<std::uint8_t> &data) const;
     double binaryFloating(const std::vector<std::uint8_t> &data, std::size_t &position, int width) const;
@@ -122,6 +129,9 @@ private:
     int m_requiredElementListVersion = 1;
     int m_integerWidth = 16;
     int m_scalingWidth = 32;
+    BinaryRealPrecision m_generalRealPrecision = defaultBinaryVdcRealPrecision;
+    ClearTextRealPrecision m_generalClearRealPrecision{-32767.0, 32767.0, 4};
+    std::array<SpecificationMode, 3> m_sizeModes{};
     int m_indexWidth = 16;
     VdcType m_vdcType = VdcType::Integer;
     int m_vdcIntegerWidth = 16;
@@ -274,6 +284,17 @@ ClearToken StreamReader::clearToken()
     }
 }
 
+std::optional<SizeAttribute> sizeAttribute(int id)
+{
+    if (id == LWidth)
+        return SizeAttribute::LineWidth;
+    if (id == MSize)
+        return SizeAttribute::MarkerSize;
+    if (id == EdWidth)
+        return SizeAttribute::EdgeWidth;
+    return std::nullopt;
+}
+
 Element StreamReader::nextClear()
 {
     m_element.reset();
@@ -318,13 +339,21 @@ Element StreamReader::nextClear()
         case IndexPrec:
             return IndexPrecision{clearIntegerRange(parameters)};
         case RealPrec:
-            return GeneralRealPrecision{clearRealPrecision(parameters)};
+            m_generalClearRealPrecision = clearRealPrecision(parameters);
+            return GeneralRealPrecision{m_generalClearRealPrecision};
         case MfElList:
             return metafileElementList(clearElementList(clearString(parameters)));
         }
     }
     if (m_element->elementClass == 2 && id == ScalMode)
         return clearScaling(parameters);
+    if (m_element->elementClass == 2 && isSizeSpecificationModeElement(id))
+        return clearSizeMode(id, parameters);
+    if (m_element->elementClass == 5)
+    {
+        if (const std::optional<SizeAttribute> attribute = sizeAttribute(id))
+            return clearSize(*attribute, parameters);
+    }
     if (m_element->elementClass == 2 && id == vdcExtent)
         return VdcExtent{rectangle(clearPointList(parameters, 2))};
     if (m_element->elementClass == 3)
@@ -535,6 +564,73 @@ VdcRectangle StreamReader::defaultClipRectangle() const
     return RealVdcRectangle{{{0.0, 0.0}, {1.0, 1.0}}};
 }
 
+SizeSpecification StreamReader::setSizeMode(int id, SpecificationMode mode)
+{
+    if (!supportsSizeSpecificationMode(mode, m_metafileVersion))
+        fail(ReadErrorKind::Malformed, "Size specification mode is invalid for this metafile version");
+    const SizeAttribute attribute = static_cast<SizeAttribute>(id - LWidSpecMode);
+    m_sizeModes[static_cast<std::size_t>(attribute)] = mode;
+    return {attribute, mode};
+}
+
+SizeSpecification StreamReader::clearSizeMode(int id, const std::vector<ClearToken> &parameters)
+{
+    if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected one size specification mode");
+    static const std::string_view names[] = {"ABS", "SCALED", "FRACTIONAL", "MM"};
+    for (std::size_t i = 0; i < std::size(names); ++i)
+    {
+        if (parameters.front().text == names[i])
+            return setSizeMode(id, static_cast<SpecificationMode>(i));
+    }
+    fail(ReadErrorKind::Malformed, "Invalid clear-text size specification mode");
+}
+
+AttributeSize StreamReader::clearSize(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const
+{
+    if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected one clear-text size operand");
+    const ClearToken &token = parameters.front();
+    const SpecificationMode mode = m_sizeModes[static_cast<std::size_t>(attribute)];
+    if (mode == SpecificationMode::Absolute && m_vdcType == VdcType::Integer)
+        return size(attribute, clearVdcCoordinate(token));
+    if (mode == SpecificationMode::Absolute)
+        return size(attribute, std::get<double>(clearRealVdcCoordinate(token)));
+
+    const double value = clearReal(token);
+    if (value < m_generalClearRealPrecision.minimum || value > m_generalClearRealPrecision.maximum)
+        fail(ReadErrorKind::Malformed, "Size is outside the declared real range");
+    return size(attribute, value);
+}
+
+AttributeSize StreamReader::binarySize(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const
+{
+    const SpecificationMode mode = m_sizeModes[static_cast<std::size_t>(attribute)];
+    if (mode == SpecificationMode::Absolute && m_vdcType == VdcType::Integer)
+        return size(attribute, binarySingleInteger(data, m_vdcIntegerWidth));
+
+    std::size_t position = 0;
+    const BinaryRealPrecision precision = mode == SpecificationMode::Absolute
+        ? m_vdcRealPrecision : m_generalRealPrecision;
+    const RealVdcCoordinate coordinate = binaryReal(data, position, precision);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected binary size operands");
+    return size(attribute, std::visit([](auto value) -> NumericOperand { return value; }, coordinate));
+}
+
+AttributeSize StreamReader::size(SizeAttribute attribute, NumericOperand value) const
+{
+    const bool negative = std::visit([](auto operand) {
+        if constexpr (std::is_same_v<decltype(operand), FixedPointReal>)
+            return operand.whole < 0;
+        else
+            return operand < 0;
+    }, value);
+    if (negative)
+        fail(ReadErrorKind::Malformed, "Size must be nonnegative");
+    return {attribute, m_sizeModes[static_cast<std::size_t>(attribute)], value};
+}
+
 PictureScaling StreamReader::clearScaling(const std::vector<ClearToken> &parameters) const
 {
     std::size_t position = 0;
@@ -669,7 +765,8 @@ void StreamReader::validatePlacement() const
             fail(ReadErrorKind::Malformed, "Duplicate required metafile descriptor");
     }
     else if (elementClass == 2)
-        valid = m_phase == Phase::PictureDescriptor;
+        valid = m_phase == Phase::PictureDescriptor
+            || (m_phase == Phase::PictureBody && m_metafileVersion >= 2 && isSizeSpecificationModeElement(id));
     else if (elementClass >= 3 && elementClass <= 5)
         valid = m_phase == Phase::PictureBody;
 
@@ -703,6 +800,7 @@ BeginPicture StreamReader::beginPicture(std::string identifier)
     requireDescriptor();
     m_phase = Phase::PictureDescriptor;
     m_vdcIntegerWidth = 16;
+    m_sizeModes.fill(SpecificationMode::Scaled);
     m_vdcRealPrecision = defaultBinaryVdcRealPrecision;
     m_vdcIntegerRange = {-32767, 32767};
     m_clearVdcRealPrecision = defaultClearVdcRealPrecision;
@@ -853,9 +951,15 @@ VdcPointList StreamReader::binaryPointList(const std::vector<std::uint8_t> &data
 RealVdcCoordinate StreamReader::binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
     std::size_t &position) const
 {
-    const int firstWidth = m_vdcRealPrecision.exponentOrWholeWidth;
-    const int secondWidth = m_vdcRealPrecision.fractionWidth;
-    if (m_vdcRealPrecision.representation == RealPrecision::Fixed)
+    return binaryReal(data, position, m_vdcRealPrecision);
+}
+
+RealVdcCoordinate StreamReader::binaryReal(const std::vector<std::uint8_t> &data, std::size_t &position,
+    BinaryRealPrecision precision) const
+{
+    const int firstWidth = precision.exponentOrWholeWidth;
+    const int secondWidth = precision.fractionWidth;
+    if (precision.representation == RealPrecision::Fixed)
     {
         const std::int32_t whole = static_cast<std::int32_t>(binaryInteger(data, position, firstWidth));
         const std::uint32_t fraction = static_cast<std::uint32_t>(binaryBits(data, position, secondWidth));
@@ -1031,6 +1135,7 @@ Element StreamReader::nextBinary()
         case RealPrec:
         {
             const BinaryRealPrecision precision = binaryRealPrecision(data);
+            m_generalRealPrecision = precision;
             if (precision.representation == RealPrecision::Floating)
                 m_scalingWidth = precision.exponentOrWholeWidth + precision.fractionWidth;
             return GeneralRealPrecision{precision};
@@ -1041,6 +1146,18 @@ Element StreamReader::nextBinary()
     }
     if (m_element->elementClass == 2 && id == ScalMode)
         return binaryScaling(data);
+    if (m_element->elementClass == 2 && isSizeSpecificationModeElement(id))
+    {
+        const std::int64_t mode = binarySingleInteger(data, 16);
+        if (mode < 0 || mode > 3)
+            fail(ReadErrorKind::Malformed, "Invalid binary size specification mode");
+        return setSizeMode(id, static_cast<SpecificationMode>(mode));
+    }
+    if (m_element->elementClass == 5)
+    {
+        if (const std::optional<SizeAttribute> attribute = sizeAttribute(id))
+            return binarySize(*attribute, data);
+    }
     if (m_element->elementClass == 2 && id == vdcExtent)
         return VdcExtent{rectangle(binaryPointList(data, 2))};
     if (m_element->elementClass == 3)

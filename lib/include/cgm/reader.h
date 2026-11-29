@@ -160,10 +160,27 @@ struct PictureScaling
     double factor;
 };
 
+enum class SizeAttribute { LineWidth, MarkerSize, EdgeWidth };
+
+using NumericOperand = std::variant<std::int64_t, double, FixedPointReal>;
+
+struct SizeSpecification
+{
+    SizeAttribute attribute;
+    SpecificationMode mode;
+};
+
+struct AttributeSize
+{
+    SizeAttribute attribute;
+    SpecificationMode mode;
+    NumericOperand value;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
-    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling>;
+    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 
