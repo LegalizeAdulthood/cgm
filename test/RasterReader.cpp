@@ -1,6 +1,7 @@
 #include "ReaderFixture.h"
 #include "WriterFixture.h"
 
+#include <cmath>
 #include <sstream>
 
 using namespace cgm_test;
@@ -16,14 +17,14 @@ const std::string &binaryCellHeader()
 }
 
 std::unique_ptr<cgm::MetafileReader> rasterReader(std::istringstream &stream, std::string command,
-    cgm::Encoding encoding = cgm::Encoding::Binary, std::string mode = {})
+    cgm::Encoding encoding = cgm::Encoding::Binary, std::string mode = {}, std::string vdc = {})
 {
     const bool binary = encoding == cgm::Encoding::Binary;
     stream.str((binary ? binaryMinimalDescriptor() : clearMinimalDescriptor())
-        + (binary ? "\x00\x62\x01p"s : "BEGPIC 'p';") + mode
+        + vdc + (binary ? "\x00\x62\x01p"s : "BEGPIC 'p';") + mode
         + (binary ? "\x00\x80"s : "BEGPICBODY;") + command);
     std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
-    readElements(*reader, mode.empty() ? 5 : 6);
+    readElements(*reader, 5 + !mode.empty() + !vdc.empty());
     return reader;
 }
 
@@ -156,6 +157,49 @@ TEST_CASE_METHOD(WriterFixture<cgm::Encoding::ClearText>, "Clear-text RGB cell a
     CHECK(array.grid.localPrecision == 300);
     CHECK(std::get<cgm::DirectColor>(array.grid.cells.front()).red == 300);
     CHECK(std::get<cgm::DirectColor>(array.grid.cells.back()).blue == 300);
+}
+
+TEST_CASE("Real VDC cell-array origins round trip in each row representation", "[raster]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool alternateRows = GENERATE(false, true);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    const cgm::RealVdcPoint p{0.25, 0.5};
+    const cgm::RealVdcPoint q{0.75, 1.0};
+    const cgm::RealVdcPoint r{0.75, 0.5};
+    const std::uint32_t precision = binary ? 2 : 7;
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->vdcType(cgm::VdcType::Real);
+    const std::string vdc = output.str();
+    output.str("");
+    if (!alternateRows)
+        writer->cellArrayReal(p, q, r, {2, 1, precision, {cgm::ColorIndex{1}, cgm::ColorIndex{1}}});
+    else if (binary)
+        writer->cellArrayRunsReal(p, q, r, {2, 1, precision, {{{2, cgm::ColorIndex{1}}}}});
+    else
+        writer->cellArrayRowsReal(p, q, r, {2, 1, precision, {{cgm::ColorIndex{1}}}});
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream, output.str(), encoding, {}, vdc);
+
+    const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
+
+    const auto coordinate = [binary](const cgm::RealVdcCoordinate &value) -> double {
+        if (!binary)
+            return std::get<double>(value);
+        const cgm::FixedPointReal fixed = std::get<cgm::FixedPointReal>(value);
+        return fixed.whole + std::ldexp(static_cast<double>(fixed.fraction), -32);
+    };
+    CHECK(coordinate(std::get<cgm::RealVdcPoint>(array.p).x) == 0.25);
+    CHECK(coordinate(std::get<cgm::RealVdcPoint>(array.p).y) == 0.5);
+    CHECK(coordinate(std::get<cgm::RealVdcPoint>(array.q).x) == 0.75);
+    CHECK(coordinate(std::get<cgm::RealVdcPoint>(array.q).y) == 1.0);
+    CHECK(coordinate(std::get<cgm::RealVdcPoint>(array.r).x) == 0.75);
+    CHECK(coordinate(std::get<cgm::RealVdcPoint>(array.r).y) == 0.5);
+    CHECK(array.grid.columns == 2);
+    CHECK(array.grid.rows == 1);
+    CHECK(array.grid.localPrecision == precision);
+    checkIndices(array.grid, {1, 1});
 }
 
 TEST_CASE("Packed cell array rejects a mismatched row length", "[raster]")

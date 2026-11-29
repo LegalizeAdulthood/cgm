@@ -1083,8 +1083,6 @@ ColorGrid StreamReader::clearRasterGrid(const std::vector<ClearToken> &parameter
 
 CellArray StreamReader::clearCellArray(const std::vector<ClearToken> &parameters) const
 {
-    if (m_vdcType != VdcType::Integer)
-        fail(ReadErrorKind::Unsupported, "Real VDC cell arrays are unsupported");
     std::size_t position = 0;
     return {clearVdcPoint(parameters, position, true), clearVdcPoint(parameters, position, true),
         clearVdcPoint(parameters, position, true), clearRasterGrid(parameters, position)};
@@ -1140,8 +1138,6 @@ void StreamReader::binaryCellRuns(RasterBitReader &bits, ColorGrid &grid, int wi
 
 CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) const
 {
-    if (m_vdcType != VdcType::Integer)
-        fail(ReadErrorKind::Unsupported, "Real VDC cell arrays are unsupported");
     std::size_t position = 0;
     CellArray array{binaryVdcPoint(data, position), binaryVdcPoint(data, position),
         binaryVdcPoint(data, position), {}};
