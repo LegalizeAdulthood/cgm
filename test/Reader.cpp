@@ -159,4 +159,51 @@ TEST_CASE("An incomplete binary string stays within its command", "[reader]")
     CHECK(stream.tellg() == std::streampos(4));
 }
 
+namespace
+{
+
+class NonSeekableBuffer : public std::streambuf
+{
+public:
+    explicit NonSeekableBuffer(std::string bytes) : m_bytes(std::move(bytes))
+    {
+        setg(m_bytes.data(), m_bytes.data(), m_bytes.data() + m_bytes.size());
+    }
+
+private:
+    std::string m_bytes;
+};
+
+}
+
+TEST_CASE("The reader stops at binary END METAFILE on a non-seekable stream", "[reader]")
+{
+    const std::string metafile = "\x00\x21\x00\x00\x00\x40"s;
+    NonSeekableBuffer buffer("!" + metafile + metafile);
+    std::istream stream(&buffer);
+    REQUIRE(stream.get() == '!');
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    REQUIRE(reader->next().has_value());
+
+    const cgm::Element end = reader->next().value();
+
+    CHECK(std::holds_alternative<cgm::EndMetafile>(end));
+    CHECK_FALSE(reader->next());
+    CHECK_FALSE(reader->next());
+    const std::unique_ptr<cgm::MetafileReader> following = cgm::createReader(stream, cgm::Encoding::Binary);
+    CHECK(std::holds_alternative<cgm::BeginMetafile>(following->next().value()));
+}
+
+TEST_CASE("Physical EOF before END METAFILE is truncation", "[reader]")
+{
+    std::istringstream stream("\x00\x21\x00\x00"s);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    REQUIRE(reader->next().has_value());
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Truncated);
+    CHECK(error.location.offset == 4);
+}
+
 // Reader tests

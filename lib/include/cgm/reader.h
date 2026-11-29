@@ -22,7 +22,11 @@ struct NoOp
     std::vector<std::uint8_t> data;
 };
 
-using Element = std::variant<BeginMetafile, NoOp>;
+struct EndMetafile
+{
+};
+
+using Element = std::variant<BeginMetafile, NoOp, EndMetafile>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

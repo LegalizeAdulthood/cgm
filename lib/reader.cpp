@@ -1,5 +1,6 @@
 #include <cgm/reader.h>
 
+#include <exception>
 #include <istream>
 
 namespace cgm
@@ -24,6 +25,7 @@ public:
     std::optional<Element> next() override;
 
 private:
+    Element nextBinary();
     unsigned int octet();
     std::string binaryString(const std::vector<std::uint8_t> &data) const;
     unsigned int binaryWord();
@@ -32,6 +34,8 @@ private:
     std::istream &m_stream;
     ReadLocation m_location;
     std::optional<ElementId> m_element;
+    std::exception_ptr m_failure;
+    bool m_finished = false;
 };
 
 [[noreturn]] void StreamReader::fail(ReadErrorKind kind, const char *message) const
@@ -100,6 +104,24 @@ std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data) co
 
 std::optional<Element> StreamReader::next()
 {
+    if (m_failure)
+        std::rethrow_exception(m_failure);
+    if (m_finished)
+        return std::nullopt;
+
+    try
+    {
+        return nextBinary();
+    }
+    catch (const ReadError &)
+    {
+        m_failure = std::current_exception();
+        throw;
+    }
+}
+
+Element StreamReader::nextBinary()
+{
     m_element.reset();
     const unsigned int header = binaryWord();
     m_element = ElementId{static_cast<int>(header >> 12), static_cast<int>((header >> 5) & 127)};
@@ -121,6 +143,13 @@ std::optional<Element> StreamReader::next()
 
     if (m_element->elementClass == 0 && m_element->elementId == 0)
         return NoOp{std::move(data)};
+    if (m_element->elementClass == 0 && m_element->elementId == 2)
+    {
+        if (!data.empty())
+            fail(ReadErrorKind::Malformed, "Unexpected END METAFILE parameters");
+        m_finished = true;
+        return EndMetafile{};
+    }
     if (m_element->elementClass != 0 || m_element->elementId != 1)
         fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
     return BeginMetafile{binaryString(data)};
