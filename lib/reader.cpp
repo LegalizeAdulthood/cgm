@@ -25,6 +25,7 @@ public:
 
 private:
     unsigned int octet();
+    std::string binaryString(const std::vector<std::uint8_t> &data) const;
     unsigned int binaryWord();
     [[noreturn]] void fail(ReadErrorKind kind, const char *message) const;
 
@@ -67,6 +68,36 @@ unsigned int StreamReader::binaryWord()
     return (high << 8) | octet();
 }
 
+std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data) const
+{
+    if (data.empty())
+        fail(ReadErrorKind::Malformed, "Missing binary string length");
+
+    std::size_t position = 1;
+    unsigned int count = data.front();
+    std::string value;
+    bool continued = count == 255;
+    do
+    {
+        if (continued)
+        {
+            if (data.size() - position < 2)
+                fail(ReadErrorKind::Malformed, "Incomplete binary string count");
+            count = (static_cast<unsigned int>(data[position]) << 8) | data[position + 1];
+            position += 2;
+            continued = (count & 32768) != 0;
+            count &= 32767;
+        }
+        if (count > data.size() - position)
+            fail(ReadErrorKind::Malformed, "Incomplete binary string data");
+        value.append(reinterpret_cast<const char *>(data.data() + position), count);
+        position += count;
+    } while (continued);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected data after binary string");
+    return value;
+}
+
 std::optional<Element> StreamReader::next()
 {
     m_element.reset();
@@ -92,9 +123,7 @@ std::optional<Element> StreamReader::next()
         return NoOp{std::move(data)};
     if (m_element->elementClass != 0 || m_element->elementId != 1)
         fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
-    if (data.empty() || data.front() != data.size() - 1)
-        fail(ReadErrorKind::Malformed, "Invalid BEGIN METAFILE string length");
-    return BeginMetafile{std::string(data.begin() + 1, data.end())};
+    return BeginMetafile{binaryString(data)};
 }
 
 }

@@ -132,4 +132,31 @@ TEST_CASE("Long binary commands report incomplete partitions", "[reader]")
     CHECK(error.location.offset == bytes.size());
 }
 
+TEST_CASE("Binary strings have their own continuation lengths", "[reader]")
+{
+    const auto fixture = GENERATE(table<std::string, std::string>({
+        {"\x00\x21\x00\x00"s, ""s},
+        {"\x00\x24\x03" "a\0b"s, "a\0b"s},
+        {"\x00\x26\xff\x00\x03" "abc"s, "abc"s},
+        {"\x00\x3f\x80\x02\xff\x80\x00\x07\x02" "ab" "\x00\x02" "c\0\x00"s, "abc\0"s}
+    }));
+    std::istringstream stream(std::get<0>(fixture));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+
+    const cgm::Element element = reader->next().value();
+
+    CHECK(std::get<cgm::BeginMetafile>(element).identifier == std::get<1>(fixture));
+}
+
+TEST_CASE("An incomplete binary string stays within its command", "[reader]")
+{
+    std::istringstream stream("\x00\x22\x05x\x00\x40"s);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+    CHECK(stream.tellg() == std::streampos(4));
+}
+
 // Reader tests
