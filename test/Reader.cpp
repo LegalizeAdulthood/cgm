@@ -412,4 +412,65 @@ TEST_CASE("The reader reports unsupported versions and commands", "[reader]")
     CHECK(error.element.has_value());
 }
 
+namespace
+{
+
+const std::string binaryPicture = "\x00\x62\x01p"s;
+const std::string binaryBody = "\x00\x80"s;
+const std::string binaryEndPicture = "\x00\xa0"s;
+const std::string clearPicture = "BEGPIC 'p';";
+const std::string clearBody = "BEGPICBODY;";
+const std::string clearEndPicture = "ENDPIC;";
+
+void readElements(cgm::MetafileReader &reader, int count)
+{
+    for (int i = 0; i < count; ++i)
+        REQUIRE(reader.next().has_value());
+}
+
+}
+
+TEST_CASE("The reader enters and leaves consecutive pictures", "[reader]")
+{
+    // ISO 8632-1, 6.11: picture descriptor and picture body are separate states.
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    const std::string descriptor = binary ? binaryBegin + binaryVersion + binaryList :
+        clearBegin + clearVersion + clearList;
+    const std::string picture = binary ? binaryPicture + binaryBody + binaryEndPicture :
+        clearPicture + clearBody + clearEndPicture;
+    std::istringstream stream(descriptor + picture + picture + (binary ? binaryEnd : clearEnd));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 3);
+
+    for (int i = 0; i < 2; ++i)
+    {
+        const cgm::Element begin = reader->next().value();
+        const cgm::Element body = reader->next().value();
+        const cgm::Element end = reader->next().value();
+
+        CHECK(std::get<cgm::BeginPicture>(begin).identifier == "p");
+        CHECK(std::holds_alternative<cgm::BeginPictureBody>(body));
+        CHECK(std::holds_alternative<cgm::EndPicture>(end));
+    }
+    CHECK(std::holds_alternative<cgm::EndMetafile>(reader->next().value()));
+}
+
+TEST_CASE("The reader rejects elements in the wrong picture state", "[reader]")
+{
+    const auto fixture = GENERATE(table<std::string, int>({
+        {clearPicture + clearEndPicture, 1},
+        {clearPicture + clearBody + "MFDESC 'late';", 2},
+        {clearBody, 0},
+        {clearPicture + clearEnd, 1}
+    }));
+    std::istringstream stream(clearBegin + clearVersion + clearList + std::get<0>(fixture));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    readElements(*reader, 3 + std::get<1>(fixture));
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
 // Reader tests

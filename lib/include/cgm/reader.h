@@ -41,8 +41,21 @@ struct MetafileElementList
     std::vector<ElementId> elements;
 };
 
+struct BeginPicture
+{
+    std::string identifier;
+};
+
+struct BeginPictureBody
+{
+};
+
+struct EndPicture
+{
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
-    MetafileElementList>;
+    MetafileElementList, BeginPicture, BeginPictureBody, EndPicture>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

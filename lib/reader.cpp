@@ -19,6 +19,8 @@ ReadError::ReadError(ReadErrorKind kind, ReadLocation location, std::optional<El
 namespace
 {
 
+enum class Phase { BeforeBegin, MetafileDescriptor, BetweenPictures, PictureDescriptor, PictureBody, Complete };
+
 enum class ClearKind { Word, String, Comma, LeftParen, RightParen, Terminator };
 
 struct ClearToken
@@ -55,6 +57,9 @@ private:
     void requireDescriptor() const;
     BeginMetafile beginMetafile(std::string identifier);
     EndMetafile endMetafile(bool hasParameters);
+    BeginPicture beginPicture(std::string identifier);
+    BeginPictureBody beginPictureBody(bool hasParameters);
+    EndPicture endPicture(bool hasParameters);
     MetafileVersion metafileVersion(std::int64_t version);
     MetafileElementList metafileElementList(MetafileElementList list);
     unsigned int octet();
@@ -68,8 +73,7 @@ private:
     ReadLocation m_location;
     std::optional<ElementId> m_element;
     std::exception_ptr m_failure;
-    bool m_finished = false;
-    bool m_begun = false;
+    Phase m_phase = Phase::BeforeBegin;
     bool m_hasVersion = false;
     bool m_hasElementList = false;
 };
@@ -229,10 +233,14 @@ Element StreamReader::nextClear()
     const int id = m_element->elementId;
     if (m_element->elementClass == 0)
     {
-        if (id == B_Mf)
-            return beginMetafile(clearString(parameters));
-        if (id == E_Mf)
-            return endMetafile(!parameters.empty());
+        switch (id)
+        {
+        case B_Mf: return beginMetafile(clearString(parameters));
+        case E_Mf: return endMetafile(!parameters.empty());
+        case B_Pic: return beginPicture(clearString(parameters));
+        case B_Pic_Body: return beginPictureBody(!parameters.empty());
+        case E_Pic: return endPicture(!parameters.empty());
+        }
     }
     if (m_element->elementClass == 1)
     {
@@ -321,12 +329,39 @@ void StreamReader::validatePlacement() const
     const int id = m_element->elementId;
     if (elementClass == 0 && id == No_Op)
         return;
-    const bool isBegin = elementClass == 0 && id == B_Mf;
-    if (isBegin == m_begun)
-        fail(ReadErrorKind::Malformed, "Misplaced BEGIN METAFILE");
-    if (elementClass == 1 && ((id == MfVersion && m_hasVersion) ||
-        (id == MfElList && m_hasElementList)))
-        fail(ReadErrorKind::Malformed, "Duplicate required metafile descriptor");
+    bool valid = m_phase != Phase::BeforeBegin;
+    if (elementClass == 0)
+    {
+        switch (id)
+        {
+        case B_Mf:
+            valid = m_phase == Phase::BeforeBegin;
+            break;
+        case E_Mf:
+        case B_Pic:
+            valid = m_phase == Phase::MetafileDescriptor || m_phase == Phase::BetweenPictures;
+            break;
+        case B_Pic_Body:
+            valid = m_phase == Phase::PictureDescriptor;
+            break;
+        case E_Pic:
+            valid = m_phase == Phase::PictureBody;
+            break;
+        }
+    }
+    else if (elementClass == 1)
+    {
+        valid = m_phase == Phase::MetafileDescriptor;
+        if ((id == MfVersion && m_hasVersion) || (id == MfElList && m_hasElementList))
+            fail(ReadErrorKind::Malformed, "Duplicate required metafile descriptor");
+    }
+    else if (elementClass == 2)
+        valid = m_phase == Phase::PictureDescriptor;
+    else if (elementClass >= 3 && elementClass <= 5)
+        valid = m_phase == Phase::PictureBody;
+
+    if (!valid)
+        fail(ReadErrorKind::Malformed, "CGM element is out of order");
 }
 
 void StreamReader::requireDescriptor() const
@@ -337,7 +372,7 @@ void StreamReader::requireDescriptor() const
 
 BeginMetafile StreamReader::beginMetafile(std::string identifier)
 {
-    m_begun = true;
+    m_phase = Phase::MetafileDescriptor;
     return BeginMetafile{std::move(identifier)};
 }
 
@@ -346,8 +381,31 @@ EndMetafile StreamReader::endMetafile(bool hasParameters)
     if (hasParameters)
         fail(ReadErrorKind::Malformed, "Unexpected END METAFILE parameters");
     requireDescriptor();
-    m_finished = true;
+    m_phase = Phase::Complete;
     return EndMetafile{};
+}
+
+BeginPicture StreamReader::beginPicture(std::string identifier)
+{
+    requireDescriptor();
+    m_phase = Phase::PictureDescriptor;
+    return BeginPicture{std::move(identifier)};
+}
+
+BeginPictureBody StreamReader::beginPictureBody(bool hasParameters)
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "Unexpected BEGIN PICTURE BODY parameters");
+    m_phase = Phase::PictureBody;
+    return BeginPictureBody{};
+}
+
+EndPicture StreamReader::endPicture(bool hasParameters)
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "Unexpected END PICTURE parameters");
+    m_phase = Phase::BetweenPictures;
+    return EndPicture{};
 }
 
 MetafileElementList StreamReader::metafileElementList(MetafileElementList list)
@@ -433,7 +491,7 @@ std::optional<Element> StreamReader::next()
 {
     if (m_failure)
         std::rethrow_exception(m_failure);
-    if (m_finished)
+    if (m_phase == Phase::Complete)
         return std::nullopt;
 
     try
@@ -480,6 +538,12 @@ Element StreamReader::nextBinary()
             return beginMetafile(binaryString(data));
         case E_Mf:
             return endMetafile(!data.empty());
+        case B_Pic:
+            return beginPicture(binaryString(data));
+        case B_Pic_Body:
+            return beginPictureBody(!data.empty());
+        case E_Pic:
+            return endPicture(!data.empty());
         }
     }
     if (m_element->elementClass == 1)
