@@ -90,6 +90,7 @@ public:
     void fillColor(ColorValue color) override;
     void hatchIndex(int value) override;
     void patternIndex(int value) override;
+    void colorTable(ColorIndex startIndex, const std::vector<DirectColor> &colors) override;
     void colorTable(int startIndex, std::vector<Color> const &colors) override;
 
 private:

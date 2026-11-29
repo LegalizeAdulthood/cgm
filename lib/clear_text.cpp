@@ -1060,17 +1060,19 @@ void ClearTextMetafileWriter::patternIndex(int value)
 
 void ClearTextMetafileWriter::colorTable(int startIndex, const std::vector<Color> &colors)
 {
-    const std::vector<std::array<std::uint32_t, 3>> mapped =
-        mapNormalizedColors(colors, m_colorComponentLimit);
-    startElement(5, (int) ColTab);
-    writeSignedInt(startIndex);
-    for (const std::array<std::uint32_t, 3> &color : mapped)
-    {
-        for (std::uint32_t component : color)
-        {
-            writeSignedInt(static_cast<int>(component));
-        }
-    }
+    colorTable(ColorIndex{checkedColorValue(startIndex)}, mapNormalizedColors(colors, m_colorComponentLimit));
+}
+
+void ClearTextMetafileWriter::colorTable(ColorIndex startIndex, const std::vector<DirectColor> &colors)
+{
+    validateColorTable(startIndex, colors.size(), m_colorIndexLimit);
+    for (DirectColor color : colors)
+        validateDirectColor(color, m_colorComponentLimit);
+
+    startElement(5, ColTab);
+    writeUnsignedColorValue(startIndex.value);
+    for (DirectColor color : colors)
+        writeDirectColor(color);
     flushElement();
 }
 

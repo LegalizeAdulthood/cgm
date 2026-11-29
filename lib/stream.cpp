@@ -3,6 +3,7 @@
 #include "gkscore.h"
 #include "impl.h"
 
+#include <algorithm>
 #include <iostream>
 #include <cstdlib>
 #include <cmath>
@@ -61,6 +62,17 @@ void MetafileStreamWriter::validateColorIndex(ColorIndex index, std::uint32_t pr
         throw std::out_of_range("Colour index exceeds the active limit");
 }
 
+void MetafileStreamWriter::validateColorTable(ColorIndex startIndex, std::size_t count,
+    std::uint32_t precisionLimit) const
+{
+    if (count == 0)
+        throw std::invalid_argument("A colour table requires at least one entry");
+    validateColorIndex(startIndex, precisionLimit);
+    const std::uint32_t limit = std::min(precisionLimit, m_maximumColorIndex.value_or(precisionLimit));
+    if (count - 1 > limit - startIndex.value)
+        throw std::out_of_range("Colour table ends outside the active index range");
+}
+
 void MetafileStreamWriter::validateDirectColor(DirectColor color, std::uint32_t precisionLimit)
 {
     if (color.red > precisionLimit || color.green > precisionLimit || color.blue > precisionLimit)
@@ -95,7 +107,7 @@ int MetafileStreamWriter::integerVdcSize(double value)
     return static_cast<int>(value);
 }
 
-std::vector<std::array<std::uint32_t, 3>> MetafileStreamWriter::mapNormalizedColors(
+std::vector<DirectColor> MetafileStreamWriter::mapNormalizedColors(
     const std::vector<Color> &colors, std::uint64_t componentLimit) const
 {
     for (std::size_t i = 0; i < m_colorMinimum.size(); ++i)
@@ -107,7 +119,7 @@ std::vector<std::array<std::uint32_t, 3>> MetafileStreamWriter::mapNormalizedCol
         }
     }
 
-    std::vector<std::array<std::uint32_t, 3>> mapped;
+    std::vector<DirectColor> mapped;
     mapped.reserve(colors.size());
     for (Color color : colors)
     {
@@ -122,7 +134,7 @@ std::vector<std::array<std::uint32_t, 3>> MetafileStreamWriter::mapNormalizedCol
             const double extent = m_colorMaximum[i] - m_colorMinimum[i];
             components[i] = static_cast<std::uint32_t>(m_colorMinimum[i] + extent * channels[i]);
         }
-        mapped.push_back(components);
+        mapped.push_back({components[0], components[1], components[2]});
     }
     return mapped;
 }

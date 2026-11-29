@@ -74,4 +74,45 @@ TEST_CASE("Colour arguments must match the writer's active selection mode", "[co
     CHECK(stream.str() == before);
 }
 
-// Colour writer tests
+TEST_CASE("Raw colour tables use full-width indices and unscaled components", "[color]")
+{
+    const bool binary = GENERATE(false, true);
+    std::ostringstream bytes;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(bytes, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    if (binary)
+    {
+        writer->colorPrecisionBinary(16);
+        writer->colorIndexPrecisionBinary(32);
+    }
+    else
+    {
+        writer->colorPrecisionClearText(65535);
+        writer->colorIndexPrecisionClearText(UINT32_MAX);
+    }
+    const std::string prefix = bytes.str();
+
+    writer->colorTable(cgm::ColorIndex{0xfffffffe}, {{100, 300, 500}, {600, 1024, 65535}});
+
+    const std::string expected = binary
+        ? "\x54\x50\xff\xff\xff\xfe\x00\x64\x01\x2c\x01\xf4\x02\x58\x04\x00\xff\xff"s
+        : "ColrTable 4294967294 100 300 500 600 1024 65535;\n"s;
+    CHECK(bytes.str() == prefix + expected);
+}
+
+TEST_CASE("Colour table bounds include the final index and all components", "[color]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool overflow = GENERATE(false, true);
+    std::ostringstream bytes;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(bytes, encoding);
+    writer->maximumColorIndex(5);
+    const std::string prefix = bytes.str();
+    const std::vector<cgm::DirectColor> colors = overflow
+        ? std::vector<cgm::DirectColor>{{0, 0, 0}, {1, 2, 3}}
+        : std::vector<cgm::DirectColor>{{0, 0, 256}};
+
+    CHECK_THROWS_AS(writer->colorTable(cgm::ColorIndex{5}, colors), std::out_of_range);
+
+    CHECK(bytes.str() == prefix);
+}

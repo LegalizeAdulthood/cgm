@@ -202,6 +202,11 @@ void MetafileWriter::fillColor(ColorValue color)
     throw std::logic_error("Typed colour operands are unsupported by this writer");
 }
 
+void MetafileWriter::colorTable(ColorIndex startIndex, const std::vector<DirectColor> &colors)
+{
+    throw std::logic_error("Raw colour tables are unsupported by this writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

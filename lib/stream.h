@@ -27,6 +27,7 @@ protected:
     static std::uint32_t checkedColorValue(int value);
     void validateColorMode(const ColorValue &value) const;
     void validateColorIndex(ColorIndex index, std::uint32_t precisionLimit) const;
+    void validateColorTable(ColorIndex startIndex, std::size_t count, std::uint32_t precisionLimit) const;
     static void validateDirectColor(DirectColor color, std::uint32_t precisionLimit);
     void setColorExtent(DirectColor minimum, DirectColor maximum);
     void validateSizeMode(SpecificationMode mode) const;
@@ -35,7 +36,7 @@ protected:
     void validateElementListVersion(int version) const;
     static int integerVdcSize(double value);
 
-    std::vector<std::array<std::uint32_t, 3>> mapNormalizedColors(
+    std::vector<DirectColor> mapNormalizedColors(
         const std::vector<Color> &colors, std::uint64_t componentLimit) const;
 
     std::array<std::uint32_t, 3> m_colorMinimum{0, 0, 0};

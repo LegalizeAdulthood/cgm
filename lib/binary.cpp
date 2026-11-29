@@ -1276,17 +1276,19 @@ void BinaryMetafileWriter::patternIndex(int value)
 
 void BinaryMetafileWriter::colorTable(int startIndex, const std::vector<Color> &colors)
 {
-    const std::vector<std::array<std::uint32_t, 3>> mapped =
-        mapNormalizedColors(colors, (std::uint64_t{1} << m_colorPrecision) - 1);
-    startElement(5, (int) ColTab);
-    writeColorIndex(startIndex);
-    for (const std::array<std::uint32_t, 3> &color : mapped)
-    {
-        for (std::uint32_t component : color)
-        {
-            writeUnsignedInt(component, m_colorPrecision);
-        }
-    }
+    colorTable(ColorIndex{checkedColorValue(startIndex)}, mapNormalizedColors(colors, colorComponentLimit()));
+}
+
+void BinaryMetafileWriter::colorTable(ColorIndex startIndex, const std::vector<DirectColor> &colors)
+{
+    validateColorTable(startIndex, colors.size(), colorIndexLimit());
+    for (DirectColor color : colors)
+        validateDirectColor(color, colorComponentLimit());
+
+    startElement(5, ColTab);
+    writeColorIndex(startIndex.value);
+    for (DirectColor color : colors)
+        writeDirectColor(color);
     flushElement(Flush::Final);
     flushBuffer();
 }
