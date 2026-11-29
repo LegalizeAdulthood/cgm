@@ -16,6 +16,14 @@ ReadError::ReadError(ReadErrorKind kind, ReadLocation location, std::optional<El
 namespace
 {
 
+enum class ClearKind { Word, String, Comma, LeftParen, RightParen, Terminator };
+
+struct ClearToken
+{
+    ClearKind kind;
+    std::string text;
+};
+
 class StreamReader final : public MetafileReader
 {
 public:
@@ -33,6 +41,7 @@ private:
     int readCharacter(bool consume);
     unsigned int peek();
     void skipClearSpace();
+    ClearToken clearToken();
     unsigned int octet();
     std::string binaryString(const std::vector<std::uint8_t> &data) const;
     unsigned int binaryWord();
@@ -98,46 +107,119 @@ unsigned int StreamReader::octet()
     return value;
 }
 
+bool isClearSpace(unsigned int value)
+{
+    return std::string_view(" \b\t\r\n\v\f").find(static_cast<char>(value)) != std::string_view::npos;
+}
+
+bool isClearNull(unsigned int value)
+{
+    return value == '_' || value == '$';
+}
+
+char upperAscii(unsigned int value)
+{
+    return static_cast<char>(value >= 'a' && value <= 'z' ? value - 'a' + 'A' : value);
+}
+
 void StreamReader::skipClearSpace()
 {
-    while (std::string_view(" \t\r\n").find(static_cast<char>(peek())) != std::string_view::npos)
+    for (;;)
+    {
+        const unsigned int value = peek();
+        if (isClearSpace(value) || isClearNull(value))
+            octet();
+        else if (value == '%')
+        {
+            octet();
+            while (octet() != '%')
+            {
+            }
+        }
+        else
+            return;
+    }
+}
+
+ClearToken StreamReader::clearToken()
+{
+    skipClearSpace();
+    const unsigned int first = peek();
+    switch (first)
+    {
+    case ';':
+    case '/':
         octet();
+        return {ClearKind::Terminator, {}};
+    case ',':
+        octet();
+        return {ClearKind::Comma, {}};
+    case '(':
+        octet();
+        return {ClearKind::LeftParen, {}};
+    case ')':
+        octet();
+        return {ClearKind::RightParen, {}};
+    case '\'':
+    case '"':
+    {
+        octet();
+        std::string text;
+        for (;;)
+        {
+            const unsigned int value = octet();
+            if (value == first)
+            {
+                if (peek() != first)
+                    return {ClearKind::String, std::move(text)};
+                octet();
+            }
+            text.push_back(static_cast<char>(value));
+        }
+    }
+    default:
+    {
+        std::string text;
+        for (unsigned int value = first; !isClearSpace(value) &&
+            std::string_view("%;/,()'\"").find(static_cast<char>(value)) == std::string_view::npos;
+            value = peek())
+        {
+            octet();
+            if (!isClearNull(value))
+                text.push_back(upperAscii(value));
+        }
+        return {ClearKind::Word, std::move(text)};
+    }
+    }
 }
 
 Element StreamReader::nextClear()
 {
     m_element.reset();
-    skipClearSpace();
-    std::string word;
-    while (peek() >= 'A' && peek() <= 'Z')
-        word.push_back(static_cast<char>(octet()));
-
-    if (word == "BEGMF")
-    {
+    const ClearToken name = clearToken();
+    if (name.kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected a clear-text element name");
+    if (name.text == "BEGMF")
         m_element = ElementId{0, 1};
-        skipClearSpace();
-        if (octet() != '\'')
-            fail(ReadErrorKind::Malformed, "Expected a quoted metafile identifier");
-        std::string identifier;
-        for (unsigned int value = octet(); value != '\''; value = octet())
-            identifier.push_back(static_cast<char>(value));
-        skipClearSpace();
-        const unsigned int terminator = octet();
-        if (terminator != ';' && terminator != '/')
-            fail(ReadErrorKind::Malformed, "Expected a clear-text terminator");
-        return BeginMetafile{std::move(identifier)};
-    }
-    if (word == "ENDMF")
-    {
+    else if (name.text == "ENDMF")
         m_element = ElementId{0, 2};
-        skipClearSpace();
-        const unsigned int terminator = octet();
-        if (terminator != ';' && terminator != '/')
-            fail(ReadErrorKind::Malformed, "Expected a clear-text terminator");
-        m_finished = true;
-        return EndMetafile{};
+    else
+        fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
+
+    std::vector<ClearToken> parameters;
+    for (ClearToken token = clearToken(); token.kind != ClearKind::Terminator; token = clearToken())
+        parameters.push_back(std::move(token));
+
+    if (m_element->elementId == 1)
+    {
+        if (parameters.size() != 1 || parameters.front().kind != ClearKind::String)
+            fail(ReadErrorKind::Malformed, "Expected a quoted metafile identifier");
+        return BeginMetafile{std::move(parameters.front().text)};
     }
-    fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
+    if (!parameters.empty())
+        fail(ReadErrorKind::Malformed, "Unexpected END METAFILE parameters");
+    m_finished = true;
+    return EndMetafile{};
 }
 
 unsigned int StreamReader::binaryWord()

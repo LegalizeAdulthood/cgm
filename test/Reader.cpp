@@ -236,4 +236,45 @@ TEST_CASE("Clear text requires an element terminator", "[reader]")
     CHECK(error.location.offset == 14);
 }
 
+TEST_CASE("Clear-text spelling and separators preserve quoted data", "[reader]")
+{
+    const auto fixture = GENERATE(table<std::string, std::string>({
+        {"$b_Eg$mF%comment%\v\f\b\t'k_$%/'/", "k_$%/"},
+        {"BEGMF 'isn''t';", "isn't"},
+        {"begmf \"a\"\"b\";", "a\"b"}
+    }));
+    std::istringstream stream(std::get<0>(fixture));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+
+    const cgm::Element element = reader->next().value();
+
+    CHECK(std::get<cgm::BeginMetafile>(element).identifier == std::get<1>(fixture));
+}
+
+TEST_CASE("Clear text distinguishes commas from soft separators", "[reader]")
+{
+    std::istringstream stream("BEGMF , 'name';");
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Unterminated clear-text strings and comments report their EOF location", "[reader]")
+{
+    const char delimiter = GENERATE('\'', '%');
+    std::istringstream stream("BEGMF\r\n "s + delimiter + "xy");
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Truncated);
+    CHECK(error.location.offset == 11);
+    CHECK(error.location.line == 2);
+    CHECK(error.location.column == 5);
+    REQUIRE(error.element.has_value());
+    CHECK(error.element->elementId == 1);
+}
+
 // Reader tests
