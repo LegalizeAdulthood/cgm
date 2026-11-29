@@ -95,6 +95,7 @@ private:
     void writeInt16(int xin);
 
     int m_intPrecision = 16;
+    int m_indexPrecision = 16;
     int m_colorPrecision = 8;
     int m_colorIndexPrecision = 8;
 

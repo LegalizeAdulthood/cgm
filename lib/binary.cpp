@@ -27,6 +27,11 @@
 namespace cgm
 {
 
+static bool isSupportedIntegerWidth(int width)
+{
+    return width == 8 || width == 16 || width == 24 || width == 32;
+}
+
 BinaryMetafileWriter::BinaryMetafileWriter(std::ostream &stream)
     : MetafileStreamWriter(stream)
 {
@@ -321,7 +326,7 @@ void BinaryMetafileWriter::writeSignedInt(int xin)
 
 void BinaryMetafileWriter::writeSignedIndex(int xin)
 {
-    writeSignedIntPrecision(xin, m_intPrecision);
+    writeSignedIntPrecision(xin, m_indexPrecision);
 }
 
 void BinaryMetafileWriter::writeColorIndex(int xin)
@@ -440,7 +445,7 @@ void BinaryMetafileWriter::intPrecisionClearText(int min, int max)
 
 void BinaryMetafileWriter::intPrecisionBinary(int value)
 {
-    if (value != 8 && value != 16 && value != 24 && value != 32)
+    if (!isSupportedIntegerWidth(value))
     {
         throw std::invalid_argument("Integer precision can only be 8, 16, 24, or 32.");
     }
@@ -478,12 +483,18 @@ void BinaryMetafileWriter::indexPrecisionClearText(int min, int max)
 
 void BinaryMetafileWriter::indexPrecisionBinary(int value)
 {
+    if (!isSupportedIntegerWidth(value))
+    {
+        throw std::invalid_argument("Index precision can only be 8, 16, 24, or 32.");
+    }
+
     startElement(1, (int) IndexPrec);
 
     writeSignedInt(value);
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_indexPrecision = value;
 }
 
 void BinaryMetafileWriter::colorPrecisionClearText(int max)
@@ -509,7 +520,7 @@ void BinaryMetafileWriter::colorIndexPrecisionClearText(int max)
 
 void BinaryMetafileWriter::colorIndexPrecisionBinary(int value)
 {
-    if (value != 8 && value != 16 && value != 24 && value != 32)
+    if (!isSupportedIntegerWidth(value))
     {
         throw std::invalid_argument("Color index precision must be 8, 16, 24, or 32");
     }

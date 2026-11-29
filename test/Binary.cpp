@@ -676,6 +676,49 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes index precision", "[binary
     REQUIRE(i16(str, 2) == 16);
 }
 
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary changes index width independently of integer width", "[binary][index]")
+{
+    using namespace std::string_literals;
+    struct Case
+    {
+        int width;
+        std::string descriptorAndIndex;
+    };
+
+    const Case test = GENERATE(
+        Case{8, "\x10\xc1\x08\x00\x50\x41\xfe\x00"s},
+        Case{16, "\x10\xc1\x10\x00\x50\x42\xff\xfe"s},
+        Case{24, "\x10\xc1\x18\x00\x50\x43\xff\xff\xfe\x00"s},
+        Case{32, "\x10\xc1\x20\x00\x50\x44\xff\xff\xff\xfe"s});
+    const std::string expected = "\x10\x82\x00\x08"s + test.descriptorAndIndex + "\x10\x21\x01\x00"s;
+    CAPTURE(test.width);
+
+    writer->intPrecisionBinary(8);
+    writer->indexPrecisionBinary(test.width);
+    writer->lineType(-2);
+    writer->metafileVersion(1);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary retains the default index width after an integer precision change", "[binary][index]")
+{
+    writer->intPrecisionBinary(8);
+
+    writer->lineType(-2);
+
+    requireOutput(std::string("\x10\x82\x00\x08\x50\x42\xff\xfe", 8));
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects unsupported index precision declarations", "[binary][index]")
+{
+    const int width = GENERATE(0, 12, 40);
+
+    REQUIRE_THROWS_AS(writer->indexPrecisionBinary(width), std::invalid_argument);
+
+    REQUIRE(stream.str().empty());
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes color precision", "[binary]")
 {
     writer->colorPrecisionBinary(16);
