@@ -39,7 +39,9 @@ struct MetafileDescription
 
 struct MetafileElementList
 {
+    // Explicit IDs, retained for callers that only use the explicit form.
     std::vector<ElementId> elements;
+    std::vector<MetafileElementEntry> entries;
 };
 
 struct BeginPicture

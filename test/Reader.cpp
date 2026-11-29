@@ -1,4 +1,4 @@
-#include <cgm/reader.h>
+#include "ReaderFixture.h"
 
 #include "../lib/reader_numeric.h"
 
@@ -8,6 +8,13 @@
 #include <string>
 
 using namespace std::string_literals;
+
+using cgm_test::binaryBegin;
+using cgm_test::binaryEnd;
+using cgm_test::clearBegin;
+using cgm_test::clearEnd;
+using cgm_test::readElements;
+using cgm_test::readFailure;
 
 TEST_CASE("The binary reader owns the metafile identifier", "[reader]")
 {
@@ -47,20 +54,6 @@ TEST_CASE("Short binary commands preserve their payload and alignment", "[reader
 
 namespace
 {
-
-cgm::ReadError readFailure(cgm::MetafileReader &reader)
-{
-    try
-    {
-        reader.next();
-    }
-    catch (const cgm::ReadError &error)
-    {
-        return error;
-    }
-    FAIL("Expected a CGM read error");
-    throw std::logic_error("Expected a CGM read error");
-}
 
 class FailingBuffer : public std::streambuf
 {
@@ -335,14 +328,10 @@ TEST_CASE("The clear-text real parser rejects partial tokens and out-of-range va
 namespace
 {
 
-const std::string binaryBegin = "\x00\x21\x00\x00"s;
 const std::string binaryVersion = "\x10\x22\x00\x01"s;
 const std::string binaryList = "\x11\x66\x00\x01\x00\x04\x00\x01"s;
-const std::string binaryEnd = "\x00\x40"s;
-const std::string clearBegin = "BEGMF '';";
 const std::string clearVersion = "MFVERSION 1;";
 const std::string clearList = "MFELEMLIST 'LiNe';";
-const std::string clearEnd = "ENDMF;";
 
 }
 
@@ -421,12 +410,6 @@ const std::string binaryEndPicture = "\x00\xa0"s;
 const std::string clearPicture = "BEGPIC 'p';";
 const std::string clearBody = "BEGPICBODY;";
 const std::string clearEndPicture = "ENDPIC;";
-
-void readElements(cgm::MetafileReader &reader, int count)
-{
-    for (int i = 0; i < count; ++i)
-        REQUIRE(reader.next().has_value());
-}
 
 }
 
@@ -1224,5 +1207,3 @@ TEST_CASE("Real VDC rectangles, markers and polygons round trip in both encoding
     readElements(*reader, 2);
     CHECK_FALSE(reader->next());
 }
-
-// VDC reader tests

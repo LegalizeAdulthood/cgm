@@ -115,6 +115,8 @@ private:
     Phase m_phase = Phase::BeforeBegin;
     bool m_hasVersion = false;
     bool m_hasElementList = false;
+    int m_metafileVersion = 0;
+    int m_requiredElementListVersion = 1;
     int m_integerWidth = 16;
     int m_indexWidth = 16;
     VdcType m_vdcType = VdcType::Integer;
@@ -545,6 +547,26 @@ ClipIndicator StreamReader::binaryClipIndicator(const std::vector<std::uint8_t> 
     return ClipIndicator{value == 1};
 }
 
+std::optional<ElementId> clearTextElementListId(std::string_view name)
+{
+    // Alternate clear-text commands name the same element in an element list.
+    if (name == "MFDEFAULTS" || name == "ENDMFDEFAULTS")
+        return ElementId{1, MfDefRep};
+    if (name == "INCRLINE")
+        return ElementId{4, PolyLine};
+    if (name == "INCRDISJTLINE")
+        return ElementId{4, Dis_Poly};
+    if (name == "INCRMARKER")
+        return ElementId{4, PolyMarker};
+    if (name == "INCRPOLYGON")
+        return ElementId{4, C_Polygon};
+    if (name == "INCRPOLYGONSET")
+        return ElementId{4, Poly_Set};
+    if (name == "INCRSYMBOL")
+        return ElementId{4, 27};
+    return clearTextElementId(name);
+}
+
 MetafileElementList StreamReader::clearElementList(std::string_view names) const
 {
     MetafileElementList list;
@@ -558,7 +580,7 @@ MetafileElementList StreamReader::clearElementList(std::string_view names) const
         }
         if (names.front() == ',')
         {
-            if (needsName || list.elements.empty())
+            if (needsName || list.entries.empty())
                 fail(ReadErrorKind::Malformed, "Missing element list name");
             names.remove_prefix(1);
             needsName = true;
@@ -571,10 +593,12 @@ MetafileElementList StreamReader::clearElementList(std::string_view names) const
                 name.push_back(upperAscii(names.front()));
             names.remove_prefix(1);
         }
-        const std::optional<ElementId> element = clearTextElementId(name);
-        if (!element)
+        if (const std::optional<MetafileElementSet> set = clearTextMetafileElementSet(name))
+            list.entries.emplace_back(*set);
+        else if (const std::optional<ElementId> element = clearTextElementListId(name))
+            list.entries.emplace_back(*element);
+        else
             fail(ReadErrorKind::Unsupported, "Unsupported element list name");
-        list.elements.push_back(*element);
         needsName = false;
     }
     if (needsName)
@@ -673,6 +697,18 @@ EndPicture StreamReader::endPicture(bool hasParameters)
 
 MetafileElementList StreamReader::metafileElementList(MetafileElementList list)
 {
+    const int required = minimumElementListVersion(list.entries);
+    if (required == 0)
+        fail(ReadErrorKind::Malformed, "Unknown CGM element list entry");
+    if (m_hasVersion && m_metafileVersion < required)
+        fail(ReadErrorKind::Malformed, "Element list requires a later CGM metafile version");
+
+    for (const MetafileElementEntry &entry : list.entries)
+    {
+        if (const ElementId *element = std::get_if<ElementId>(&entry))
+            list.elements.push_back(*element);
+    }
+    m_requiredElementListVersion = required;
     m_hasElementList = true;
     return list;
 }
@@ -681,8 +717,11 @@ MetafileVersion StreamReader::metafileVersion(std::int64_t version)
 {
     if (version < 1 || version > 4)
         fail(ReadErrorKind::Unsupported, "Unsupported CGM metafile version");
+    if (version < m_requiredElementListVersion)
+        fail(ReadErrorKind::Malformed, "Element list requires a later CGM metafile version");
+    m_metafileVersion = static_cast<int>(version);
     m_hasVersion = true;
-    return MetafileVersion{static_cast<int>(version)};
+    return MetafileVersion{m_metafileVersion};
 }
 
 std::uint64_t StreamReader::binaryBits(const std::vector<std::uint8_t> &data,
@@ -821,15 +860,24 @@ MetafileElementList StreamReader::binaryElementList(const std::vector<std::uint8
         static_cast<std::uint64_t>(count) != (data.size() - position) / pairSize)
         fail(ReadErrorKind::Malformed, "Invalid binary element list count");
     MetafileElementList list;
+    list.entries.reserve(static_cast<std::size_t>(count));
     for (std::int64_t i = 0; i < count; ++i)
     {
         const std::int64_t elementClass = binaryInteger(data, position, m_indexWidth);
         const std::int64_t id = binaryInteger(data, position, m_indexWidth);
         if (elementClass == -1)
-            fail(ReadErrorKind::Unsupported, "Unsupported binary element list set");
-        if (elementClass < 0 || elementClass > 15 || id < 0 || id > 127)
-            fail(ReadErrorKind::Malformed, "Invalid binary element list ID");
-        list.elements.push_back({static_cast<int>(elementClass), static_cast<int>(id)});
+        {
+            const std::optional<MetafileElementSet> set = metafileElementSet(id);
+            if (!set)
+                fail(ReadErrorKind::Malformed, "Unknown binary element list set");
+            list.entries.emplace_back(*set);
+        }
+        else
+        {
+            if (elementClass < 0 || elementClass > 15 || id < 0 || id > 127)
+                fail(ReadErrorKind::Malformed, "Invalid binary element list ID");
+            list.entries.emplace_back(ElementId{static_cast<int>(elementClass), static_cast<int>(id)});
+        }
     }
     return list;
 }
