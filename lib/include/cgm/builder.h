@@ -3,6 +3,7 @@
 #include <cgm/cgm.h>
 
 #include <memory>
+#include <utility>
 
 namespace cgm
 {
@@ -17,7 +18,7 @@ public:
     {
     }
 
-    PictureDescriptorBuilder beginPicture(const char *identifier);
+    PictureDescriptorBuilder beginPicture(std::string_view identifier);
 
     std::unique_ptr<MetafileWriter> endMetafile()
     {
@@ -34,6 +35,12 @@ class PictureBodyBuilder
     using Self = PictureBodyBuilder;
 
 public:
+    NewPictureBuilder endPicture()
+    {
+        m_writer->endPicture();
+        return NewPictureBuilder{std::move(m_writer)};
+    }
+
     PictureBodyBuilder(std::unique_ptr<MetafileWriter> &&writer)
         : m_writer(std::move(writer))
     {
@@ -69,7 +76,7 @@ public:
         m_writer->polymarker(points);
         return *this;
     }
-    Self &text(Point<int> point, TextFlag flag, const char *text)
+    Self &text(Point<int> point, TextFlag flag, std::string_view text)
     {
         m_writer->text(point, flag, text);
         return *this;
@@ -185,7 +192,7 @@ public:
         return *this;
     }
     
-    PictureDescriptorBuilder beginPicture(const char *identifier);
+    PictureDescriptorBuilder beginPicture(std::string_view identifier);
 
 private:
     std::unique_ptr<MetafileWriter> m_writer;
@@ -203,45 +210,52 @@ public:
 
     Self &scaleMode(ScalingMode mode, float value)
     {
+        m_writer->scalingMode(mode, value);
         return *this;
     }
     Self &colorMode(ColorMode mode)
     {
+        m_writer->colorSelectionMode(mode);
         return *this;
     }
     Self &lineWidthMode(SpecificationMode mode)
     {
+        m_writer->lineWidthSpecificationMode(mode);
         return *this;
     }
-    Self &markerSizeMode(MarkerSizeMode mode)
+    Self &markerSizeMode(SpecificationMode mode)
     {
+        m_writer->markerSizeSpecificationMode(mode);
         return *this;
     }
     Self &vdcExtent(int llx, int lly, int urx, int ury)
     {
+        m_writer->vdcExtent(llx, lly, urx, ury);
         return *this;
     }
     Self &backgroundColor(int red, int green, int blue)
     {
+        m_writer->backgroundColor(red, green, blue);
         return *this;
     }
-    Self &beginPictureBody()
+    PictureBodyBuilder beginPictureBody()
     {
-        return *this;
+        m_writer->beginPictureBody();
+        return PictureBodyBuilder{std::move(m_writer)};
     }
 
 private:
     std::unique_ptr<MetafileWriter> m_writer;
 };
 
-inline PictureDescriptorBuilder PictureBodyBuilder::beginPicture(const char *identifier)
+inline PictureDescriptorBuilder PictureBodyBuilder::beginPicture(std::string_view identifier)
 {
     m_writer->endPicture();
     m_writer->beginPicture(identifier);
     return PictureDescriptorBuilder{std::move(m_writer)};
 }
 
-inline PictureDescriptorBuilder NewPictureBuilder::beginPicture(const char *identifier)
+inline PictureDescriptorBuilder NewPictureBuilder::beginPicture(std::string_view identifier)
 {
     m_writer->beginPicture(identifier);
     return PictureDescriptorBuilder{std::move(m_writer)};
@@ -262,7 +276,7 @@ public:
         m_writer->metafileVersion(value);
         return *this;
     }
-    Self &description(char const *value)
+    Self &description(std::string_view value)
     {
         m_writer->metafileDescription(value);
         return *this;
@@ -290,6 +304,11 @@ public:
     Self &realPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
     {
         m_writer->realPrecisionBinary(prec, expWidth, mantWidth);
+        return *this;
+    }
+    Self &indexPrecisionBinary(int value)
+    {
+        m_writer->indexPrecisionBinary(value);
         return *this;
     }
     Self &indexPrecisionClearText(int min, int max)
@@ -332,10 +351,20 @@ public:
         m_writer->metafileElementList();
         return *this;
     }
-    Self &defaultsReplacement()
+    Self &elementList(const std::vector<ElementId> &elements)
     {
-        m_writer->metafileDefaultsReplacement();
+        m_writer->metafileElementList(elements);
         return *this;
+    }
+    Self &defaultsReplacement(const std::function<void(MetafileWriter &)> &write)
+    {
+        m_writer->metafileDefaultsReplacement(write);
+        return *this;
+    }
+    std::unique_ptr<MetafileWriter> endMetafile()
+    {
+        m_writer->endMetafile();
+        return std::move(m_writer);
     }
     Self &fontList(std::vector<std::string> const &fonts)
     {
@@ -347,7 +376,7 @@ public:
         m_writer->characterCodingAnnouncer(value);
         return *this;
     }
-    PictureDescriptorBuilder beginPicture(const char *identifier)
+    PictureDescriptorBuilder beginPicture(std::string_view identifier)
     {
         m_writer->beginPicture(identifier);
         return PictureDescriptorBuilder{std::move(m_writer)};
@@ -365,7 +394,7 @@ public:
     {
     }
 
-    MetafileDescriptorBuilder begin(const char *identifier)
+    MetafileDescriptorBuilder begin(std::string_view identifier)
     {
         m_writer->beginMetafile(identifier);
         return MetafileDescriptorBuilder{std::move(m_writer)};

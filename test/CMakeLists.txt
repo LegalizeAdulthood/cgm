@@ -12,6 +12,7 @@ add_executable(test-cgm
     ColorReader.cpp
     DefaultsWriter.cpp
     DefaultsReader.cpp
+    Builder.cpp
     StringWriter.cpp
     TextReader.cpp
     TextGeometryReader.cpp
