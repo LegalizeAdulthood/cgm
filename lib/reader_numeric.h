@@ -1,6 +1,7 @@
 #pragma once
 
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -43,6 +44,25 @@ inline std::optional<std::int64_t> clearInteger(std::optional<std::string_view> 
         return std::numeric_limits<std::int64_t>::min();
     const std::int64_t value = static_cast<std::int64_t>(magnitude);
     return negative ? -value : value;
+}
+
+inline double clearReal(std::string_view text)
+{
+    if (text.empty())
+        throw std::invalid_argument("Missing clear-text real digits");
+    if (text.front() == '+')
+    {
+        text.remove_prefix(1);
+        if (text.empty() || text.front() == '-')
+            throw std::invalid_argument("Invalid clear-text real sign");
+    }
+
+    double value;
+    const char *const end = text.data() + text.size();
+    const std::from_chars_result result = std::from_chars(text.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end || !std::isfinite(value))
+        throw std::invalid_argument("Invalid or out-of-range clear-text real");
+    return value;
 }
 
 }

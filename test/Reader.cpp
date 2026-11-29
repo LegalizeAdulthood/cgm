@@ -308,4 +308,23 @@ TEST_CASE("The clear-text integer parser preserves omitted operands", "[reader]"
     CHECK_FALSE(value.has_value());
 }
 
+TEST_CASE("The clear-text real parser accepts point, exponent and integer forms", "[reader]")
+{
+    const auto fixture = GENERATE(table<std::string_view, double>({
+        {".5", 0.5}, {"+2.", 2}, {"-2.5e+2", -250}, {"1E-2", 0.01}, {"12", 12}
+    }));
+
+    const double value = cgm::detail::clearReal(std::get<0>(fixture));
+
+    CHECK(value == Approx(std::get<1>(fixture)));
+}
+
+TEST_CASE("The clear-text real parser rejects partial tokens and out-of-range values", "[reader]")
+{
+    const std::string_view input = GENERATE("", ".", "+", "+-1", "1E", "1E+", "1.2X", "1,5",
+        "INF", "NaN", "0X2P0", "16#F", "1E999", "1E-999");
+
+    CHECK_THROWS_AS(cgm::detail::clearReal(input), std::invalid_argument);
+}
+
 // Reader tests
