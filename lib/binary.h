@@ -80,8 +80,8 @@ private:
     void appendBufferByte(char chr);
     void startElement(int elemClass, int elemCode);
     void flushElement(Flush flag);
-    void writeByte(int c);
-    void writeByteRange(const char *cptr, int n);
+    void writeByte(int value);
+    void writeByteRange(const char *bytes, int count);
     void writeString(const char *cptr, int slen);
     void writeSignedIntPrecision(int xin, int precision);
     void writeUnsignedInt(unsigned xin, int precision);

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -112,38 +113,26 @@ void BinaryMetafileWriter::flushElement(Flush flag)
     ++m_partition;
 }
 
-void BinaryMetafileWriter::writeByte(int c)
+void BinaryMetafileWriter::writeByte(int value)
 {
-    if (m_cmdIndex >= max_long)
-    {
-        flushElement(Flush::Final);
-    }
-
-    m_cmdData[m_cmdIndex++] = c;
+    const char byte = static_cast<char>(value);
+    writeByteRange(&byte, 1);
 }
 
-void BinaryMetafileWriter::writeByteRange(const char *cptr, int n)
+void BinaryMetafileWriter::writeByteRange(const char *bytes, int count)
 {
-    int to_do, space_left, i;
-
-    to_do = n;
-    space_left = max_long - m_cmdIndex;
-
-    while (to_do > space_left)
+    while (count > 0)
     {
-        for (i = 0; i < space_left; ++i)
+        if (m_cmdIndex == max_long)
         {
-            m_cmdData[m_cmdIndex++] = *cptr++;
+            flushElement(Flush::Intermediate);
         }
 
-        flushElement(Flush::Final);
-        to_do -= space_left;
-        space_left = max_long;
-    }
-
-    for (i = 0; i < to_do; ++i)
-    {
-        m_cmdData[m_cmdIndex++] = *cptr++;
+        const int chunkLength = std::min(count, max_long - m_cmdIndex);
+        std::copy_n(bytes, chunkLength, m_cmdData + m_cmdIndex);
+        m_cmdIndex += chunkLength;
+        bytes += chunkLength;
+        count -= chunkLength;
     }
 }
 

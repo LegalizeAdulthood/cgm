@@ -2,6 +2,7 @@
 
 #include <catch2/catch.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <numeric>
@@ -11,7 +12,18 @@
 namespace
 {
 
-using BinaryWriterFixture = WriterFixture<cgm::Encoding::Binary>;
+struct BinaryWriterFixture : WriterFixture<cgm::Encoding::Binary>
+{
+    void requireOutput(const std::string &expected) const
+    {
+        const std::string actual = stream.str();
+        REQUIRE(actual.size() == expected.size());
+
+        const auto mismatch = std::mismatch(actual.cbegin(), actual.cend(), expected.cbegin());
+        const std::size_t matchingOctets = mismatch.first - actual.cbegin();
+        REQUIRE(matchingOctets == expected.size());
+    }
+};
 
 constexpr int pad1 = 1;
 constexpr int headerLen = 2;
@@ -328,6 +340,77 @@ const int expectedMetafileElementList[] = {
     Attribute, ColorTable
 };
 
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary selects the command form by parameter length", "[binary][framing]")
+{
+    using namespace std::string_literals;
+
+    struct Case
+    {
+        int textLength;
+        std::string header;
+    };
+
+    const Case test = GENERATE(
+        Case{0, "\x10\x41"s},
+        Case{1, "\x10\x42"s},
+        Case{29, "\x10\x5e"s},
+        Case{30, "\x10\x5f\x00\x1f"s});
+    const std::string text(test.textLength, 'x');
+    const std::string length(1, static_cast<char>(test.textLength));
+    const std::string padding((1 + test.textLength) % 2, '\0');
+    const std::string expected = test.header + length + text + padding + "\x00\x40"s;
+
+    writer->metafileDescription(text.c_str());
+    writer->endMetafile();
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary continues a command while writing a byte range", "[binary][framing]")
+{
+    using namespace std::string_literals;
+
+    const bool continued = GENERATE(false, true);
+    const std::string firstChunk(10237, 'x');
+    const std::string text = continued ? firstChunk + 'y' : firstChunk;
+    const std::string command = continued ? "\x10\x5f\xa8\x00\xff\x27\xfe"s
+                                          : "\x10\x5f\x28\x00\xff\x27\xfd"s;
+    const std::string tail = continued ? "\x00\x01y\x00"s : ""s;
+    const std::string expected = command + firstChunk + tail + "\x00\x40"s;
+
+    writer->metafileDescription(text.c_str());
+    writer->endMetafile();
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary continues a command while writing individual octets", "[binary][framing]")
+{
+    using namespace std::string_literals;
+
+    const bool continued = GENERATE(false, true);
+    const int columns = continued ? 10222 : 10220;
+    std::vector<int> cells(columns, 0x31);
+    cells[10219] = 0x32;
+    if (continued)
+    {
+        cells[10220] = 0x33;
+        cells[10221] = 0x34;
+    }
+    const std::string command = continued ? "\x41\x3f\xa8\x00"s : "\x41\x3f\x28\x00"s;
+    const std::string dimensions = continued ? "\x27\xee\x00\x01"s : "\x27\xec\x00\x01"s;
+    const std::string parameters = std::string{"\x00\x00\x00\x00\x00\x02\x00\x02\x00\x02\x00\x00", 12}
+        + dimensions + "\x00\x08\x00\x01"s;
+    const std::string tail = continued ? "\x00\x02\x33\x34"s : ""s;
+    const std::string expected = command + parameters + std::string(10219, '\x31')
+        + '\x32' + tail + "\x00\x40"s;
+
+    writer->cellArray({0, 0}, {2, 2}, {2, 0}, 8, columns, 1, cells.data());
+    writer->endMetafile();
+
+    requireOutput(expected);
 }
 
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes begin metafile", "[binary]")
