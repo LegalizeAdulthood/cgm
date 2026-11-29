@@ -117,6 +117,12 @@ struct FloatingPointReal
     double value;
 };
 
+struct ElementId
+{
+    int elementClass;
+    int elementId;
+};
+
 // Predefined line types.
 enum LineType
 {
@@ -188,6 +194,7 @@ public:
     virtual void maximumColorIndex(int max) = 0;
     virtual void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) = 0;
     virtual void metafileElementList() = 0;
+    virtual void metafileElementList(const std::vector<ElementId> &elements);
     virtual void fontList(std::vector<std::string> const & fonts) = 0;
     virtual void characterCodingAnnouncer(CharCodeAnnouncer value) = 0;
     virtual void scalingMode(ScalingMode mode, float value) = 0;

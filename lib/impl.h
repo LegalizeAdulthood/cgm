@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cgm/cgm.h>
+
 #define MAX_COLOR 1256  /* maximum number of predefined colors */
 
 #define cprec		    8		    /* bits used for color precision */
@@ -13,7 +15,6 @@
 
 #define max_coord	    32767	    /* max value of vdc coordinates */
 
-#define n_melements         54		    /* number of metafile elements */
 
 
 #define cgmt_recl	    78
@@ -140,4 +141,5 @@ extern const char *const cgmt_external[];
 extern const char *const *const cgmt_cptr[8];
 
 /* used metafile elements */
-extern const int element_list[n_melements*2];
+extern const std::vector<cgm::ElementId> element_list;
+const char *clearTextElementName(cgm::ElementId element);

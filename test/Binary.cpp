@@ -297,7 +297,7 @@ int i32(const std::string &str, int offset)
 
 
 const int expectedMetafileElementList[] = {
-    54,
+    53,
     Delimiter, BeginMetafile,
     Delimiter, EndMetafile,
     Delimiter, BeginPicture,
@@ -1020,6 +1020,18 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes metafile element list", "[
 //    REQUIRE(stream.str() == "BegMFDefaults;\n"
 //        "EndMFDefaults;\n");
 //}
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary writes explicit element IDs at index precision", "[binary]")
+{
+    using namespace std::string_literals;
+    writer->intPrecisionBinary(8);
+    writer->indexPrecisionBinary(24);
+    const std::string expected = stream.str() + "\x11\x6d\x02\x00\x00\x00\x00\x00\x01\x00\x00\x04\x00\x00\x01\x00"s;
+
+    writer->metafileElementList({{0, 1}, {4, 1}});
+
+    requireOutput(expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes font list", "[binary]")
 {
     std::vector<std::string> fonts{"Hershey Simplex", "Hershey Roman"};

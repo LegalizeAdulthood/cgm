@@ -32,6 +32,7 @@ public:
     void maximumColorIndex(int max) override;
     void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) override;
     void metafileElementList() override;
+    void metafileElementList(const std::vector<ElementId> &elements) override;
     void fontList(std::vector<std::string> const &fonts) override;
     void characterCodingAnnouncer(CharCodeAnnouncer value) override;
     void scalingMode(ScalingMode mode, float value) override;

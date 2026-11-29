@@ -263,6 +263,13 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes metafile element li
         "   HatchIndex PatIndex ColrTable\";\n");
 }
 
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text translates explicit element IDs to their names", "[clear-text]")
+{
+    writer->metafileElementList({{0, 1}, {4, 1}});
+
+    REQUIRE(stream.str() == "MFElemList \"BegMF Line\";\n");
+}
+
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes font list", "[clear-text]")
 {
     std::vector<std::string> fonts{"Hershey Simplex", "Hershey Roman"};

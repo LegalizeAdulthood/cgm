@@ -72,6 +72,11 @@ void MetafileWriter::textAlignment(
     rejectDoublePrecision();
 }
 
+void MetafileWriter::metafileElementList(const std::vector<ElementId> &elements)
+{
+    throw std::logic_error("Explicit element lists are unsupported by this writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

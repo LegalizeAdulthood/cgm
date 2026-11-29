@@ -1,5 +1,8 @@
 #include "impl.h"
 
+#include <iterator>
+#include <stdexcept>
+
 /* metafile elements */
 const char *const cgmt_delim[] = {
     "", "BegMF", "EndMF", "BegPic", "BegPicBody", "EndPic"
@@ -59,59 +62,73 @@ const char *const *const cgmt_cptr[8] = {
 };
 
 /* used metafile elements */
-const int element_list[n_melements * 2] = {
-    0, (int) No_Op,
-    0, (int) B_Mf,
-    0, (int) E_Mf,
-    0, (int) B_Pic,
-    0, (int) B_Pic_Body,
-    0, (int) E_Pic,
-    1, (int) MfVersion,
-    1, (int) MfDescrip,
-    1, (int) vdcType,
-    1, (int) IntPrec,
-    1, (int) RealPrec,
-    1, (int) IndexPrec,
-    1, (int) ColPrec,
-    1, (int) CIndPrec,
-    1, (int) MaxCInd,
-    1, (int) CVExtent,
-    1, (int) MfElList,
-    1, (int) FontList,
-    1, (int) CharAnnounce,
-    2, (int) ScalMode,
-    2, (int) ColSelMode,
-    2, (int) LWidSpecMode,
-    2, (int) MarkSizSpecMode,
-    2, (int) vdcExtent,
-    2, (int) BackCol,
-    3, (int) vdcIntPrec,
-    3, (int) Transp,
-    3, (int) ClipRect,
-    3, (int) ClipIndic,
-    4, (int) PolyLine,
-    4, (int) PolyMarker,
-    4, (int) Text,
-    4, (int) C_Polygon,
-    4, (int) Cell_Array,
-    5, (int) LType,
-    5, (int) LWidth,
-    5, (int) LColour,
-    5, (int) MType,
-    5, (int) MSize,
-    5, (int) MColour,
-    5, (int) TFIndex,
-    5, (int) TPrec,
-    5, (int) CExpFac,
-    5, (int) CSpace,
-    5, (int) TColour,
-    5, (int) CHeight,
-    5, (int) COrient,
-    5, (int) TPath,
-    5, (int) TAlign,
-    5, (int) IntStyle,
-    5, (int) FillColour,
-    5, (int) HatchIndex,
-    5, (int) PatIndex,
-    5, (int) ColTab
+const std::vector<cgm::ElementId> element_list = {
+    {0, B_Mf},
+    {0, E_Mf},
+    {0, B_Pic},
+    {0, B_Pic_Body},
+    {0, E_Pic},
+    {1, MfVersion},
+    {1, MfDescrip},
+    {1, vdcType},
+    {1, IntPrec},
+    {1, RealPrec},
+    {1, IndexPrec},
+    {1, ColPrec},
+    {1, CIndPrec},
+    {1, MaxCInd},
+    {1, CVExtent},
+    {1, MfElList},
+    {1, FontList},
+    {1, CharAnnounce},
+    {2, ScalMode},
+    {2, ColSelMode},
+    {2, LWidSpecMode},
+    {2, MarkSizSpecMode},
+    {2, vdcExtent},
+    {2, BackCol},
+    {3, vdcIntPrec},
+    {3, Transp},
+    {3, ClipRect},
+    {3, ClipIndic},
+    {4, PolyLine},
+    {4, PolyMarker},
+    {4, Text},
+    {4, C_Polygon},
+    {4, Cell_Array},
+    {5, LType},
+    {5, LWidth},
+    {5, LColour},
+    {5, MType},
+    {5, MSize},
+    {5, MColour},
+    {5, TFIndex},
+    {5, TPrec},
+    {5, CExpFac},
+    {5, CSpace},
+    {5, TColour},
+    {5, CHeight},
+    {5, COrient},
+    {5, TPath},
+    {5, TAlign},
+    {5, IntStyle},
+    {5, FillColour},
+    {5, HatchIndex},
+    {5, PatIndex},
+    {5, ColTab}
 };
+
+const char *clearTextElementName(cgm::ElementId element)
+{
+    static const std::size_t classSizes[] = {
+        std::size(cgmt_delim), std::size(cgmt_mfdesc), std::size(cgmt_pdesc),
+        std::size(cgmt_control), std::size(cgmt_gprim), std::size(cgmt_attr),
+        std::size(cgmt_escape), std::size(cgmt_external)
+    };
+    if (element.elementClass < 0 || element.elementClass >= 8 || element.elementId <= 0
+        || static_cast<std::size_t>(element.elementId) >= classSizes[element.elementClass])
+    {
+        throw std::invalid_argument("Element has no clear-text CGM name");
+    }
+    return cgmt_cptr[element.elementClass][element.elementId];
+}

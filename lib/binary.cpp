@@ -531,14 +531,31 @@ void BinaryMetafileWriter::colorValueExtent(int redMin, int redMax, int greenMin
 
 void BinaryMetafileWriter::metafileElementList()
 {
-    startElement(1, (int) MfElList);
-    writeSignedInt(n_melements);
+    metafileElementList(element_list);
+}
 
-    for (int i = 2; i < 2 * n_melements; ++i)
+void BinaryMetafileWriter::metafileElementList(const std::vector<ElementId> &elements)
+{
+    if (elements.size() >= static_cast<std::size_t>(signedIntegerLimit(m_intPrecision)))
     {
-        writeSignedIndex(element_list[i]);
+        throw std::out_of_range("Element list count exceeds its binary integer precision");
+    }
+    for (ElementId element : elements)
+    {
+        if (element.elementClass < 0 || element.elementClass > 15
+            || element.elementId < 0 || element.elementId > 127)
+        {
+            throw std::invalid_argument("Invalid binary CGM element ID");
+        }
     }
 
+    startElement(1, (int) MfElList);
+    writeSignedInt(static_cast<int>(elements.size()));
+    for (ElementId element : elements)
+    {
+        writeSignedIndex(element.elementClass);
+        writeSignedIndex(element.elementId);
+    }
     flushElement(Flush::Final);
     flushBuffer();
 }

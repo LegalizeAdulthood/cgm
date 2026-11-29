@@ -330,20 +330,27 @@ void ClearTextMetafileWriter::colorValueExtent(int redMin, int redMax, int green
 
 void ClearTextMetafileWriter::metafileElementList()
 {
-    startElement(1, (int) MfElList);
+    metafileElementList(element_list);
+}
 
-    appendBufferByte(' ');
-    appendBufferByte(quoteChar);
-
-    // The element names inside this string are separated by whitespace.
-    for (int i = 2; i < 2 * n_melements; i += 2)
+void ClearTextMetafileWriter::metafileElementList(const std::vector<ElementId> &elements)
+{
+    std::vector<const char *> names;
+    names.reserve(elements.size());
+    for (ElementId element : elements)
     {
-        writeString(cgmt_cptr[element_list[i]][element_list[i + 1]]);
-
-        if (i < 2 * (n_melements - 1))
-            appendBufferByte(' ');
+        names.push_back(clearTextElementName(element));
     }
 
+    startElement(1, (int) MfElList);
+    appendBufferByte(' ');
+    appendBufferByte(quoteChar);
+    for (std::size_t i = 0; i < names.size(); ++i)
+    {
+        if (i != 0)
+            appendBufferByte(' ');
+        writeString(names[i]);
+    }
     appendBufferByte(quoteChar);
     flushElement();
 }
