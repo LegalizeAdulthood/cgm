@@ -30,7 +30,7 @@ void MetafileStreamWriter::resetMetafileDefaults()
 {
     m_colorMinimum = {0, 0, 0};
     m_colorMaximum = {255, 255, 255};
-    m_maximumColorIndex.reset();
+    m_maximumColorIndex = defaultMaximumColorIndex;
     m_vdcType = VdcType::Integer;
     m_defaultModes = {};
     resetPictureModes();

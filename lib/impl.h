@@ -150,6 +150,7 @@ int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entr
 std::optional<cgm::MetafileElementSet> metafileElementSet(std::int64_t code);
 std::optional<cgm::MetafileElementSet> clearTextMetafileElementSet(std::string_view uppercaseName);
 const char *clearTextMetafileElementSetName(cgm::MetafileElementSet set);
+inline constexpr std::uint32_t defaultMaximumColorIndex = 63;
 bool isMetafileDefaultElement(int elementClass, int elementId);
 bool isSizeSpecificationModeElement(int elementId);
 bool supportsSizeSpecificationMode(cgm::SpecificationMode mode, int version);

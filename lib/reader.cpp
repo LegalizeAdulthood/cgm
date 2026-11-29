@@ -170,7 +170,7 @@ private:
     int m_colorIndexWidth = 8;
     std::uint32_t m_colorComponentLimit = 255;
     std::uint32_t m_colorIndexLimit = 127;
-    std::optional<std::uint32_t> m_maxColorIndex;
+    std::uint32_t m_maxColorIndex = defaultMaximumColorIndex;
     int m_scalingWidth = 32;
     BinaryRealPrecision m_generalRealPrecision = defaultBinaryVdcRealPrecision;
     ClearTextRealPrecision m_generalClearRealPrecision{-32767.0, 32767.0, 4};
@@ -848,13 +848,13 @@ std::uint32_t StreamReader::clearUnsignedColor(const ClearToken &token, std::uin
 
 ColorIndex StreamReader::clearColorIndex(const ClearToken &token) const
 {
-    return {clearUnsignedColor(token, std::min(m_colorIndexLimit, m_maxColorIndex.value_or(m_colorIndexLimit)))};
+    return {clearUnsignedColor(token, std::min(m_colorIndexLimit, m_maxColorIndex))};
 }
 
 ColorIndex StreamReader::binaryColorIndex(const std::vector<std::uint8_t> &data, std::size_t &position) const
 {
     const std::uint32_t value = static_cast<std::uint32_t>(binaryBits(data, position, m_colorIndexWidth));
-    if (m_maxColorIndex && value > *m_maxColorIndex)
+    if (value > m_maxColorIndex)
         fail(ReadErrorKind::Malformed, "Colour index exceeds the declared maximum");
     return {value};
 }
@@ -993,7 +993,7 @@ ColorAttribute StreamReader::binaryColorAttribute(ColorAttributeKind kind, const
 
 void StreamReader::validateColorTableSize(ColorIndex startIndex, std::size_t count, std::uint32_t limit) const
 {
-    limit = std::min(limit, m_maxColorIndex.value_or(limit));
+    limit = std::min(limit, m_maxColorIndex);
     if (count == 0 || startIndex.value > limit || count - 1 > limit - startIndex.value)
         fail(ReadErrorKind::Malformed, "Invalid colour table index range");
 }

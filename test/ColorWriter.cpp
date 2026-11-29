@@ -116,3 +116,25 @@ TEST_CASE("Colour table bounds include the final index and all components", "[co
 
     CHECK(bytes.str() == prefix);
 }
+
+TEST_CASE("Complete metafiles default to a maximum colour index of 63", "[color]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool table = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->metafileElementList({{5, 4}, {5, 34}});
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    writer->lineColor(63);
+    const std::string prefix = stream.str();
+
+    if (table)
+        CHECK_THROWS_AS(writer->colorTable(cgm::ColorIndex{63}, {{0, 0, 0}, {1, 2, 3}}), std::out_of_range);
+    else
+        CHECK_THROWS_AS(writer->lineColor(64), std::out_of_range);
+
+    CHECK(stream.str() == prefix);
+}

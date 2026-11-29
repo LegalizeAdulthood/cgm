@@ -108,13 +108,13 @@ TEST_CASE("Colour tables decode unequal raw entries at the active precision", "[
     const bool binary = GENERATE(false, true);
     const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
     const std::string command = binary
-        ? binaryBegin + "\x10\x22\x00\x01\x11\x62\x00\x00\x10\xe2\x00\x10\x11\x02\x00\x20"
+        ? binaryBegin + "\x10\x22\x00\x01\x11\x62\x00\x00\x10\xe2\x00\x10\x11\x02\x00\x20\x11\x24\xff\xff\xff\xff"
           "\x00\x62\x01p\x00\x80\x54\x50\xff\xff\xff\xfe\x00\x64\x01\x2c\x01\xf4\x02\x58\x04\x00\xff\xff"s
-        : clearBegin + "MFVERSION 1; MFELEMLIST ''; COLRPREC 65535; COLRINDEXPREC 4294967295;"
+        : clearBegin + "MFVERSION 1; MFELEMLIST ''; COLRPREC 65535; COLRINDEXPREC 4294967295; MAXCOLRINDEX 4294967295;"
           "BEGPIC 'p'; BEGPICBODY; COLRTABLE 4294967294 100 300 500 600 1024 65535;";
     std::istringstream stream(command);
     const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
-    readElements(*reader, 7);
+    readElements(*reader, 8);
 
     const cgm::Element element = reader->next().value();
 
@@ -174,4 +174,22 @@ TEST_CASE("Raw colour tables round trip in indexed pictures", "[reader][color]")
     REQUIRE(table.colors.size() == 2);
     CHECK(table.colors[0].green == 48);
     CHECK(table.colors[1].blue == 202);
+}
+
+TEST_CASE("Colour readers apply the maximum index default to a table span", "[reader][color]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    const std::string input = binary
+        ? cgm_test::binaryMinimalDescriptor() + cgm_test::binaryFirstPictureBody()
+            + "\x54\x47\x3f\x00\x00\x00\x01\x02\x03\x00"s
+        : cgm_test::clearMinimalDescriptor() + cgm_test::clearFirstPictureBody()
+            + "COLRTABLE 63 0 0 0 1 2 3;";
+    std::istringstream stream(input);
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
