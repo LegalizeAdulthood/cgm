@@ -80,6 +80,7 @@ public:
     }
 
     std::size_t position() const { return m_position; }
+    bool atEnd() const { return m_position == m_data.size(); }
 
 private:
     const std::vector<std::uint8_t> &m_data;

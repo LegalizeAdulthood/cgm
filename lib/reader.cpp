@@ -62,6 +62,7 @@ private:
     ClipRectangle pictureClipRectangle(VdcRectangle corners);
     ColorTable clearColorTable(const std::vector<ClearToken> &parameters) const;
     CellArray binaryCellArray(const std::vector<std::uint8_t> &data) const;
+    void binaryCellRuns(RasterBitReader &bits, ColorGrid &grid, int width) const;
     void binaryRasterHeader(const std::vector<std::uint8_t> &data, std::size_t &position,
         ColorGrid &grid, int &width) const;
     ColorTable binaryColorTable(const std::vector<std::uint8_t> &data) const;
@@ -1029,6 +1030,34 @@ void StreamReader::binaryRasterHeader(const std::vector<std::uint8_t> &data, std
         : (m_picture.colorMode == ColorMode::Indexed ? m_colorIndexWidth : m_colorWidth);
 }
 
+void StreamReader::binaryCellRuns(RasterBitReader &bits, ColorGrid &grid, int width) const
+{
+    const std::size_t cellCount = *gridCellCount(grid.columns, grid.rows);
+    if (cellCount > grid.cells.max_size())
+        fail(ReadErrorKind::Malformed, "Binary cell runs exceed the supported array size");
+
+    std::vector<ColorRun> runs;
+    const std::uint32_t signBit = std::uint32_t{1} << (m_integerWidth - 1);
+    for (int row = 0; row < grid.rows; ++row)
+    {
+        std::uint32_t remaining = grid.columns;
+        while (remaining != 0)
+        {
+            const std::uint32_t count = bits.read(m_integerWidth);
+            if (count == 0 || count >= signBit || count > remaining)
+                fail(ReadErrorKind::Malformed, "Invalid binary cell run count");
+            runs.push_back({static_cast<int>(count), bits.readColor(width, m_picture.colorMode, m_maxColorIndex)});
+            remaining -= count;
+        }
+        bits.align(row != grid.rows - 1);
+    }
+    if (!bits.atEnd())
+        fail(ReadErrorKind::Malformed, "Extra data after binary cell runs");
+    grid.cells.reserve(cellCount);
+    for (const ColorRun &run : runs)
+        grid.cells.insert(grid.cells.end(), run.count, run.color);
+}
+
 CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) const
 {
     if (m_vdcType != VdcType::Integer)
@@ -1039,15 +1068,18 @@ CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) c
     int width = 0;
     binaryRasterHeader(data, position, array.grid, width);
     const std::int64_t representation = binaryInteger(data, position, 16);
-    if (representation == 0)
-        fail(ReadErrorKind::Unsupported, "Run-length cell arrays are unsupported");
-    if (representation != 1)
+    if (representation != 0 && representation != 1)
         fail(ReadErrorKind::Malformed, "Invalid binary cell representation");
 
     try
     {
         RasterBitReader bits(data, position);
         bits.align(true);
+        if (representation == 0)
+        {
+            binaryCellRuns(bits, array.grid, width);
+            return array;
+        }
         const int components = m_picture.colorMode == ColorMode::Indexed ? 1 : 3;
         const std::uint64_t rowBytes = (static_cast<std::uint64_t>(array.grid.columns) * width * components + 7) / 8;
         const std::uint64_t stride = rowBytes + rowBytes % 2;

@@ -71,6 +71,51 @@ TEST_CASE_METHOD(WriterFixture<cgm::Encoding::Binary>, "Packed direct cells roun
     CHECK(std::get<cgm::DirectColor>(array.grid.cells[1]).blue == 1);
 }
 
+TEST_CASE("Binary cell runs expand to the same index sequence as Starlink", "[raster]")
+{
+    // Starlink gk2nwd expands the same colours and counts in Character
+    // Encoding. The Binary Encoding puts the count before the colour.
+    std::string header = binaryCellHeader();
+    header[17] = 2;
+    header[19] = 0;
+    const std::string data = "\x00\x01\x40\x00\xa0\x00\x00\x03\xc0\x00"s;
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream, "\x41\x3d"s + header + data);
+
+    const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
+
+    checkIndices(array.grid, {1, 2, 2, 3, 3, 3});
+}
+
+TEST_CASE("Binary cell runs reject counts outside the current row", "[raster]")
+{
+    const int count = GENERATE(-1, 0, 4);
+    std::string header = binaryCellHeader();
+    header[19] = 0;
+    std::string data = "\x00\x00\x01\x00"s;
+    data[0] = static_cast<char>(count < 0 ? 255 : 0);
+    data[1] = static_cast<char>(count);
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream, "\x41\x37"s + header + data);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE_METHOD(WriterFixture<cgm::Encoding::Binary>, "Binary cell runs round trip as expanded rows", "[raster]")
+{
+    const cgm::ColorRunGrid grid{3, 2, 2, {
+        {{1, cgm::ColorIndex{2}}, {2, cgm::ColorIndex{1}}}, {{3, cgm::ColorIndex{0}}}}};
+    writer->cellArrayRuns({0, 0}, {3, 2}, {3, 0}, grid);
+    std::istringstream input;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(input, stream.str());
+
+    const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
+
+    checkIndices(array.grid, {2, 1, 1, 0, 0, 0});
+}
+
 TEST_CASE("Packed cell array rejects a mismatched row length", "[raster]")
 {
     std::istringstream stream;
