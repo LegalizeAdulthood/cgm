@@ -2,6 +2,7 @@
 
 #include <exception>
 #include <istream>
+#include <string_view>
 
 namespace cgm
 {
@@ -18,20 +19,28 @@ namespace
 class StreamReader final : public MetafileReader
 {
 public:
-    explicit StreamReader(std::istream &stream) : m_stream(stream)
+    StreamReader(std::istream &stream, Encoding encoding) : m_stream(stream), m_encoding(encoding)
     {
+        if (encoding == Encoding::ClearText)
+            m_location = {0, 1, 1};
     }
 
     std::optional<Element> next() override;
 
 private:
     Element nextBinary();
+    Element nextClear();
+    int readCharacter(bool consume);
+    unsigned int peek();
+    void skipClearSpace();
     unsigned int octet();
     std::string binaryString(const std::vector<std::uint8_t> &data) const;
     unsigned int binaryWord();
     [[noreturn]] void fail(ReadErrorKind kind, const char *message) const;
 
     std::istream &m_stream;
+    Encoding m_encoding;
+    bool m_afterCarriageReturn = false;
     ReadLocation m_location;
     std::optional<ElementId> m_element;
     std::exception_ptr m_failure;
@@ -43,12 +52,12 @@ private:
     throw ReadError(kind, m_location, m_element, message);
 }
 
-unsigned int StreamReader::octet()
+int StreamReader::readCharacter(bool consume)
 {
     int value = std::char_traits<char>::eof();
     try
     {
-        value = m_stream.get();
+        value = consume ? m_stream.get() : m_stream.peek();
     }
     catch (...)
     {
@@ -62,8 +71,73 @@ unsigned int StreamReader::octet()
         fail(ReadErrorKind::IoFailure, "CGM stream read failed");
     }
 
+    return value;
+}
+
+unsigned int StreamReader::peek()
+{
+    return static_cast<unsigned char>(readCharacter(false));
+}
+
+unsigned int StreamReader::octet()
+{
+    const unsigned int value = static_cast<unsigned char>(readCharacter(true));
     ++m_location.offset;
-    return static_cast<unsigned char>(value);
+    if (m_encoding == Encoding::ClearText)
+    {
+        if (value == '\r' || value == '\n')
+        {
+            if (value == '\r' || !m_afterCarriageReturn)
+                ++m_location.line;
+            m_location.column = 1;
+        }
+        else
+            ++m_location.column;
+        m_afterCarriageReturn = value == '\r';
+    }
+    return value;
+}
+
+void StreamReader::skipClearSpace()
+{
+    while (std::string_view(" \t\r\n").find(static_cast<char>(peek())) != std::string_view::npos)
+        octet();
+}
+
+Element StreamReader::nextClear()
+{
+    m_element.reset();
+    skipClearSpace();
+    std::string word;
+    while (peek() >= 'A' && peek() <= 'Z')
+        word.push_back(static_cast<char>(octet()));
+
+    if (word == "BEGMF")
+    {
+        m_element = ElementId{0, 1};
+        skipClearSpace();
+        if (octet() != '\'')
+            fail(ReadErrorKind::Malformed, "Expected a quoted metafile identifier");
+        std::string identifier;
+        for (unsigned int value = octet(); value != '\''; value = octet())
+            identifier.push_back(static_cast<char>(value));
+        skipClearSpace();
+        const unsigned int terminator = octet();
+        if (terminator != ';' && terminator != '/')
+            fail(ReadErrorKind::Malformed, "Expected a clear-text terminator");
+        return BeginMetafile{std::move(identifier)};
+    }
+    if (word == "ENDMF")
+    {
+        m_element = ElementId{0, 2};
+        skipClearSpace();
+        const unsigned int terminator = octet();
+        if (terminator != ';' && terminator != '/')
+            fail(ReadErrorKind::Malformed, "Expected a clear-text terminator");
+        m_finished = true;
+        return EndMetafile{};
+    }
+    fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 
 unsigned int StreamReader::binaryWord()
@@ -111,7 +185,7 @@ std::optional<Element> StreamReader::next()
 
     try
     {
-        return nextBinary();
+        return m_encoding == Encoding::Binary ? nextBinary() : nextClear();
     }
     catch (const ReadError &)
     {
@@ -159,9 +233,9 @@ Element StreamReader::nextBinary()
 
 std::unique_ptr<MetafileReader> createReader(std::istream &stream, Encoding encoding)
 {
-    if (encoding != Encoding::Binary)
+    if (encoding != Encoding::Binary && encoding != Encoding::ClearText)
         throw ReadError(ReadErrorKind::Unsupported, {}, {}, "Unsupported CGM input encoding");
-    return std::make_unique<StreamReader>(stream);
+    return std::make_unique<StreamReader>(stream, encoding);
 }
 
 }

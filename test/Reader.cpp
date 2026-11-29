@@ -206,4 +206,34 @@ TEST_CASE("Physical EOF before END METAFILE is truncation", "[reader]")
     CHECK(error.location.offset == 4);
 }
 
+TEST_CASE("The reader stops at clear-text ENDMF on a non-seekable stream", "[reader]")
+{
+    const char separator = GENERATE(';', '/');
+    const std::string metafile = "BEGMF 'vector'"s + separator + " ENDMF" + separator;
+    NonSeekableBuffer buffer("!" + metafile + metafile);
+    std::istream stream(&buffer);
+    REQUIRE(stream.get() == '!');
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+
+    const cgm::Element begin = reader->next().value();
+    const cgm::Element end = reader->next().value();
+
+    CHECK(std::get<cgm::BeginMetafile>(begin).identifier == "vector");
+    CHECK(std::holds_alternative<cgm::EndMetafile>(end));
+    CHECK_FALSE(reader->next());
+    const std::unique_ptr<cgm::MetafileReader> following = cgm::createReader(stream, cgm::Encoding::ClearText);
+    CHECK(std::holds_alternative<cgm::BeginMetafile>(following->next().value()));
+}
+
+TEST_CASE("Clear text requires an element terminator", "[reader]")
+{
+    std::istringstream stream("BEGMF 'vector'");
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Truncated);
+    CHECK(error.location.offset == 14);
+}
+
 // Reader tests
