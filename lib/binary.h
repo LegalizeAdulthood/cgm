@@ -37,6 +37,7 @@ public:
     void metafileElementList() override;
     void metafileElementList(const std::vector<ElementId> &elements) override;
     void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries) override;
+    void metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write) override;
     void fontList(std::vector<std::string> const &fonts) override;
     void characterCodingAnnouncer(CharCodeAnnouncer value) override;
     void scalingMode(ScalingMode mode, float value) override;
@@ -154,9 +155,14 @@ private:
 
     int m_intPrecision = 16;
     int m_indexPrecision = 16;
-    int m_vdcIntegerWidth = 16;
-    RealPrecision m_vdcRealRepresentation = RealPrecision::Fixed;
-    int m_vdcRealWidth = 32;
+    struct VdcPrecision
+    {
+        int integerWidth = 16;
+        RealPrecision realRepresentation = RealPrecision::Fixed;
+        int realWidth = 32;
+    };
+    VdcPrecision m_vdcPrecision;
+    VdcPrecision m_defaultVdcPrecision;
     int m_colorPrecision = 8;
     int m_colorIndexPrecision = 8;
     RealPrecision m_realRepresentation = RealPrecision::Fixed;

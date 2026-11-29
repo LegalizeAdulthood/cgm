@@ -207,6 +207,11 @@ void MetafileWriter::colorTable(ColorIndex startIndex, const std::vector<DirectC
     throw std::logic_error("Raw colour tables are unsupported by this writer");
 }
 
+void MetafileWriter::metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write)
+{
+    throw std::logic_error("Metafile default replacement is unsupported by this writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

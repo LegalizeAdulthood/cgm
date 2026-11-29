@@ -187,22 +187,21 @@ std::string ClearTextMetafileWriter::formatVdcCoordinate(const RealVdcCoordinate
     const double *decimal = std::get_if<double>(&coordinate);
     if (decimal)
     {
-        if (!(*decimal >= m_vdcRealMinimum && *decimal <= m_vdcRealMaximum))
+        if (!(*decimal >= m_vdcRealRange.minimum && *decimal <= m_vdcRealRange.maximum))
             throw std::out_of_range("Real VDC coordinate is outside the declared range");
         return formatReal(*decimal).substr(1);
     }
 
     const FixedPointReal fixed = std::get<FixedPointReal>(coordinate);
     const double value = fixed.whole + std::ldexp(static_cast<double>(fixed.fraction), -32);
-    if (value < m_vdcRealMinimum || value > m_vdcRealMaximum)
+    if (value < m_vdcRealRange.minimum || value > m_vdcRealRange.maximum)
         throw std::out_of_range("Real VDC coordinate is outside the declared range");
     return formatFixedPoint(fixed);
 }
 
 void ClearTextMetafileWriter::resetVdcRealRange()
 {
-    m_vdcRealMinimum = 0;
-    m_vdcRealMaximum = 1;
+    m_vdcRealRange = m_defaultVdcRealRange;
 }
 
 void ClearTextMetafileWriter::beginMetafile(std::string_view identifier)
@@ -211,6 +210,7 @@ void ClearTextMetafileWriter::beginMetafile(std::string_view identifier)
     m_colorComponentLimit = 255;
     m_colorIndexLimit = 127;
     resetMetafileDefaults();
+    m_defaultVdcRealRange = {};
     resetVdcRealRange();
 
     writeQuotedString(identifier);
@@ -272,7 +272,6 @@ void ClearTextMetafileWriter::metafileDescription(std::string_view value)
 
 void ClearTextMetafileWriter::vdcType(VdcType type)
 {
-    m_vdcType = type;
     startElement(1, (int) cgm_class_1::vdcType);
 
     if (type == VdcType::Integer)
@@ -285,6 +284,7 @@ void ClearTextMetafileWriter::vdcType(VdcType type)
     }
 
     flushElement();
+    m_vdcType = type;
 }
 
 void ClearTextMetafileWriter::intPrecisionClearText(int min, int max)
@@ -443,6 +443,29 @@ void ClearTextMetafileWriter::metafileElementListEntries(const std::vector<Metaf
     m_requiredElementListVersion = required;
 }
 
+void ClearTextMetafileWriter::metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write)
+{
+    const VdcRealRange previous = m_vdcRealRange;
+    std::string payload;
+    try
+    {
+        payload = captureDefaults(write);
+    }
+    catch (...)
+    {
+        m_vdcRealRange = previous;
+        throw;
+    }
+    m_defaultVdcRealRange = m_vdcRealRange;
+    startElement(1, MfDefRep);
+    flushElement();
+    for (char byte : payload)
+        appendBufferByte(byte);
+    flushBuffer();
+    writeString("EndMFDefaults");
+    flushElement();
+}
+
 void ClearTextMetafileWriter::fontList(std::vector<std::string> const &fonts)
 {
     char s[maxStrLen];
@@ -499,7 +522,7 @@ void ClearTextMetafileWriter::colorSelectionMode(ColorMode mode)
     startElement(2, ColSelMode);
     writeString(mode == ColorMode::Indexed ? " Indexed" : " Direct");
     flushElement();
-    m_colorMode = mode;
+    m_modes.color = mode;
 }
 
 void ClearTextMetafileWriter::writeSizeMode(int elementCode, SpecificationMode mode)
@@ -514,19 +537,19 @@ void ClearTextMetafileWriter::writeSizeMode(int elementCode, SpecificationMode m
 void ClearTextMetafileWriter::lineWidthSpecificationMode(SpecificationMode mode)
 {
     writeSizeMode(LWidSpecMode, mode);
-    m_lineWidthMode = mode;
+    m_modes.lineWidth = mode;
 }
 
 void ClearTextMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode)
 {
     writeSizeMode(MarkSizSpecMode, mode);
-    m_markerSizeMode = mode;
+    m_modes.markerSize = mode;
 }
 
 void ClearTextMetafileWriter::edgeWidthSpecificationMode(SpecificationMode mode)
 {
     writeSizeMode(EdWidSpecMode, mode);
-    m_edgeWidthMode = mode;
+    m_modes.edgeWidth = mode;
 }
 
 void ClearTextMetafileWriter::vdcExtent(int llx, int lly, int urx, int ury)
@@ -576,8 +599,8 @@ void ClearTextMetafileWriter::vdcRealPrecisionClearText(double minimum, double m
     writeString(maximumToken.c_str());
     writeSignedInt(digits);
     flushElement();
-    m_vdcRealMinimum = minimum;
-    m_vdcRealMaximum = maximum;
+    m_vdcRealRange.minimum = minimum;
+    m_vdcRealRange.maximum = maximum;
 }
 
 void ClearTextMetafileWriter::vdcIntegerPrecisionBinary(int value)
@@ -744,12 +767,12 @@ void ClearTextMetafileWriter::lineType(int value)
 
 void ClearTextMetafileWriter::lineWidth(float value)
 {
-    writeSizeAttribute(LWidth, m_lineWidthMode, value);
+    writeSizeAttribute(LWidth, m_modes.lineWidth, value);
 }
 
 void ClearTextMetafileWriter::edgeWidth(float value)
 {
-    writeSizeAttribute(EdWidth, m_edgeWidthMode, value);
+    writeSizeAttribute(EdWidth, m_modes.edgeWidth, value);
 }
 
 void ClearTextMetafileWriter::writeUnsignedColorValue(std::uint32_t value)
@@ -805,7 +828,7 @@ void ClearTextMetafileWriter::markerType(int value)
 
 void ClearTextMetafileWriter::markerSize(float value)
 {
-    writeSizeAttribute(MSize, m_markerSizeMode, value);
+    writeSizeAttribute(MSize, m_modes.markerSize, value);
 }
 
 void ClearTextMetafileWriter::markerColor(int value)

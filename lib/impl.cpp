@@ -267,6 +267,14 @@ int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entr
     return minimum;
 }
 
+bool isMetafileDefaultElement(int elementClass, int elementId)
+{
+    // These picture descriptors, controls and attributes have metafile defaults.
+    return (elementClass == 2 && elementId >= ScalMode && elementId <= BackCol)
+        || (elementClass == 3 && elementId >= vdcIntPrec && elementId <= ClipIndic)
+        || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags);
+}
+
 bool isSizeSpecificationModeElement(int elementId)
 {
     return elementId == LWidSpecMode || elementId == MarkSizSpecMode || elementId == EdWidSpecMode;

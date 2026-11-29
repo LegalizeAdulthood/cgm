@@ -261,14 +261,14 @@ std::uint64_t BinaryMetafileWriter::encodeFixedPoint(FixedPointReal value, int w
 std::uint64_t BinaryMetafileWriter::encodeVdcReal(const RealVdcCoordinate &value) const
 {
     const double *real = std::get_if<double>(&value);
-    if (m_vdcRealRepresentation == RealPrecision::Fixed)
+    if (m_vdcPrecision.realRepresentation == RealPrecision::Fixed)
     {
-        return real ? encodeFixedPoint(*real, m_vdcRealWidth / 2)
-                    : encodeFixedPoint(std::get<FixedPointReal>(value), m_vdcRealWidth / 2);
+        return real ? encodeFixedPoint(*real, m_vdcPrecision.realWidth / 2)
+                    : encodeFixedPoint(std::get<FixedPointReal>(value), m_vdcPrecision.realWidth / 2);
     }
     if (!real)
         throw std::logic_error("Exact fixed-point coordinates require fixed-point VDC precision");
-    return encodeFloatingPoint(*real, m_vdcRealWidth);
+    return encodeFloatingPoint(*real, m_vdcPrecision.realWidth);
 }
 
 void BinaryMetafileWriter::writeRealAttribute(int elementCode, std::uint64_t bits)
@@ -287,17 +287,17 @@ void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode
     }
     if (m_vdcType == VdcType::Real)
     {
-        writeAttribute(elementCode, encodeVdcReal(value), m_vdcRealWidth);
+        writeAttribute(elementCode, encodeVdcReal(value), m_vdcPrecision.realWidth);
         return;
     }
 
     const int coordinate = integerVdcSize(value);
-    const std::int64_t limit = signedIntegerLimit(m_vdcIntegerWidth);
+    const std::int64_t limit = signedIntegerLimit(m_vdcPrecision.integerWidth);
     if (coordinate < -limit || coordinate >= limit)
     {
         throw std::out_of_range("Absolute size exceeds binary VDC precision");
     }
-    writeAttribute(elementCode, static_cast<std::uint64_t>(coordinate), m_vdcIntegerWidth);
+    writeAttribute(elementCode, static_cast<std::uint64_t>(coordinate), m_vdcPrecision.integerWidth);
 }
 
 void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, FixedPointReal value)
@@ -311,7 +311,7 @@ void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode
     }
     if (m_vdcType == VdcType::Real)
     {
-        writeAttribute(elementCode, encodeVdcReal(value), m_vdcRealWidth);
+        writeAttribute(elementCode, encodeVdcReal(value), m_vdcPrecision.realWidth);
         return;
     }
     if (value.fraction != 0)
@@ -348,7 +348,7 @@ void BinaryMetafileWriter::writeDirectColor(DirectColor color)
 
 void BinaryMetafileWriter::writeVDCSignedInt(int xin)
 {
-    writeSignedIntPrecision(xin, m_vdcIntegerWidth);
+    writeSignedIntPrecision(xin, m_vdcPrecision.integerWidth);
 }
 
 void BinaryMetafileWriter::writeSignedInt(int xin)
@@ -373,9 +373,7 @@ void BinaryMetafileWriter::writeEnumeration(int value)
 
 void BinaryMetafileWriter::resetVdcPrecision()
 {
-    m_vdcIntegerWidth = 16;
-    m_vdcRealRepresentation = RealPrecision::Fixed;
-    m_vdcRealWidth = 32;
+    m_vdcPrecision = m_defaultVdcPrecision;
 }
 
 void BinaryMetafileWriter::noOp(const std::vector<std::uint8_t> &padding)
@@ -390,6 +388,7 @@ void BinaryMetafileWriter::beginMetafile(std::string_view identifier)
 {
     startElement(0, (int) B_Mf);
     m_intPrecision = m_indexPrecision = 16;
+    m_defaultVdcPrecision = {};
     resetVdcPrecision();
     m_colorPrecision = m_colorIndexPrecision = 8;
     m_realRepresentation = RealPrecision::Fixed;
@@ -467,13 +466,13 @@ void BinaryMetafileWriter::metafileDescription(std::string_view value)
 
 void BinaryMetafileWriter::vdcType(VdcType type)
 {
-    m_vdcType = type;
     startElement(1, (int) cgm_class_1::vdcType);
 
     writeEnumeration((int) type);
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_vdcType = type;
 }
 
 void BinaryMetafileWriter::intPrecisionClearText(int min, int max)
@@ -660,6 +659,26 @@ void BinaryMetafileWriter::metafileElementListEntries(const std::vector<Metafile
     m_requiredElementListVersion = required;
 }
 
+void BinaryMetafileWriter::metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write)
+{
+    const VdcPrecision previous = m_vdcPrecision;
+    std::string payload;
+    try
+    {
+        payload = captureDefaults(write);
+    }
+    catch (...)
+    {
+        m_vdcPrecision = previous;
+        throw;
+    }
+    m_defaultVdcPrecision = m_vdcPrecision;
+    startElement(1, MfDefRep);
+    writeByteRange(payload.data(), payload.size());
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::fontList(std::vector<std::string> const &fonts)
 {
     startElement(1, (int) FontList);
@@ -703,7 +722,7 @@ void BinaryMetafileWriter::colorSelectionMode(ColorMode mode)
     writeEnumeration(static_cast<int>(mode));
     flushElement(Flush::Final);
     flushBuffer();
-    m_colorMode = mode;
+    m_modes.color = mode;
 }
 
 void BinaryMetafileWriter::writeSizeMode(int elementCode, SpecificationMode mode)
@@ -718,19 +737,19 @@ void BinaryMetafileWriter::writeSizeMode(int elementCode, SpecificationMode mode
 void BinaryMetafileWriter::lineWidthSpecificationMode(SpecificationMode mode)
 {
     writeSizeMode(LWidSpecMode, mode);
-    m_lineWidthMode = mode;
+    m_modes.lineWidth = mode;
 }
 
 void BinaryMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode)
 {
     writeSizeMode(MarkSizSpecMode, mode);
-    m_markerSizeMode = mode;
+    m_modes.markerSize = mode;
 }
 
 void BinaryMetafileWriter::edgeWidthSpecificationMode(SpecificationMode mode)
 {
     writeSizeMode(EdWidSpecMode, mode);
-    m_edgeWidthMode = mode;
+    m_modes.edgeWidth = mode;
 }
 
 void BinaryMetafileWriter::vdcExtent(int llx, int lly, int urx, int ury)
@@ -777,14 +796,14 @@ void BinaryMetafileWriter::vdcIntegerPrecisionBinary(int value)
 
     flushElement(Flush::Final);
     flushBuffer();
-    m_vdcIntegerWidth = value;
+    m_vdcPrecision.integerWidth = value;
 }
 
 void BinaryMetafileWriter::vdcRealPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
 {
     writeRealPrecision(3, vdcRPrec, prec, expWidth, mantWidth);
-    m_vdcRealRepresentation = prec;
-    m_vdcRealWidth = expWidth + mantWidth;
+    m_vdcPrecision.realRepresentation = prec;
+    m_vdcPrecision.realWidth = expWidth + mantWidth;
 }
 
 void BinaryMetafileWriter::clipRectangle(int llx, int lly, int urx, int ury)
@@ -811,7 +830,7 @@ void BinaryMetafileWriter::clipIndicator(bool enabled)
 
 void BinaryMetafileWriter::validateIntegerVdc(int value) const
 {
-    const std::int64_t limit = signedIntegerLimit(m_vdcIntegerWidth);
+    const std::int64_t limit = signedIntegerLimit(m_vdcPrecision.integerWidth);
     if (value < -limit || value >= limit)
         throw std::out_of_range("Coordinate exceeds binary VDC integer precision");
 }
@@ -823,8 +842,8 @@ Point<std::uint64_t> BinaryMetafileWriter::encodeVdcPoint(const RealVdcPoint &po
 
 void BinaryMetafileWriter::writeEncodedVdcPoint(const Point<std::uint64_t> &point)
 {
-    writeUnsignedInt(point.x, m_vdcRealWidth);
-    writeUnsignedInt(point.y, m_vdcRealWidth);
+    writeUnsignedInt(point.x, m_vdcPrecision.realWidth);
+    writeUnsignedInt(point.y, m_vdcPrecision.realWidth);
 }
 
 void BinaryMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
@@ -1021,27 +1040,27 @@ void BinaryMetafileWriter::lineWidth(float value)
 
 void BinaryMetafileWriter::lineWidth(FloatingPointReal value)
 {
-    writeSizeAttribute(LWidth, m_lineWidthMode, value.value);
+    writeSizeAttribute(LWidth, m_modes.lineWidth, value.value);
 }
 
 void BinaryMetafileWriter::lineWidth(FixedPointReal value)
 {
-    writeSizeAttribute(LWidth, m_lineWidthMode, value);
+    writeSizeAttribute(LWidth, m_modes.lineWidth, value);
 }
 
 void BinaryMetafileWriter::edgeWidth(float value)
 {
-    writeSizeAttribute(EdWidth, m_edgeWidthMode, static_cast<double>(value));
+    writeSizeAttribute(EdWidth, m_modes.edgeWidth, static_cast<double>(value));
 }
 
 void BinaryMetafileWriter::edgeWidth(FixedPointReal value)
 {
-    writeSizeAttribute(EdWidth, m_edgeWidthMode, value);
+    writeSizeAttribute(EdWidth, m_modes.edgeWidth, value);
 }
 
 void BinaryMetafileWriter::edgeWidth(FloatingPointReal value)
 {
-    writeSizeAttribute(EdWidth, m_edgeWidthMode, value.value);
+    writeSizeAttribute(EdWidth, m_modes.edgeWidth, value.value);
 }
 
 void BinaryMetafileWriter::writeColorAttribute(int elementCode, const ColorValue &color)
@@ -1091,12 +1110,12 @@ void BinaryMetafileWriter::markerSize(float value)
 
 void BinaryMetafileWriter::markerSize(FloatingPointReal value)
 {
-    writeSizeAttribute(MSize, m_markerSizeMode, value.value);
+    writeSizeAttribute(MSize, m_modes.markerSize, value.value);
 }
 
 void BinaryMetafileWriter::markerSize(FixedPointReal value)
 {
-    writeSizeAttribute(MSize, m_markerSizeMode, value);
+    writeSizeAttribute(MSize, m_modes.markerSize, value);
 }
 
 void BinaryMetafileWriter::markerColor(int value)

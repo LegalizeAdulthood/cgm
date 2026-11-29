@@ -32,15 +32,13 @@ void MetafileStreamWriter::resetMetafileDefaults()
     m_colorMaximum = {255, 255, 255};
     m_maximumColorIndex.reset();
     m_vdcType = VdcType::Integer;
+    m_defaultModes = {};
     resetPictureModes();
 }
 
 void MetafileStreamWriter::resetPictureModes()
 {
-    m_lineWidthMode = SpecificationMode::Scaled;
-    m_markerSizeMode = SpecificationMode::Scaled;
-    m_edgeWidthMode = SpecificationMode::Scaled;
-    m_colorMode = ColorMode::Indexed;
+    m_modes = m_defaultModes;
 }
 
 std::uint32_t MetafileStreamWriter::checkedColorValue(int value)
@@ -52,7 +50,7 @@ std::uint32_t MetafileStreamWriter::checkedColorValue(int value)
 
 void MetafileStreamWriter::validateColorMode(const ColorValue &value) const
 {
-    if (std::holds_alternative<ColorIndex>(value) != (m_colorMode == ColorMode::Indexed))
+    if (std::holds_alternative<ColorIndex>(value) != (m_modes.color == ColorMode::Indexed))
         throw std::invalid_argument("Colour operand conflicts with the selection mode");
 }
 
@@ -155,9 +153,46 @@ void MetafileStreamWriter::validateElementListVersion(int version) const
         throw std::invalid_argument("Element list requires a later CGM metafile version");
 }
 
+std::string MetafileStreamWriter::captureDefaults(const std::function<void(MetafileWriter &)> &write)
+{
+    checkOutput();
+    if (m_defaultsOutput || !m_metafileOpen || m_hasPictures)
+        throw std::logic_error("Metafile defaults require the metafile descriptor");
+
+    const PictureModes previous = m_modes;
+    std::string payload;
+    m_defaultsOutput = &payload;
+    resetPictureModes();
+    try
+    {
+        write(*this);
+        flushBuffer();
+        if (payload.empty())
+            throw std::invalid_argument("A metafile defaults scope requires at least one element");
+    }
+    catch (...)
+    {
+        m_defaultsOutput = nullptr;
+        m_outputIndex = 0;
+        m_modes = previous;
+        throw;
+    }
+    m_defaultsOutput = nullptr;
+    m_defaultModes = m_modes;
+    return payload;
+}
+
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();
+    if (m_defaultsOutput)
+    {
+        if (!isMetafileDefaultElement(elementClass, elementId))
+            throw std::logic_error("Element is illegal in metafile defaults");
+        m_elementClass = elementClass;
+        m_elementId = elementId;
+        return;
+    }
     if (!m_metafileOpen && m_explicitMetafileWritten && (elementClass != 0 || elementId != B_Mf))
         throw std::logic_error("Begin a new CGM metafile before writing another element");
     if (m_metafileOpen)
@@ -266,6 +301,12 @@ void MetafileStreamWriter::flushBuffer()
     if (m_outputIndex == 0)
         return;
 
+    if (m_defaultsOutput)
+    {
+        m_defaultsOutput->append(m_output, static_cast<std::size_t>(m_outputIndex));
+        m_outputIndex = 0;
+        return;
+    }
     m_outputFailed = true;
     if (m_useStream)
     {

@@ -23,6 +23,7 @@ protected:
     void recordElement();
     void checkPictureElement(int elementClass, int elementId) const;
     void resetMetafileDefaults();
+    std::string captureDefaults(const std::function<void(MetafileWriter &)> &write);
     void resetPictureModes();
     static std::uint32_t checkedColorValue(int value);
     void validateColorMode(const ColorValue &value) const;
@@ -41,18 +42,24 @@ protected:
 
     std::array<std::uint32_t, 3> m_colorMinimum{0, 0, 0};
     std::array<std::uint32_t, 3> m_colorMaximum{255, 255, 255};
-    ColorMode m_colorMode = ColorMode::Indexed;
+    struct PictureModes
+    {
+        SpecificationMode lineWidth = SpecificationMode::Scaled;
+        SpecificationMode markerSize = SpecificationMode::Scaled;
+        SpecificationMode edgeWidth = SpecificationMode::Scaled;
+        ColorMode color = ColorMode::Indexed;
+    };
+    PictureModes m_modes;
+    PictureModes m_defaultModes;
     std::optional<std::uint32_t> m_maximumColorIndex;
     VdcType m_vdcType = VdcType::Integer;
-    SpecificationMode m_lineWidthMode = SpecificationMode::Scaled;
-    SpecificationMode m_markerSizeMode = SpecificationMode::Scaled;
-    SpecificationMode m_edgeWidthMode = SpecificationMode::Scaled;
 
     std::ostream &m_stream;
     std::ostringstream m_buffer;
     int m_fd;
     bool m_useStream;
     bool m_outputFailed = false;
+    std::string *m_defaultsOutput = nullptr;
     enum class PictureState
     {
         Outside,

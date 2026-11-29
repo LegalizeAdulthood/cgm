@@ -38,6 +38,7 @@ public:
     void metafileElementList() override;
     void metafileElementList(const std::vector<ElementId> &elements) override;
     void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries) override;
+    void metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write) override;
     void fontList(std::vector<std::string> const &fonts) override;
     void characterCodingAnnouncer(CharCodeAnnouncer value) override;
     void scalingMode(ScalingMode mode, float value) override;
@@ -99,8 +100,13 @@ private:
     std::uint32_t m_colorComponentLimit = 255;
     std::uint32_t m_colorIndexLimit = 127;
     void writeUnsignedColorValue(std::uint32_t value);
-    double m_vdcRealMinimum = 0;
-    double m_vdcRealMaximum = 1;
+    struct VdcRealRange
+    {
+        double minimum = 0;
+        double maximum = 1;
+    };
+    VdcRealRange m_vdcRealRange;
+    VdcRealRange m_defaultVdcRealRange;
 
     void finishLine();
     void appendBufferByte(char value);

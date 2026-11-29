@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <iosfwd>
 #include <memory>
 #include <string>
@@ -235,6 +236,7 @@ public:
     virtual void metafileElementList() = 0;
     virtual void metafileElementList(const std::vector<ElementId> &elements);
     virtual void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries);
+    virtual void metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write);
     virtual void fontList(std::vector<std::string> const & fonts) = 0;
     virtual void characterCodingAnnouncer(CharCodeAnnouncer value) = 0;
     virtual void scalingMode(ScalingMode mode, float value) = 0;
