@@ -1385,6 +1385,28 @@ void BinaryMetafileWriter::patternIndex(int value)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::fillReferencePoint(Point<int> point)
+{
+    writeIntegerPoints(5, FillRef, &point, 1);
+}
+
+void BinaryMetafileWriter::fillReferencePointReal(const RealVdcPoint &point)
+{
+    writeRealPoints(5, FillRef, &point, 1);
+}
+
+void BinaryMetafileWriter::patternSize(Point<int> height, Point<int> width)
+{
+    const Point<int> vectors[] = {height, width};
+    writeIntegerPoints(5, PatSize, vectors, std::size(vectors));
+}
+
+void BinaryMetafileWriter::patternSizeReal(const RealVdcPoint &height, const RealVdcPoint &width)
+{
+    const RealVdcPoint vectors[] = {height, width};
+    writeRealPoints(5, PatSize, vectors, std::size(vectors));
+}
+
 void BinaryMetafileWriter::patternTable(int index, const ColorGrid &grid)
 {
     if (index <= 0)

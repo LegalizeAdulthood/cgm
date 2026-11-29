@@ -215,6 +215,26 @@ void MetafileWriter::cellArrayRowsReal(const RealVdcPoint &p, const RealVdcPoint
     throw std::logic_error("Real grouped cell arrays are unsupported by this writer");
 }
 
+void MetafileWriter::fillReferencePoint(Point<int> point)
+{
+    throw std::logic_error("Fill geometry is unsupported by this writer");
+}
+
+void MetafileWriter::fillReferencePointReal(const RealVdcPoint &point)
+{
+    throw std::logic_error("Fill geometry is unsupported by this writer");
+}
+
+void MetafileWriter::patternSize(Point<int> height, Point<int> width)
+{
+    throw std::logic_error("Fill geometry is unsupported by this writer");
+}
+
+void MetafileWriter::patternSizeReal(const RealVdcPoint &height, const RealVdcPoint &width)
+{
+    throw std::logic_error("Fill geometry is unsupported by this writer");
+}
+
 void MetafileWriter::patternTable(int index, const ColorGrid &grid)
 {
     throw std::logic_error("Pattern tables are unsupported by this writer");

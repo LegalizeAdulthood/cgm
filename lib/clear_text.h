@@ -97,6 +97,10 @@ public:
     void fillColor(ColorValue color) override;
     void hatchIndex(int value) override;
     void patternIndex(int value) override;
+    void fillReferencePoint(Point<int> point) override;
+    void fillReferencePointReal(const RealVdcPoint &point) override;
+    void patternSize(Point<int> height, Point<int> width) override;
+    void patternSizeReal(const RealVdcPoint &height, const RealVdcPoint &width) override;
     void patternTable(int index, const ColorGrid &grid) override;
     void colorTable(ColorIndex startIndex, const std::vector<DirectColor> &colors) override;
     void colorTable(int startIndex, std::vector<Color> const &colors) override;

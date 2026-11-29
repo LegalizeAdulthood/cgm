@@ -343,6 +343,10 @@ public:
     virtual void fillColor(ColorValue color);
     virtual void hatchIndex(int value) = 0;
     virtual void patternIndex(int value) = 0;
+    virtual void fillReferencePoint(Point<int> point);
+    virtual void fillReferencePointReal(const RealVdcPoint &point);
+    virtual void patternSize(Point<int> height, Point<int> width);
+    virtual void patternSizeReal(const RealVdcPoint &height, const RealVdcPoint &width);
     virtual void patternTable(int index, const ColorGrid &grid);
     virtual void colorTable(int startIndex, std::vector<Color> const &colors) = 0;
     virtual void colorTable(ColorIndex startIndex, const std::vector<DirectColor> &colors);

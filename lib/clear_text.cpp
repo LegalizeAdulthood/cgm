@@ -1190,6 +1190,28 @@ void ClearTextMetafileWriter::patternIndex(int value)
     flushElement();
 }
 
+void ClearTextMetafileWriter::fillReferencePoint(Point<int> point)
+{
+    writeIntegerPoints(5, FillRef, &point, 1);
+}
+
+void ClearTextMetafileWriter::fillReferencePointReal(const RealVdcPoint &point)
+{
+    writeRealPoints(5, FillRef, &point, 1);
+}
+
+void ClearTextMetafileWriter::patternSize(Point<int> height, Point<int> width)
+{
+    const Point<int> vectors[] = {height, width};
+    writeIntegerPoints(5, PatSize, vectors, std::size(vectors));
+}
+
+void ClearTextMetafileWriter::patternSizeReal(const RealVdcPoint &height, const RealVdcPoint &width)
+{
+    const RealVdcPoint vectors[] = {height, width};
+    writeRealPoints(5, PatSize, vectors, std::size(vectors));
+}
+
 void ClearTextMetafileWriter::patternTable(int index, const ColorGrid &grid)
 {
     if (index <= 0)
