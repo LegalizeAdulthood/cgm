@@ -215,6 +215,46 @@ void MetafileWriter::cellArrayRowsReal(const RealVdcPoint &p, const RealVdcPoint
     throw std::logic_error("Real grouped cell arrays are unsupported by this writer");
 }
 
+void MetafileWriter::lineBundleIndex(int index)
+{
+    throw std::logic_error("This CGM attribute is unsupported by this writer");
+}
+
+void MetafileWriter::markerBundleIndex(int index)
+{
+    throw std::logic_error("This CGM attribute is unsupported by this writer");
+}
+
+void MetafileWriter::textBundleIndex(int index)
+{
+    throw std::logic_error("This CGM attribute is unsupported by this writer");
+}
+
+void MetafileWriter::fillBundleIndex(int index)
+{
+    throw std::logic_error("This CGM attribute is unsupported by this writer");
+}
+
+void MetafileWriter::edgeBundleIndex(int index)
+{
+    throw std::logic_error("This CGM attribute is unsupported by this writer");
+}
+
+void MetafileWriter::edgeType(int value)
+{
+    throw std::logic_error("This CGM attribute is unsupported by this writer");
+}
+
+void MetafileWriter::edgeColor(ColorValue color)
+{
+    throw std::logic_error("This CGM attribute is unsupported by this writer");
+}
+
+void MetafileWriter::edgeVisibility(bool enabled)
+{
+    throw std::logic_error("This CGM attribute is unsupported by this writer");
+}
+
 void MetafileWriter::fillReferencePoint(Point<int> point)
 {
     throw std::logic_error("Fill geometry is unsupported by this writer");

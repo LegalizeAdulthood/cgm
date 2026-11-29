@@ -1,6 +1,7 @@
 #include "WriterFixture.h"
 
 #include <catch2/catch.hpp>
+#include <tuple>
 
 using namespace std::string_literals;
 
@@ -48,4 +49,78 @@ TEST_CASE("Pattern size writes the height vector before the width vector", "[att
     }
     else
         CHECK(output.str() == (real ? "PatSize 0.25,0.5 0.75,1;\n" : "PatSize -2,3 4,-5;\n"));
+}
+
+TEST_CASE("Bundle indices use the binary index precision", "[attributes]")
+{
+    using Method = void (cgm::MetafileWriter::*)(int);
+    const std::tuple<Method, std::string, std::string> sample = GENERATE(
+        table<Method, std::string, std::string>({
+            {&cgm::MetafileWriter::lineBundleIndex, "\x50\x24"s, "LineIndex"},
+            {&cgm::MetafileWriter::markerBundleIndex, "\x50\xa4"s, "MarkerIndex"},
+            {&cgm::MetafileWriter::textBundleIndex, "\x51\x24"s, "TextIndex"},
+            {&cgm::MetafileWriter::fillBundleIndex, "\x52\xa4"s, "FillIndex"},
+            {&cgm::MetafileWriter::edgeBundleIndex, "\x53\x44"s, "EdgeIndex"}}));
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const Method method = std::get<0>(sample);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    if (encoding == cgm::Encoding::Binary)
+        writer->indexPrecisionBinary(32);
+    output.str("");
+
+    (writer.get()->*method)(513);
+
+    if (encoding == cgm::Encoding::Binary)
+        CHECK(output.str() == std::get<1>(sample) + "\x00\x00\x02\x01"s);
+    else
+        CHECK(output.str() == std::get<2>(sample) + " 513;\n");
+}
+
+TEST_CASE("Edge type retains private negative index values", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    if (encoding == cgm::Encoding::Binary)
+        writer->indexPrecisionBinary(24);
+    output.str("");
+
+    writer->edgeType(-2);
+
+    CHECK(output.str() == (encoding == cgm::Encoding::Binary
+        ? "\x53\x63\xff\xff\xfe\x00"s : "EdgeType -2;\n"));
+}
+
+TEST_CASE("Edge colour uses the selected colour mode", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool direct = GENERATE(false, true);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    if (direct)
+        writer->colorSelectionMode(cgm::ColorMode::Direct);
+    output.str("");
+
+    writer->edgeColor(direct ? cgm::ColorValue{cgm::DirectColor{10, 20, 30}} : cgm::ColorValue{cgm::ColorIndex{6}});
+
+    if (encoding == cgm::Encoding::Binary)
+        CHECK(output.str() == (direct ? "\x53\xa3\x0a\x14\x1e\x00"s : "\x53\xa1\x06\x00"s));
+    else
+        CHECK(output.str() == (direct ? "EdgeColr 10 20 30;\n" : "EdgeColr 6;\n"));
+}
+
+TEST_CASE("Edge visibility emits the on or off enumeration", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool enabled = GENERATE(false, true);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+
+    writer->edgeVisibility(enabled);
+
+    if (encoding == cgm::Encoding::Binary)
+        CHECK(output.str() == (enabled ? "\x53\xc2\x00\x01"s : "\x53\xc2\x00\x00"s));
+    else
+        CHECK(output.str() == (enabled ? "EdgeVis On;\n" : "EdgeVis Off;\n"));
 }

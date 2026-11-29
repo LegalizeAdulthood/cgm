@@ -97,6 +97,14 @@ public:
     void fillColor(ColorValue color) override;
     void hatchIndex(int value) override;
     void patternIndex(int value) override;
+    void lineBundleIndex(int index) override;
+    void markerBundleIndex(int index) override;
+    void textBundleIndex(int index) override;
+    void fillBundleIndex(int index) override;
+    void edgeBundleIndex(int index) override;
+    void edgeType(int value) override;
+    void edgeColor(ColorValue color) override;
+    void edgeVisibility(bool enabled) override;
     void fillReferencePoint(Point<int> point) override;
     void fillReferencePointReal(const RealVdcPoint &point) override;
     void patternSize(Point<int> height, Point<int> width) override;
@@ -118,6 +126,8 @@ private:
     void writeFlatRaster(const ColorGrid &grid);
     void writeFlatCellArray(const CellOriginTokens &origins, const ColorGrid &grid);
     void writeGroupedCellArray(const CellOriginTokens &origins, const ColorRowGrid &grid);
+    void writeIndexAttribute(int elementCode, int value);
+    void writeBundleIndex(int elementCode, int index);
     void writeColorAttribute(int elementCode, const ColorValue &color);
     void writeDirectColor(DirectColor color);
     std::uint32_t m_colorComponentLimit = 255;

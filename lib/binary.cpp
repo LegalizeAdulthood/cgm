@@ -1385,6 +1385,69 @@ void BinaryMetafileWriter::patternIndex(int value)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::writeIndexAttribute(int elementCode, int value)
+{
+    const std::int64_t limit = signedIntegerLimit(m_indexPrecision);
+    if (value < -limit || value >= limit)
+        throw std::out_of_range("Attribute index exceeds the active index precision");
+    startElement(5, elementCode);
+    writeSignedIndex(value);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::writeBundleIndex(int elementCode, int index)
+{
+    if (index <= 0)
+        throw std::invalid_argument("A bundle index must be positive");
+    writeIndexAttribute(elementCode, index);
+}
+
+void BinaryMetafileWriter::lineBundleIndex(int index)
+{
+    writeBundleIndex(LBIndex, index);
+}
+
+void BinaryMetafileWriter::markerBundleIndex(int index)
+{
+    writeBundleIndex(MBIndex, index);
+}
+
+void BinaryMetafileWriter::textBundleIndex(int index)
+{
+    writeBundleIndex(TBIndex, index);
+}
+
+void BinaryMetafileWriter::fillBundleIndex(int index)
+{
+    writeBundleIndex(FillBIndex, index);
+}
+
+void BinaryMetafileWriter::edgeBundleIndex(int index)
+{
+    writeBundleIndex(EdBIndex, index);
+}
+
+void BinaryMetafileWriter::edgeType(int value)
+{
+    if (value == 0)
+        throw std::invalid_argument("An edge type must be nonzero");
+    writeIndexAttribute(EType, value);
+}
+
+void BinaryMetafileWriter::edgeColor(ColorValue color)
+{
+    writeColorAttribute(EdColour, color);
+}
+
+void BinaryMetafileWriter::edgeVisibility(bool enabled)
+{
+    startElement(5, EdVis);
+    writeEnumeration(enabled ? 1 : 0);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::fillReferencePoint(Point<int> point)
 {
     writeIntegerPoints(5, FillRef, &point, 1);

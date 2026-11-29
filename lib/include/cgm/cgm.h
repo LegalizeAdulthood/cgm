@@ -343,6 +343,14 @@ public:
     virtual void fillColor(ColorValue color);
     virtual void hatchIndex(int value) = 0;
     virtual void patternIndex(int value) = 0;
+    virtual void lineBundleIndex(int index);
+    virtual void markerBundleIndex(int index);
+    virtual void textBundleIndex(int index);
+    virtual void fillBundleIndex(int index);
+    virtual void edgeBundleIndex(int index);
+    virtual void edgeType(int value);
+    virtual void edgeColor(ColorValue color);
+    virtual void edgeVisibility(bool enabled);
     virtual void fillReferencePoint(Point<int> point);
     virtual void fillReferencePointReal(const RealVdcPoint &point);
     virtual void patternSize(Point<int> height, Point<int> width);

@@ -108,6 +108,14 @@ public:
     void fillColor(ColorValue color) override;
     void hatchIndex(int value) override;
     void patternIndex(int value) override;
+    void lineBundleIndex(int index) override;
+    void markerBundleIndex(int index) override;
+    void textBundleIndex(int index) override;
+    void fillBundleIndex(int index) override;
+    void edgeBundleIndex(int index) override;
+    void edgeType(int value) override;
+    void edgeColor(ColorValue color) override;
+    void edgeVisibility(bool enabled) override;
     void fillReferencePoint(Point<int> point) override;
     void fillReferencePointReal(const RealVdcPoint &point) override;
     void patternSize(Point<int> height, Point<int> width) override;
@@ -128,6 +136,8 @@ private:
         std::uint32_t localPrecision, int representation);
     void writePackedCellArray(const EncodedCellOrigins &origins, const ColorGrid &grid, bool padFinalRow);
     void writeCellRuns(const EncodedCellOrigins &origins, const ColorRunGrid &grid);
+    void writeIndexAttribute(int elementCode, int value);
+    void writeBundleIndex(int elementCode, int index);
     void writeColorAttribute(int elementCode, const ColorValue &color);
     void writeDirectColor(DirectColor color);
     enum class Flush

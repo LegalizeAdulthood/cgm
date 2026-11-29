@@ -1190,6 +1190,64 @@ void ClearTextMetafileWriter::patternIndex(int value)
     flushElement();
 }
 
+void ClearTextMetafileWriter::writeIndexAttribute(int elementCode, int value)
+{
+    startElement(5, elementCode);
+    writeSignedInt(value);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::writeBundleIndex(int elementCode, int index)
+{
+    if (index <= 0)
+        throw std::invalid_argument("A bundle index must be positive");
+    writeIndexAttribute(elementCode, index);
+}
+
+void ClearTextMetafileWriter::lineBundleIndex(int index)
+{
+    writeBundleIndex(LBIndex, index);
+}
+
+void ClearTextMetafileWriter::markerBundleIndex(int index)
+{
+    writeBundleIndex(MBIndex, index);
+}
+
+void ClearTextMetafileWriter::textBundleIndex(int index)
+{
+    writeBundleIndex(TBIndex, index);
+}
+
+void ClearTextMetafileWriter::fillBundleIndex(int index)
+{
+    writeBundleIndex(FillBIndex, index);
+}
+
+void ClearTextMetafileWriter::edgeBundleIndex(int index)
+{
+    writeBundleIndex(EdBIndex, index);
+}
+
+void ClearTextMetafileWriter::edgeType(int value)
+{
+    if (value == 0)
+        throw std::invalid_argument("An edge type must be nonzero");
+    writeIndexAttribute(EType, value);
+}
+
+void ClearTextMetafileWriter::edgeColor(ColorValue color)
+{
+    writeColorAttribute(EdColour, color);
+}
+
+void ClearTextMetafileWriter::edgeVisibility(bool enabled)
+{
+    startElement(5, EdVis);
+    writeString(enabled ? " On" : " Off");
+    flushElement();
+}
+
 void ClearTextMetafileWriter::fillReferencePoint(Point<int> point)
 {
     writeIntegerPoints(5, FillRef, &point, 1);
