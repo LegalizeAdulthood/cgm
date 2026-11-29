@@ -22,6 +22,7 @@ ReadError::ReadError(ReadErrorKind kind, ReadLocation location, std::optional<El
 namespace
 {
 
+constexpr ClearTextRealPrecision defaultClearVdcRealPrecision{0.0, 1.0, 4};
 constexpr BinaryRealPrecision defaultBinaryVdcRealPrecision{RealPrecision::Fixed, 16, 16};
 
 enum class Phase { BeforeBegin, MetafileDescriptor, BetweenPictures, PictureDescriptor, PictureBody, Complete };
@@ -61,7 +62,11 @@ private:
     double clearReal(const ClearToken &token) const;
     ClearTextRealPrecision clearRealPrecision(const std::vector<ClearToken> &parameters) const;
     VdcType clearVdcType(const std::vector<ClearToken> &parameters);
-    IntegerPolyline clearPolyline(const std::vector<ClearToken> &parameters) const;
+    Element clearPolyline(const std::vector<ClearToken> &parameters) const;
+    template<typename Coordinate, typename ReadCoordinate>
+    std::vector<Point<Coordinate>> clearPoints(const std::vector<ClearToken> &parameters,
+        ReadCoordinate readCoordinate) const;
+    RealVdcCoordinate clearRealVdcCoordinate(const ClearToken &token) const;
     std::int64_t clearVdcCoordinate(const ClearToken &token) const;
     MetafileElementList clearElementList(std::string_view names) const;
     std::uint64_t binaryBits(const std::vector<std::uint8_t> &data,
@@ -108,6 +113,7 @@ private:
     VdcType m_vdcType = VdcType::Integer;
     int m_vdcIntegerWidth = 16;
     BinaryRealPrecision m_vdcRealPrecision = defaultBinaryVdcRealPrecision;
+    ClearTextRealPrecision m_clearVdcRealPrecision = defaultClearVdcRealPrecision;
     ClearTextIntegerRange m_vdcIntegerRange{-32767, 32767};
 };
 
@@ -304,10 +310,18 @@ Element StreamReader::nextClear()
             return metafileElementList(clearElementList(clearString(parameters)));
         }
     }
-    if (m_element->elementClass == 3 && id == vdcIntPrec)
+    if (m_element->elementClass == 3)
     {
-        m_vdcIntegerRange = clearIntegerRange(parameters);
-        return VdcIntegerPrecision{m_vdcIntegerRange};
+        if (id == vdcIntPrec)
+        {
+            m_vdcIntegerRange = clearIntegerRange(parameters);
+            return VdcIntegerPrecision{m_vdcIntegerRange};
+        }
+        if (id == vdcRPrec)
+        {
+            m_clearVdcRealPrecision = clearRealPrecision(parameters);
+            return VdcRealPrecision{m_clearVdcRealPrecision};
+        }
     }
     if (m_element->elementClass == 4 && id == PolyLine)
         return clearPolyline(parameters);
@@ -405,11 +419,19 @@ std::int64_t StreamReader::clearVdcCoordinate(const ClearToken &token) const
     return value;
 }
 
-IntegerPolyline StreamReader::clearPolyline(const std::vector<ClearToken> &parameters) const
+RealVdcCoordinate StreamReader::clearRealVdcCoordinate(const ClearToken &token) const
 {
-    if (m_vdcType != VdcType::Integer)
-        fail(ReadErrorKind::Unsupported, "Unsupported real VDC polyline");
-    IntegerPolyline polyline;
+    const double value = clearReal(token);
+    if (value < m_clearVdcRealPrecision.minimum || value > m_clearVdcRealPrecision.maximum)
+        fail(ReadErrorKind::Malformed, "VDC coordinate is outside the declared range");
+    return value;
+}
+
+template<typename Coordinate, typename ReadCoordinate>
+std::vector<Point<Coordinate>> StreamReader::clearPoints(const std::vector<ClearToken> &parameters,
+    ReadCoordinate readCoordinate) const
+{
+    std::vector<Point<Coordinate>> points;
     std::size_t position = 0;
     while (position < parameters.size())
     {
@@ -417,20 +439,35 @@ IntegerPolyline StreamReader::clearPolyline(const std::vector<ClearToken> &param
         if (comma)
             ++position;
         if (position == parameters.size() || (!comma && !parameters[position].softSeparator))
-            fail(ReadErrorKind::Malformed, "Missing separator before polyline point");
+            fail(ReadErrorKind::Malformed, "Missing separator before VDC point");
         const bool parenthesized = parameters[position].kind == ClearKind::LeftParen;
         if (parenthesized)
             ++position;
-        const std::int64_t x = clearVdcCoordinate(clearOperand(parameters, position, false));
-        const std::int64_t y = clearVdcCoordinate(clearOperand(parameters, position, true));
+        const Coordinate x = readCoordinate(clearOperand(parameters, position, false));
+        const Coordinate y = readCoordinate(clearOperand(parameters, position, true));
         if (parenthesized)
         {
             if (position == parameters.size() || parameters[position].kind != ClearKind::RightParen)
-                fail(ReadErrorKind::Malformed, "Expected closing parenthesis after polyline point");
+                fail(ReadErrorKind::Malformed, "Expected closing parenthesis after VDC point");
             ++position;
         }
-        polyline.points.push_back({x, y});
+        points.push_back({x, y});
     }
+    return points;
+}
+
+Element StreamReader::clearPolyline(const std::vector<ClearToken> &parameters) const
+{
+    if (m_vdcType == VdcType::Real)
+    {
+        RealPolyline polyline{clearPoints<RealVdcCoordinate>(parameters,
+            [this](const ClearToken &token) { return clearRealVdcCoordinate(token); })};
+        if (polyline.points.size() < 2)
+            fail(ReadErrorKind::Malformed, "A polyline requires at least two points");
+        return polyline;
+    }
+    IntegerPolyline polyline{clearPoints<std::int64_t>(parameters,
+        [this](const ClearToken &token) { return clearVdcCoordinate(token); })};
     if (polyline.points.size() < 2)
         fail(ReadErrorKind::Malformed, "A polyline requires at least two points");
     return polyline;
@@ -542,6 +579,7 @@ BeginPicture StreamReader::beginPicture(std::string identifier)
     m_vdcIntegerWidth = 16;
     m_vdcRealPrecision = defaultBinaryVdcRealPrecision;
     m_vdcIntegerRange = {-32767, 32767};
+    m_clearVdcRealPrecision = defaultClearVdcRealPrecision;
     return BeginPicture{std::move(identifier)};
 }
 

@@ -950,3 +950,71 @@ TEST_CASE("Binary real VDC polylines round trip through the writer and reader", 
     readElements(*reader, 2);
     CHECK_FALSE(reader->next());
 }
+
+namespace
+{
+
+const std::string clearRealPicture = clearBegin + clearVersion + "VDCTYPE REAL;"
+    "MFELEMLIST 'LINE VDCTYPE VDCREALPREC';" + clearPicture + clearBody;
+
+}
+
+TEST_CASE("Clear text reads fractional VDC points with the picture range", "[reader][vdc]")
+{
+    const std::string line = GENERATE("LINE (1.25,-2.5) (.125 3.75);", "LINE 1.25 -2.5, .125, 3.75;");
+    std::istringstream stream(clearRealPicture + "VDCREALPREC -4,4 12;" + line);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    readElements(*reader, 6);
+
+    const cgm::Element declaration = reader->next().value();
+    const cgm::Element polyline = reader->next().value();
+
+    const cgm::ClearTextRealPrecision &precision =
+        std::get<cgm::ClearTextRealPrecision>(std::get<cgm::VdcRealPrecision>(declaration).value);
+    CHECK(precision.minimum == -4.0);
+    CHECK(precision.maximum == 4.0);
+    CHECK(precision.digits == 12);
+    checkRealPolyline(polyline, {{1.25, -2.5}, {0.125, 3.75}});
+}
+
+TEST_CASE("Clear text rejects invalid real VDC point groups and ranges", "[reader][vdc]")
+{
+    const std::string suffix = GENERATE("LINE (0.25,0.5) (0.75);", "LINE (0.25,0.5,0.75) (0.75,1.0);",
+        "LINE (0.25,0.5) (0.75,1.125);",
+        "VDCREALPREC -3 3 4; ENDPIC; BEGPIC 'second'; BEGPICBODY; LINE (0.25,0.5) (0.75,1.125);");
+    std::istringstream stream(clearRealPicture + suffix);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    readElements(*reader, suffix.front() == 'V' ? 10 : 6);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Clear-text real VDC polylines round trip through writer and reader", "[reader][vdc]")
+{
+    const std::vector<cgm::RealVdcPoint> points{{0.125, -1.25}, {3.5, 2.25}};
+    std::ostringstream bytes;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(bytes, cgm::Encoding::ClearText);
+    writer->beginMetafile("real");
+    writer->metafileVersion(1);
+    writer->vdcType(cgm::VdcType::Real);
+    writer->metafileElementList({{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 1}, {1, 3}, {1, 11}, {3, 2}, {4, 1}});
+    writer->beginPicture("picture");
+    writer->beginPictureBody();
+    writer->vdcRealPrecisionClearText(-4, 4, 12);
+    writer->polylineReal(points);
+    writer->endPicture();
+    writer->endMetafile();
+    std::istringstream stream(bytes.str());
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    readElements(*reader, 7);
+
+    const cgm::Element polyline = reader->next().value();
+
+    checkRealPolyline(polyline, points);
+    readElements(*reader, 2);
+    CHECK_FALSE(reader->next());
+}
+
+// VDC reader tests
