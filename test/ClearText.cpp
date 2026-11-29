@@ -1,581 +1,569 @@
-#include <cgm/cgm.h>
+#include "WriterFixture.h"
 
 #include <catch2/catch.hpp>
 
 #include <array>
-#include <sstream>
+#include <string>
+#include <vector>
 
 namespace
 {
 
-template <typename T, int N>
-int numOf(T (&ary)[N])
+using ClearTextWriterFixture = WriterFixture<cgm::Encoding::ClearText>;
+
+template <typename T>
+struct ClearTextCase
 {
-    return N;
-}
+    T value;
+    const char *expected;
+};
 
 }
 
-TEST_CASE("clear text encoding")
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes begin metafile", "[clear-text]")
 {
-    std::ostringstream stream;
-    std::unique_ptr<cgm::MetafileWriter> writer{create(stream, cgm::Encoding::ClearText)};
+    writer->beginMetafile("cgm unit test");
 
-    SECTION("begin metafile")
-    {
-        writer->beginMetafile("cgm unit test");
-
-        REQUIRE(stream.str() == "BegMF \"cgm unit test\";\n");
-    }
-    SECTION("double-quoted string with double-quotes")
-    {
-        writer->beginMetafile(R"(cgm "unit" test)");
-
-        REQUIRE(stream.str() == R"(BegMF "cgm ""unit"" test";)""\n");
-    }
-    SECTION("end metafile")
-    {
-        writer->endMetafile();
-
-        REQUIRE(stream.str() == "EndMF;\n");
-    }
-    SECTION("begin picture")
-    {
-        writer->beginPicture("cgm unit test");
-
-        REQUIRE(stream.str() == "BegPic \"cgm unit test\";\n");
-    }
-    SECTION("begin picture body")
-    {
-        writer->beginPictureBody();
-
-        REQUIRE(stream.str() == "BegPicBody;\n");
-    }
-    SECTION("end picture")
-    {
-        writer->endPicture();
-
-        REQUIRE(stream.str() == "EndPic;\n");
-    }
-    SECTION("metafile version")
-    {
-        writer->metafileVersion(2);
-
-        REQUIRE(stream.str() == "MFVersion 2;\n");
-    }
-    SECTION("metafile description")
-    {
-        writer->metafileDescription("this is a foo widget");
-
-        REQUIRE(stream.str() == "MFDesc \"this is a foo widget\";\n");
-    }
-    SECTION("vdc type integer")
-    {
-        writer->vdcType(cgm::VdcType::Integer);
-
-        REQUIRE(stream.str() == "VDCType Integer;\n");
-    }
-    SECTION("vdc type real")
-    {
-        writer->vdcType(cgm::VdcType::Real);
-
-        REQUIRE(stream.str() == "VDCType Real;\n");
-    }
-    SECTION("integer precision")
-    {
-        writer->intPrecisionClearText(1, 32767);
-
-        REQUIRE(stream.str() == "IntegerPrec 1 32767;\n");
-    }
-    SECTION("real precision")
-    {
-        writer->realPrecisionClearText(-32767.f, 32767.f, 4);
-
-        REQUIRE(stream.str() == "RealPrec -32767.000000 32767.000000 4;\n");
-    }
-    SECTION("index precision")
-    {
-        writer->indexPrecisionClearText(0, 127);
-
-        REQUIRE(stream.str() == "IndexPrec 0 127;\n");
-    }
-    SECTION("color precision")
-    {
-        writer->colorPrecisionClearText(255);
-
-        REQUIRE(stream.str() == "ColrPrec 255;\n");
-    }
-    SECTION("color index precision")
-    {
-        writer->colorIndexPrecisionClearText(32767);
-
-        REQUIRE(stream.str() == "ColrIndexPrec 32767;\n");
-    }
-    SECTION("maximum color index")
-    {
-        writer->maximumColorIndex(63);
-
-        REQUIRE(stream.str() == "MaxColrIndex 63;\n");
-    }
-    SECTION("color value extent")
-    {
-        writer->colorValueExtent(0, 63, 0, 63, 0, 63);
-
-        REQUIRE(stream.str() == "ColrValueExt 0 0 0 63 63 63;\n");
-    }
-    SECTION("metafile element list")
-    {
-        writer->metafileElementList();
-
-        REQUIRE(stream.str() == 
-            "MFElemList \"BegMF EndMF BegPic BegPicBody EndPic MFVersion MFDesc VDCType \n"
-            "   IntegerPrec RealPrec IndexPrec ColrPrec ColrIndexPrec MaxColrIndex \n"
-            "   ColrValueExt MFElemList FontList CharCoding ScaleMode ColrMode \n"
-            "   LineWidthMode MarkerSizeMode VDCExt BackColr VDCIntegerPrec Transparency \n"
-            "   ClipRect Clip Line Marker Text Polygon CellArray LineType LineWidth \n"
-            "   LineColr MarkerType MarkerSize MarkerColr TextFontIndex TextPrec CharExpan \n"
-            "   CharSpace TextColr CharHeight CharOri TextPath TextAlign IntStyle FillColr \n"
-            "   HatchIndex PatIndex ColrTable\";\n");
-    }
-    SECTION("font list")
-    {
-        std::vector<std::string> fonts{"Hershey Simplex", "Hershey Roman"};
-        writer->fontList(fonts);
-
-        REQUIRE(stream.str() == R"(FontList "Hershey Simplex", "Hershey Roman";)" "\n");
-    }
-    SECTION("single quoted string with single quotes")
-    {
-        std::vector<std::string> fonts{R"(Hershey "Simplex")", "Hershey Roman"};
-        writer->fontList(fonts);
-
-        REQUIRE(stream.str() == R"(FontList "Hershey ""Simplex""", "Hershey Roman";)" "\n");
-    }
-    // character set list
-    SECTION("character coding announcer")
-    {
-        writer->characterCodingAnnouncer(cgm::CharCodeAnnouncer::Extended8Bit);
-
-        REQUIRE(stream.str() == "CharCoding Extd8Bit;\n");
-    }
-    SECTION("scaling mode")
-    {
-        SECTION("abstract")
-        {
-            writer->scalingMode(cgm::ScalingMode::Abstract, 1.0f);
-
-            REQUIRE(stream.str() == "ScaleMode Abstract 1.000000;\n");
-        }
-        SECTION("metric")
-        {
-            writer->scalingMode(cgm::ScalingMode::Metric, 1.0f);
-
-            REQUIRE(stream.str() == "ScaleMode Metric 1.000000;\n");
-        }
-    }
-    SECTION("color selection mode")
-    {
-        SECTION("indexed")
-        {
-            writer->colorSelectionMode(cgm::ColorMode::Indexed);
-
-            REQUIRE(stream.str() == "ColrMode Indexed;\n");
-        }
-        SECTION("direct")
-        {
-            writer->colorSelectionMode(cgm::ColorMode::Direct);
-
-            REQUIRE(stream.str() == "ColrMode Direct;\n");
-        }
-    }
-    SECTION("line width specification mode")
-    {
-        SECTION("absolute")
-        {
-            writer->lineWidthSpecificationMode(cgm::SpecificationMode::Absolute);
-
-            REQUIRE(stream.str() == "LineWidthMode Absolute;\n");
-        }
-        SECTION("scaled")
-        {
-            writer->lineWidthSpecificationMode(cgm::SpecificationMode::Scaled);
-
-            REQUIRE(stream.str() == "LineWidthMode Scaled;\n");
-        }
-    }
-    SECTION("marker size specification mode")
-    {
-        SECTION("absolute")
-        {
-            writer->markerSizeSpecificationMode(cgm::SpecificationMode::Absolute);
-
-            REQUIRE(stream.str() == "MarkerSizeMode Absolute;\n");
-        }
-        SECTION("scaled")
-        {
-            writer->markerSizeSpecificationMode(cgm::SpecificationMode::Scaled);
-
-            REQUIRE(stream.str() == "MarkerSizeMode Scaled;\n");
-        }
-    }
-    // edge width specification mode
-    SECTION("vdc extent")
-    {
-        writer->vdcExtent(0, 0, 640, 480);
-
-        REQUIRE(stream.str() == "VDCExt 0,0 640,480;\n");
-    }
-    SECTION("background color")
-    {
-        writer->backgroundColor(128, 64, 128);
-
-        REQUIRE(stream.str() == "BackColr 128 64 128;\n");
-    }
-    SECTION("vdc integer precision")
-    {
-        writer->vdcIntegerPrecisionClearText(-128, 128);
-
-        REQUIRE(stream.str() == "VDCIntegerPrec -128 128;\n");
-    }
-    // vdc real precision
-    // auxiliary color
-    // transparency
-    SECTION("clip rectangle")
-    {
-        writer->clipRectangle(20, 20, 64, 64);
-
-        REQUIRE(stream.str() == "ClipRect 20,20 64,64;\n");
-    }
-    SECTION("clip indicator")
-    {
-        writer->clipIndicator(true);
-
-        REQUIRE(stream.str() == "Clip On;\n");
-    }
-    SECTION("polyline")
-    {
-        const std::vector<cgm::Point<int>> points{{10, 10}, {20, 20}};
-
-        writer->polyline(points);
-
-        REQUIRE(stream.str() == "Line 10,10 20,20;\n");
-    }
-    // disjoint polyline
-    SECTION("polymarker")
-    {
-        const std::vector<cgm::Point<int>> points{{10, 10}, {20, 20}};
-
-        writer->polymarker(points);
-
-        REQUIRE(stream.str() == "Marker 10,10 20,20;\n");
-    }
-    SECTION("text")
-    {
-        writer->text({10, 10}, cgm::TextFlag::Final, "Hello, world!");
-
-        REQUIRE(stream.str() == "Text 10,10 Final \"Hello, world!\";\n");
-    }
-    // restricted text
-    // append text
-    SECTION("polygon")
-    {
-        const std::vector<cgm::Point<int>> points{{10, 10}, {20, 10}, {20, 20}, {10, 20}};
-
-        writer->polygon(points);
-
-        REQUIRE(stream.str() == "Polygon 10,10 20,10 20,20 10,20;\n");
-    }
-    // polygon set
-    SECTION("cell array")
-    {
-        std::array<int, 16> cellArray{0, 0, 0, 0,
-            0, 1, 0, 0,
-            0, 0, 1, 0,
-            0, 0, 0, 0};
-
-        writer->cellArray({0, 0}, {10, 0}, {10, 10}, 16, 4, 4, cellArray.data());
-    }
-    // generalized drawing primitive
-    // rectangle
-    // circle
-    // circular arc 3 point
-    // circular arc 3 point close
-    // circular arc center
-    // circular arc center close
-    // ellipse
-    // elliptical arc
-    // elliptical arc close
-    // line bundle index
-    SECTION("line type")
-    {
-        writer->lineType(1);
-
-        REQUIRE(stream.str() == "LineType 1;\n");
-    }
-    SECTION("line width")
-    {
-        writer->lineWidth(1.0f);
-
-        REQUIRE(stream.str() == "LineWidth 1.000000;\n");
-    }
-    SECTION("line color")
-    {
-        writer->lineColor(6);
-
-        REQUIRE(stream.str() == "LineColr 6;\n");
-    }
-    // marker bundle index
-    SECTION("marker type")
-    {
-        writer->markerType(6);
-
-        REQUIRE(stream.str() == "MarkerType 6;\n");
-    }
-    SECTION("marker size")
-    {
-        writer->markerSize(0.1f);
-
-        REQUIRE(stream.str() == "MarkerSize 0.100000;\n");
-    }
-    SECTION("marker color")
-    {
-        writer->markerColor(6);
-
-        REQUIRE(stream.str() == "MarkerColr 6;\n");
-    }
-    // text bundle index
-    SECTION("text font index")
-    {
-        writer->textFontIndex(6);
-
-        REQUIRE(stream.str() == "TextFontIndex 6;\n");
-    }
-    SECTION("text precision")
-    {
-        SECTION("string")
-        {
-            writer->textPrecision(cgm::TextPrecision::String);
-
-            REQUIRE(stream.str() == "TextPrec String;\n");
-        }
-        SECTION("character")
-        {
-            writer->textPrecision(cgm::TextPrecision::Character);
-
-            REQUIRE(stream.str() == "TextPrec Character;\n");
-        }
-        SECTION("stroke")
-        {
-            writer->textPrecision(cgm::TextPrecision::Stroke);
-
-            REQUIRE(stream.str() == "TextPrec Stroke;\n");
-        }
-    }
-    SECTION("character expansion factor")
-    {
-        writer->charExpansion(0.1f);
-
-        REQUIRE(stream.str() == "CharExpan 0.100000;\n");
-    }
-    SECTION("character spacing")
-    {
-        writer->charSpacing(0.1f);
-
-        REQUIRE(stream.str() == "CharSpace 0.100000;\n");
-    }
-    SECTION("text color")
-    {
-        writer->textColor(6);
-
-        REQUIRE(stream.str() == "TextColr 6;\n");
-    }
-    SECTION("character height")
-    {
-        writer->charHeight(12);
-
-        REQUIRE(stream.str() == "CharHeight 12;\n");
-    }
-    SECTION("character orientation")
-    {
-        writer->charOrientation(0, 1, 1, 0);
-
-        REQUIRE(stream.str() == "CharOri 0 1 1 0;\n");
-    }
-    SECTION("text path")
-    {
-        SECTION("right")
-        {
-            writer->textPath(cgm::TextPath::Right);
-
-            REQUIRE(stream.str() == "TextPath Right;\n");
-        }
-        SECTION("left")
-        {
-            writer->textPath(cgm::TextPath::Left);
-
-            REQUIRE(stream.str() == "TextPath Left;\n");
-        }
-        SECTION("up")
-        {
-            writer->textPath(cgm::TextPath::Up);
-
-            REQUIRE(stream.str() == "TextPath Up;\n");
-        }
-        SECTION("down")
-        {
-            writer->textPath(cgm::TextPath::Down);
-
-            REQUIRE(stream.str() == "TextPath Down;\n");
-        }
-    }
-    SECTION("text alignment")
-    {
-        SECTION("normal, normal")
-        {
-            writer->textAlignment(cgm::HorizAlign::Normal, cgm::VertAlign::Normal, 0.1f, 0.2f);
-
-            REQUIRE(stream.str() == "TextAlign NormHoriz NormVert 0.100000 0.200000;\n");
-        }
-        SECTION("left, top")
-        {
-            writer->textAlignment(cgm::HorizAlign::Left, cgm::VertAlign::Top, 0.0f, 0.0f);
-
-            REQUIRE(stream.str() == "TextAlign Left Top 0.000000 0.000000;\n");
-        }
-        SECTION("center, cap")
-        {
-            writer->textAlignment(cgm::HorizAlign::Center, cgm::VertAlign::Cap, 0.0f, 0.0f);
-
-            REQUIRE(stream.str() == "TextAlign Ctr Cap 0.000000 0.000000;\n");
-        }
-        SECTION("right, half")
-        {
-            writer->textAlignment(cgm::HorizAlign::Right, cgm::VertAlign::Half, 0.0f, 0.0f);
-
-            REQUIRE(stream.str() == "TextAlign Right Half 0.000000 0.000000;\n");
-        }
-        SECTION("continuous, base")
-        {
-            writer->textAlignment(cgm::HorizAlign::Continuous, cgm::VertAlign::Base, 0.0f, 0.0f);
-
-            REQUIRE(stream.str() == "TextAlign ContHoriz Base 0.000000 0.000000;\n");
-        }
-        SECTION("normal, bottom")
-        {
-            writer->textAlignment(cgm::HorizAlign::Normal, cgm::VertAlign::Bottom, 0.0f, 0.0f);
-
-            REQUIRE(stream.str() == "TextAlign NormHoriz Bottom 0.000000 0.000000;\n");
-        }
-        SECTION("normal, continuous")
-        {
-            writer->textAlignment(cgm::HorizAlign::Normal, cgm::VertAlign::Continuous, 0.0f, 0.0f);
-
-            REQUIRE(stream.str() == "TextAlign NormHoriz ContVert 0.000000 0.000000;\n");
-        }
-    }
-    // character set index
-    // alternate character set index
-    // full bundle index
-    SECTION("interior style")
-    {
-        SECTION("hollow")
-        {
-            writer->interiorStyle(cgm::InteriorStyle::Hollow);
-
-            REQUIRE(stream.str() == "IntStyle Hollow;\n");
-        }
-        SECTION("solid")
-        {
-            writer->interiorStyle(cgm::InteriorStyle::Solid);
-
-            REQUIRE(stream.str() == "IntStyle Solid;\n");
-        }
-        SECTION("pattern")
-        {
-            writer->interiorStyle(cgm::InteriorStyle::Pattern);
-
-            REQUIRE(stream.str() == "IntStyle Pat;\n");
-        }
-        SECTION("hatch")
-        {
-            writer->interiorStyle(cgm::InteriorStyle::Hatch);
-
-            REQUIRE(stream.str() == "IntStyle Hatch;\n");
-        }
-        SECTION("empty")
-        {
-            writer->interiorStyle(cgm::InteriorStyle::Empty);
-
-            REQUIRE(stream.str() == "IntStyle Empty;\n");
-        }
-    }
-    SECTION("fill color")
-    {
-        writer->fillColor(6);
-
-        REQUIRE(stream.str() == "FillColr 6;\n");
-    }
-    SECTION("hatch index")
-    {
-        writer->hatchIndex(6);
-
-        REQUIRE(stream.str() == "HatchIndex 6;\n");
-    }
-    SECTION("pattern index")
-    {
-        writer->patternIndex(6);
-
-        REQUIRE(stream.str() == "PatIndex 6;\n");
-    }
-    // edge bundle index
-    // edge type
-    // edge width
-    // edge color
-    // edge visibility
-    // fill reference point
-    // pattern table
-    // pattern size
-    SECTION("color table")
-    {
-        std::vector<cgm::Color> colors{{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};
-        writer->colorTable(6, colors);
-
-        REQUIRE(stream.str() == "ColrTable 6 0 0 0 255 0 0 0 255 0 0 0 255 255 255 255;\n");
-    }
-    // aspect source flags
-    // escape
-    // message
-    // application data
-    //----- Addendum 1
-    // begin segment
-    // end segment
-    // name precision
-    // maximum vdc extent
-    // segment priority extent
-    // device viewport
-    // device viewport specification mode
-    // device viewport mapping
-    // line representation
-    // marker representation
-    // text representation
-    // fill representation
-    // edge representation
-    // line clipping mode
-    // marker clipping mode
-    // edge clipping mode
-    // begin figure
-    // end figure
-    // new region
-    // save primitive context
-    // restore primitive context
-    // circular arc center reversed
-    // connecting edge
-    // pick identifier
-    // copy segment
-    // inheritance filter
-    // clip inheritance
-    // segment transformation
-    // segment highlighting
-    // segment display priority
-    // segment pick priority
+    REQUIRE(stream.str() == "BegMF \"cgm unit test\";\n");
 }
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text doubles quotes in metafile identifiers", "[clear-text]")
+{
+    writer->beginMetafile(R"(cgm "unit" test)");
+
+    REQUIRE(stream.str() == R"(BegMF "cgm ""unit"" test";)""\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes end metafile", "[clear-text]")
+{
+    writer->endMetafile();
+
+    REQUIRE(stream.str() == "EndMF;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes begin picture", "[clear-text]")
+{
+    writer->beginPicture("cgm unit test");
+
+    REQUIRE(stream.str() == "BegPic \"cgm unit test\";\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes begin picture body", "[clear-text]")
+{
+    writer->beginPictureBody();
+
+    REQUIRE(stream.str() == "BegPicBody;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes end picture", "[clear-text]")
+{
+    writer->endPicture();
+
+    REQUIRE(stream.str() == "EndPic;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes metafile version", "[clear-text]")
+{
+    writer->metafileVersion(2);
+
+    REQUIRE(stream.str() == "MFVersion 2;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes metafile description", "[clear-text]")
+{
+    writer->metafileDescription("this is a foo widget");
+
+    REQUIRE(stream.str() == "MFDesc \"this is a foo widget\";\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes the VDC type", "[clear-text]")
+{
+    using Case = ClearTextCase<cgm::VdcType>;
+    const Case test = GENERATE(
+        Case{cgm::VdcType::Integer, "VDCType Integer;\n"},
+        Case{cgm::VdcType::Real, "VDCType Real;\n"});
+
+    writer->vdcType(test.value);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes integer precision", "[clear-text]")
+{
+    writer->intPrecisionClearText(1, 32767);
+
+    REQUIRE(stream.str() == "IntegerPrec 1 32767;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes real precision", "[clear-text]")
+{
+    writer->realPrecisionClearText(-32767.f, 32767.f, 4);
+
+    REQUIRE(stream.str() == "RealPrec -32767.000000 32767.000000 4;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes index precision", "[clear-text]")
+{
+    writer->indexPrecisionClearText(0, 127);
+
+    REQUIRE(stream.str() == "IndexPrec 0 127;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes color precision", "[clear-text]")
+{
+    writer->colorPrecisionClearText(255);
+
+    REQUIRE(stream.str() == "ColrPrec 255;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes color index precision", "[clear-text]")
+{
+    writer->colorIndexPrecisionClearText(32767);
+
+    REQUIRE(stream.str() == "ColrIndexPrec 32767;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes maximum color index", "[clear-text]")
+{
+    writer->maximumColorIndex(63);
+
+    REQUIRE(stream.str() == "MaxColrIndex 63;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes color value extent", "[clear-text]")
+{
+    writer->colorValueExtent(0, 63, 0, 63, 0, 63);
+
+    REQUIRE(stream.str() == "ColrValueExt 0 0 0 63 63 63;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes metafile element list", "[clear-text]")
+{
+    writer->metafileElementList();
+
+    REQUIRE(stream.str() ==
+        "MFElemList \"BegMF EndMF BegPic BegPicBody EndPic MFVersion MFDesc VDCType \n"
+        "   IntegerPrec RealPrec IndexPrec ColrPrec ColrIndexPrec MaxColrIndex \n"
+        "   ColrValueExt MFElemList FontList CharCoding ScaleMode ColrMode \n"
+        "   LineWidthMode MarkerSizeMode VDCExt BackColr VDCIntegerPrec Transparency \n"
+        "   ClipRect Clip Line Marker Text Polygon CellArray LineType LineWidth \n"
+        "   LineColr MarkerType MarkerSize MarkerColr TextFontIndex TextPrec CharExpan \n"
+        "   CharSpace TextColr CharHeight CharOri TextPath TextAlign IntStyle FillColr \n"
+        "   HatchIndex PatIndex ColrTable\";\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes font list", "[clear-text]")
+{
+    std::vector<std::string> fonts{"Hershey Simplex", "Hershey Roman"};
+
+    writer->fontList(fonts);
+
+    REQUIRE(stream.str() == R"(FontList "Hershey Simplex", "Hershey Roman";)" "\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text doubles quotes in font names", "[clear-text]")
+{
+    std::vector<std::string> fonts{R"(Hershey "Simplex")", "Hershey Roman"};
+
+    writer->fontList(fonts);
+
+    REQUIRE(stream.str() == R"(FontList "Hershey ""Simplex""", "Hershey Roman";)" "\n");
+}
+
+// character set list
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes character coding announcer", "[clear-text]")
+{
+    writer->characterCodingAnnouncer(cgm::CharCodeAnnouncer::Extended8Bit);
+
+    REQUIRE(stream.str() == "CharCoding Extd8Bit;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes scaling mode", "[clear-text]")
+{
+    using Case = ClearTextCase<cgm::ScalingMode>;
+    const Case test = GENERATE(
+        Case{cgm::ScalingMode::Abstract, "ScaleMode Abstract 1.000000;\n"},
+        Case{cgm::ScalingMode::Metric, "ScaleMode Metric 1.000000;\n"});
+
+    writer->scalingMode(test.value, 1.0f);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes color selection mode", "[clear-text]")
+{
+    using Case = ClearTextCase<cgm::ColorMode>;
+    const Case test = GENERATE(
+        Case{cgm::ColorMode::Indexed, "ColrMode Indexed;\n"},
+        Case{cgm::ColorMode::Direct, "ColrMode Direct;\n"});
+
+    writer->colorSelectionMode(test.value);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line width specification mode", "[clear-text]")
+{
+    using Case = ClearTextCase<cgm::SpecificationMode>;
+    const Case test = GENERATE(
+        Case{cgm::SpecificationMode::Absolute, "LineWidthMode Absolute;\n"},
+        Case{cgm::SpecificationMode::Scaled, "LineWidthMode Scaled;\n"});
+
+    writer->lineWidthSpecificationMode(test.value);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes marker size specification mode", "[clear-text]")
+{
+    using Case = ClearTextCase<cgm::SpecificationMode>;
+    const Case test = GENERATE(
+        Case{cgm::SpecificationMode::Absolute, "MarkerSizeMode Absolute;\n"},
+        Case{cgm::SpecificationMode::Scaled, "MarkerSizeMode Scaled;\n"});
+
+    writer->markerSizeSpecificationMode(test.value);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+// edge width specification mode
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes vdc extent", "[clear-text]")
+{
+    writer->vdcExtent(0, 0, 640, 480);
+
+    REQUIRE(stream.str() == "VDCExt 0,0 640,480;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes background color", "[clear-text]")
+{
+    writer->backgroundColor(128, 64, 128);
+
+    REQUIRE(stream.str() == "BackColr 128 64 128;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes vdc integer precision", "[clear-text]")
+{
+    writer->vdcIntegerPrecisionClearText(-128, 128);
+
+    REQUIRE(stream.str() == "VDCIntegerPrec -128 128;\n");
+}
+
+// vdc real precision
+// auxiliary color
+// transparency
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes clip rectangle", "[clear-text]")
+{
+    writer->clipRectangle(20, 20, 64, 64);
+
+    REQUIRE(stream.str() == "ClipRect 20,20 64,64;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes clip indicator", "[clear-text]")
+{
+    writer->clipIndicator(true);
+
+    REQUIRE(stream.str() == "Clip On;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes polyline", "[clear-text]")
+{
+    const std::vector<cgm::Point<int>> points{{10, 10}, {20, 20}};
+
+    writer->polyline(points);
+
+    REQUIRE(stream.str() == "Line 10,10 20,20;\n");
+}
+
+// disjoint polyline
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes polymarker", "[clear-text]")
+{
+    const std::vector<cgm::Point<int>> points{{10, 10}, {20, 20}};
+
+    writer->polymarker(points);
+
+    REQUIRE(stream.str() == "Marker 10,10 20,20;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes text", "[clear-text]")
+{
+    writer->text({10, 10}, cgm::TextFlag::Final, "Hello, world!");
+
+    REQUIRE(stream.str() == "Text 10,10 Final \"Hello, world!\";\n");
+}
+
+// restricted text
+// append text
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes polygon", "[clear-text]")
+{
+    const std::vector<cgm::Point<int>> points{{10, 10}, {20, 10}, {20, 20}, {10, 20}};
+
+    writer->polygon(points);
+
+    REQUIRE(stream.str() == "Polygon 10,10 20,10 20,20 10,20;\n");
+}
+
+// polygon set
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes cell array", "[clear-text]")
+{
+    std::array<int, 16> cellArray{0, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 0};
+
+    writer->cellArray({0, 0}, {10, 0}, {10, 10}, 16, 4, 4, cellArray.data());
+
+    REQUIRE(stream.str() == "CellArray 0,0 10,0 10,10 4 4 16\n"
+        " 0, 0, 0, 0\n"
+        " 0, 1, 0, 0\n"
+        " 0, 0, 1, 0\n"
+        " 0, 0, 0, 0;\n");
+}
+
+// generalized drawing primitive
+// rectangle
+// circle
+// circular arc 3 point
+// circular arc 3 point close
+// circular arc center
+// circular arc center close
+// ellipse
+// elliptical arc
+// elliptical arc close
+// line bundle index
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line type", "[clear-text]")
+{
+    writer->lineType(1);
+
+    REQUIRE(stream.str() == "LineType 1;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line width", "[clear-text]")
+{
+    writer->lineWidth(1.0f);
+
+    REQUIRE(stream.str() == "LineWidth 1.000000;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line color", "[clear-text]")
+{
+    writer->lineColor(6);
+
+    REQUIRE(stream.str() == "LineColr 6;\n");
+}
+
+// marker bundle index
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes marker type", "[clear-text]")
+{
+    writer->markerType(6);
+
+    REQUIRE(stream.str() == "MarkerType 6;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes marker size", "[clear-text]")
+{
+    writer->markerSize(0.1f);
+
+    REQUIRE(stream.str() == "MarkerSize 0.100000;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes marker color", "[clear-text]")
+{
+    writer->markerColor(6);
+
+    REQUIRE(stream.str() == "MarkerColr 6;\n");
+}
+
+// text bundle index
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes text font index", "[clear-text]")
+{
+    writer->textFontIndex(6);
+
+    REQUIRE(stream.str() == "TextFontIndex 6;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes text precision", "[clear-text]")
+{
+    using Case = ClearTextCase<cgm::TextPrecision>;
+    const Case test = GENERATE(
+        Case{cgm::TextPrecision::String, "TextPrec String;\n"},
+        Case{cgm::TextPrecision::Character, "TextPrec Character;\n"},
+        Case{cgm::TextPrecision::Stroke, "TextPrec Stroke;\n"});
+
+    writer->textPrecision(test.value);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes character expansion factor", "[clear-text]")
+{
+    writer->charExpansion(0.1f);
+
+    REQUIRE(stream.str() == "CharExpan 0.100000;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes character spacing", "[clear-text]")
+{
+    writer->charSpacing(0.1f);
+
+    REQUIRE(stream.str() == "CharSpace 0.100000;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes text color", "[clear-text]")
+{
+    writer->textColor(6);
+
+    REQUIRE(stream.str() == "TextColr 6;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes character height", "[clear-text]")
+{
+    writer->charHeight(12);
+
+    REQUIRE(stream.str() == "CharHeight 12;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes character orientation", "[clear-text]")
+{
+    writer->charOrientation(0, 1, 1, 0);
+
+    REQUIRE(stream.str() == "CharOri 0 1 1 0;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes text path", "[clear-text]")
+{
+    using Case = ClearTextCase<cgm::TextPath>;
+    const Case test = GENERATE(
+        Case{cgm::TextPath::Right, "TextPath Right;\n"},
+        Case{cgm::TextPath::Left, "TextPath Left;\n"},
+        Case{cgm::TextPath::Up, "TextPath Up;\n"},
+        Case{cgm::TextPath::Down, "TextPath Down;\n"});
+
+    writer->textPath(test.value);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes text alignment", "[clear-text]")
+{
+    struct Case
+    {
+        cgm::HorizAlign horizontal;
+        cgm::VertAlign vertical;
+        float horizontalOffset;
+        float verticalOffset;
+        const char *expected;
+    };
+
+    const Case test = GENERATE(
+        Case{cgm::HorizAlign::Normal, cgm::VertAlign::Normal, 0.1f, 0.2f,
+            "TextAlign NormHoriz NormVert 0.100000 0.200000;\n"},
+        Case{cgm::HorizAlign::Left, cgm::VertAlign::Top, 0.0f, 0.0f,
+            "TextAlign Left Top 0.000000 0.000000;\n"},
+        Case{cgm::HorizAlign::Center, cgm::VertAlign::Cap, 0.0f, 0.0f,
+            "TextAlign Ctr Cap 0.000000 0.000000;\n"},
+        Case{cgm::HorizAlign::Right, cgm::VertAlign::Half, 0.0f, 0.0f,
+            "TextAlign Right Half 0.000000 0.000000;\n"},
+        Case{cgm::HorizAlign::Continuous, cgm::VertAlign::Base, 0.0f, 0.0f,
+            "TextAlign ContHoriz Base 0.000000 0.000000;\n"},
+        Case{cgm::HorizAlign::Normal, cgm::VertAlign::Bottom, 0.0f, 0.0f,
+            "TextAlign NormHoriz Bottom 0.000000 0.000000;\n"},
+        Case{cgm::HorizAlign::Normal, cgm::VertAlign::Continuous, 0.0f, 0.0f,
+            "TextAlign NormHoriz ContVert 0.000000 0.000000;\n"});
+
+    writer->textAlignment(test.horizontal, test.vertical, test.horizontalOffset, test.verticalOffset);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+// character set index
+// alternate character set index
+// full bundle index
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes interior style", "[clear-text]")
+{
+    using Case = ClearTextCase<cgm::InteriorStyle>;
+    const Case test = GENERATE(
+        Case{cgm::InteriorStyle::Hollow, "IntStyle Hollow;\n"},
+        Case{cgm::InteriorStyle::Solid, "IntStyle Solid;\n"},
+        Case{cgm::InteriorStyle::Pattern, "IntStyle Pat;\n"},
+        Case{cgm::InteriorStyle::Hatch, "IntStyle Hatch;\n"},
+        Case{cgm::InteriorStyle::Empty, "IntStyle Empty;\n"});
+
+    writer->interiorStyle(test.value);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes fill color", "[clear-text]")
+{
+    writer->fillColor(6);
+
+    REQUIRE(stream.str() == "FillColr 6;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes hatch index", "[clear-text]")
+{
+    writer->hatchIndex(6);
+
+    REQUIRE(stream.str() == "HatchIndex 6;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes pattern index", "[clear-text]")
+{
+    writer->patternIndex(6);
+
+    REQUIRE(stream.str() == "PatIndex 6;\n");
+}
+
+// edge bundle index
+// edge type
+// edge width
+// edge color
+// edge visibility
+// fill reference point
+// pattern table
+// pattern size
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes color table", "[clear-text]")
+{
+    std::vector<cgm::Color> colors{{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};
+
+    writer->colorTable(6, colors);
+
+    REQUIRE(stream.str() == "ColrTable 6 0 0 0 255 0 0 0 255 0 0 0 255 255 255 255;\n");
+}
+
+// aspect source flags
+// escape
+// message
+// application data
+//----- Addendum 1
+// begin segment
+// end segment
+// name precision
+// maximum vdc extent
+// segment priority extent
+// device viewport
+// device viewport specification mode
+// device viewport mapping
+// line representation
+// marker representation
+// text representation
+// fill representation
+// edge representation
+// line clipping mode
+// marker clipping mode
+// edge clipping mode
+// begin figure
+// end figure
+// new region
+// save primitive context
+// restore primitive context
+// circular arc center reversed
+// connecting edge
+// pick identifier
+// copy segment
+// inheritance filter
+// clip inheritance
+// segment transformation
+// segment highlighting
+// segment display priority
+// segment pick priority

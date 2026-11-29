@@ -1,7 +1,14 @@
 {
-"name": "gks",
-"version": "1.0.0.0",
-"dependencies": [
-"catch2"
-]
+  "name": "gks",
+  "version": "1.0.0.0",
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
+  "dependencies": [
+    "catch2"
+  ],
+  "overrides": [
+    {
+      "name": "catch2",
+      "version": "2.13.9#1"
+    }
+  ]
 }

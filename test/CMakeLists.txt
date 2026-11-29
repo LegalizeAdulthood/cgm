@@ -1,11 +1,13 @@
 find_package(Catch2 REQUIRED)
+include(Catch)
 
 add_executable(test-cgm
     main.cpp
     Binary.cpp
     ClearText.cpp
-    MOWorkstation.cpp
+    WriterFixture.h
     )
 target_link_libraries(test-cgm PUBLIC cgm Catch2::Catch2)
 
+catch_discover_tests(test-cgm)
 add_custom_command(TARGET test-cgm POST_BUILD COMMAND test-cgm)
