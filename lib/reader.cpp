@@ -9,6 +9,7 @@
 #include <exception>
 #include <istream>
 #include <limits>
+#include <sstream>
 #include <string_view>
 #include <type_traits>
 
@@ -41,7 +42,7 @@ struct ClearToken
 class StreamReader final : public MetafileReader
 {
 public:
-    StreamReader(std::istream &stream, Encoding encoding) : m_stream(stream), m_encoding(encoding)
+    StreamReader(std::istream &stream, Encoding encoding) : m_stream(&stream), m_encoding(encoding)
     {
         if (encoding == Encoding::ClearText)
             m_location = {0, 1, 1};
@@ -51,7 +52,13 @@ public:
 
 private:
     Element nextBinary();
-    Element nextClear();
+    std::optional<Element> nextClear();
+    MetafileDefaultsReplacement clearDefaults(const std::vector<ClearToken> &parameters);
+    MetafileDefaultsReplacement binaryDefaults(const std::vector<std::uint8_t> &data);
+    void enterDefaults();
+    MetafileDefaultsReplacement finishDefaults(std::shared_ptr<MetafileDefaultElements> payload);
+    VdcExtent pictureExtent(VdcRectangle corners);
+    ClipRectangle pictureClipRectangle(VdcRectangle corners);
     ColorTable clearColorTable(const std::vector<ClearToken> &parameters) const;
     ColorTable binaryColorTable(const std::vector<std::uint8_t> &data) const;
     void validateColorTableSize(ColorIndex startIndex, std::size_t count, std::uint32_t limit) const;
@@ -98,8 +105,8 @@ private:
     Element pointPrimitive(int id, VdcPointList points) const;
     VdcRectangle rectangle(VdcPointList points) const;
     VdcRectangle defaultClipRectangle() const;
-    ClipIndicator clearClipIndicator(const std::vector<ClearToken> &parameters) const;
-    ClipIndicator binaryClipIndicator(const std::vector<std::uint8_t> &data) const;
+    ClipIndicator clearClipIndicator(const std::vector<ClearToken> &parameters);
+    ClipIndicator binaryClipIndicator(const std::vector<std::uint8_t> &data);
     SizeSpecification setSizeMode(int id, SpecificationMode mode);
     SizeSpecification clearSizeMode(int id, const std::vector<ClearToken> &parameters);
     AttributeSize clearSize(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const;
@@ -147,7 +154,7 @@ private:
     unsigned int binaryWord();
     [[noreturn]] void fail(ReadErrorKind kind, const char *message) const;
 
-    std::istream &m_stream;
+    std::istream *m_stream;
     Encoding m_encoding;
     bool m_afterCarriageReturn = false;
     ReadLocation m_location;
@@ -164,17 +171,27 @@ private:
     std::uint32_t m_colorComponentLimit = 255;
     std::uint32_t m_colorIndexLimit = 127;
     std::optional<std::uint32_t> m_maxColorIndex;
-    ColorMode m_colorMode = ColorMode::Indexed;
     int m_scalingWidth = 32;
     BinaryRealPrecision m_generalRealPrecision = defaultBinaryVdcRealPrecision;
     ClearTextRealPrecision m_generalClearRealPrecision{-32767.0, 32767.0, 4};
-    std::array<SpecificationMode, 3> m_sizeModes{};
     int m_indexWidth = 16;
     VdcType m_vdcType = VdcType::Integer;
-    int m_vdcIntegerWidth = 16;
-    BinaryRealPrecision m_vdcRealPrecision = defaultBinaryVdcRealPrecision;
-    ClearTextRealPrecision m_clearVdcRealPrecision = defaultClearVdcRealPrecision;
-    ClearTextIntegerRange m_vdcIntegerRange{-32767, 32767};
+    struct PictureState
+    {
+        int integerWidth = 16;
+        BinaryRealPrecision realPrecision = defaultBinaryVdcRealPrecision;
+        ClearTextRealPrecision clearRealPrecision = defaultClearVdcRealPrecision;
+        ClearTextIntegerRange integerRange{-32767, 32767};
+        ColorMode colorMode = ColorMode::Indexed;
+        std::array<SpecificationMode, 3> sizeModes{SpecificationMode::Scaled,
+            SpecificationMode::Scaled, SpecificationMode::Scaled};
+        bool clippingEnabled = true;
+        std::optional<VdcRectangle> clipRectangle;
+        std::optional<VdcRectangle> extent;
+    };
+    PictureState m_picture;
+    PictureState m_defaultPicture;
+    bool m_inDefaults = false;
 };
 
 [[noreturn]] void StreamReader::fail(ReadErrorKind kind, const char *message) const
@@ -187,16 +204,16 @@ int StreamReader::readCharacter(bool consume)
     int value = std::char_traits<char>::eof();
     try
     {
-        value = consume ? m_stream.get() : m_stream.peek();
+        value = consume ? m_stream->get() : m_stream->peek();
     }
     catch (...)
     {
-        if (m_stream.good())
+        if (m_stream->good())
             throw;
     }
-    if (m_stream.fail() || value == std::char_traits<char>::eof())
+    if (m_stream->fail() || value == std::char_traits<char>::eof())
     {
-        if (!m_stream.bad() && m_stream.eof())
+        if (!m_stream->bad() && m_stream->eof())
             fail(ReadErrorKind::Truncated, "Incomplete CGM command");
         fail(ReadErrorKind::IoFailure, "CGM stream read failed");
     }
@@ -349,12 +366,18 @@ bool isColorDescriptor(int id)
     return id == ColPrec || id == CIndPrec || id == MaxCInd || id == CVExtent;
 }
 
-Element StreamReader::nextClear()
+std::optional<Element> StreamReader::nextClear()
 {
     m_element.reset();
     const ClearToken name = clearToken();
     if (name.kind != ClearKind::Word)
         fail(ReadErrorKind::Malformed, "Expected a clear-text element name");
+    if (name.text == "ENDMFDEFAULTS")
+    {
+        if (!m_inDefaults || clearToken().kind != ClearKind::Terminator)
+            fail(ReadErrorKind::Malformed, "Unexpected END METAFILE DEFAULTS");
+        return std::nullopt;
+    }
     m_element = clearTextElementId(name.text);
     if (!m_element)
         fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
@@ -397,6 +420,8 @@ Element StreamReader::nextClear()
             return GeneralRealPrecision{m_generalClearRealPrecision};
         case MfElList:
             return metafileElementList(clearElementList(clearString(parameters)));
+        case MfDefRep:
+            return clearDefaults(parameters);
         }
     }
     if (m_element->elementClass == 1 && isColorDescriptor(id))
@@ -423,22 +448,22 @@ Element StreamReader::nextClear()
             return clearColorTable(parameters);
     }
     if (m_element->elementClass == 2 && id == vdcExtent)
-        return VdcExtent{rectangle(clearPointList(parameters, 2))};
+        return pictureExtent(rectangle(clearPointList(parameters, 2)));
     if (m_element->elementClass == 3)
     {
         if (id == ClipRect)
-            return ClipRectangle{rectangle(clearPointList(parameters, 2))};
+            return pictureClipRectangle(rectangle(clearPointList(parameters, 2)));
         if (id == ClipIndic)
             return clearClipIndicator(parameters);
         if (id == vdcIntPrec)
         {
-            m_vdcIntegerRange = clearIntegerRange(parameters);
-            return VdcIntegerPrecision{m_vdcIntegerRange};
+            m_picture.integerRange = clearIntegerRange(parameters);
+            return VdcIntegerPrecision{m_picture.integerRange};
         }
         if (id == vdcRPrec)
         {
-            m_clearVdcRealPrecision = clearRealPrecision(parameters);
-            return VdcRealPrecision{m_clearVdcRealPrecision};
+            m_picture.clearRealPrecision = clearRealPrecision(parameters);
+            return VdcRealPrecision{m_picture.clearRealPrecision};
         }
     }
     if (m_element->elementClass == 4 && id == Text)
@@ -534,7 +559,7 @@ VdcType StreamReader::clearVdcType(const std::vector<ClearToken> &parameters)
 std::int64_t StreamReader::clearVdcCoordinate(const ClearToken &token) const
 {
     const std::int64_t value = clearInteger(token);
-    if (value < m_vdcIntegerRange.minimum || value > m_vdcIntegerRange.maximum)
+    if (value < m_picture.integerRange.minimum || value > m_picture.integerRange.maximum)
         fail(ReadErrorKind::Malformed, "VDC coordinate is outside the declared range");
     return value;
 }
@@ -542,7 +567,7 @@ std::int64_t StreamReader::clearVdcCoordinate(const ClearToken &token) const
 RealVdcCoordinate StreamReader::clearRealVdcCoordinate(const ClearToken &token) const
 {
     const double value = clearReal(token);
-    if (value < m_clearVdcRealPrecision.minimum || value > m_clearVdcRealPrecision.maximum)
+    if (value < m_picture.clearRealPrecision.minimum || value > m_picture.clearRealPrecision.maximum)
         fail(ReadErrorKind::Malformed, "VDC coordinate is outside the declared range");
     return value;
 }
@@ -604,8 +629,8 @@ VdcPoint StreamReader::binaryVdcPoint(const std::vector<std::uint8_t> &data, std
 {
     if (m_vdcType == VdcType::Real)
         return RealVdcPoint{binaryRealVdcCoordinate(data, position), binaryRealVdcCoordinate(data, position)};
-    return Point<std::int64_t>{binaryInteger(data, position, m_vdcIntegerWidth),
-        binaryInteger(data, position, m_vdcIntegerWidth)};
+    return Point<std::int64_t>{binaryInteger(data, position, m_picture.integerWidth),
+        binaryInteger(data, position, m_picture.integerWidth)};
 }
 
 CharacterOrientation StreamReader::clearCharacterOrientation(const std::vector<ClearToken> &parameters) const
@@ -689,8 +714,25 @@ VdcRectangle StreamReader::rectangle(VdcPointList points) const
     }, points);
 }
 
+VdcExtent StreamReader::pictureExtent(VdcRectangle corners)
+{
+    if (m_inDefaults)
+        m_picture.extent = corners;
+    return {std::move(corners)};
+}
+
+ClipRectangle StreamReader::pictureClipRectangle(VdcRectangle corners)
+{
+    m_picture.clipRectangle = corners;
+    return {std::move(corners)};
+}
+
 VdcRectangle StreamReader::defaultClipRectangle() const
 {
+    if (m_picture.clipRectangle)
+        return *m_picture.clipRectangle;
+    if (m_defaultPicture.extent)
+        return *m_defaultPicture.extent;
     if (m_vdcType == VdcType::Integer)
         return IntegerVdcRectangle{{{0, 0}, {32767, 32767}}};
     if (m_encoding == Encoding::Binary)
@@ -707,7 +749,7 @@ SizeSpecification StreamReader::setSizeMode(int id, SpecificationMode mode)
     if (!supportsSizeSpecificationMode(mode, m_metafileVersion))
         fail(ReadErrorKind::Malformed, "Size specification mode is invalid for this metafile version");
     const SizeAttribute attribute = static_cast<SizeAttribute>(id - LWidSpecMode);
-    m_sizeModes[static_cast<std::size_t>(attribute)] = mode;
+    m_picture.sizeModes[static_cast<std::size_t>(attribute)] = mode;
     return {attribute, mode};
 }
 
@@ -729,7 +771,7 @@ AttributeSize StreamReader::clearSize(SizeAttribute attribute, const std::vector
     if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
         fail(ReadErrorKind::Malformed, "Expected one clear-text size operand");
     const ClearToken &token = parameters.front();
-    const SpecificationMode mode = m_sizeModes[static_cast<std::size_t>(attribute)];
+    const SpecificationMode mode = m_picture.sizeModes[static_cast<std::size_t>(attribute)];
     if (mode == SpecificationMode::Absolute && m_vdcType == VdcType::Integer)
         return size(attribute, clearVdcCoordinate(token));
     if (mode == SpecificationMode::Absolute)
@@ -743,13 +785,13 @@ AttributeSize StreamReader::clearSize(SizeAttribute attribute, const std::vector
 
 AttributeSize StreamReader::binarySize(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const
 {
-    const SpecificationMode mode = m_sizeModes[static_cast<std::size_t>(attribute)];
+    const SpecificationMode mode = m_picture.sizeModes[static_cast<std::size_t>(attribute)];
     if (mode == SpecificationMode::Absolute && m_vdcType == VdcType::Integer)
-        return size(attribute, binarySingleInteger(data, m_vdcIntegerWidth));
+        return size(attribute, binarySingleInteger(data, m_picture.integerWidth));
 
     std::size_t position = 0;
     const BinaryRealPrecision precision = mode == SpecificationMode::Absolute
-        ? m_vdcRealPrecision : m_generalRealPrecision;
+        ? m_picture.realPrecision : m_generalRealPrecision;
     const RealVdcCoordinate coordinate = binaryReal(data, position, precision);
     if (position != data.size())
         fail(ReadErrorKind::Malformed, "Unexpected binary size operands");
@@ -782,7 +824,7 @@ CharacterHeight StreamReader::binaryCharacterHeight(const std::vector<std::uint8
 {
     std::size_t position = 0;
     const NumericOperand value = m_vdcType == VdcType::Integer
-        ? NumericOperand{binaryInteger(data, position, m_vdcIntegerWidth)}
+        ? NumericOperand{binaryInteger(data, position, m_picture.integerWidth)}
         : std::visit([](auto coordinate) -> NumericOperand { return coordinate; }, binaryRealVdcCoordinate(data, position));
     if (position != data.size() || isNegative(value))
         fail(ReadErrorKind::Malformed, "Invalid character height operand");
@@ -793,7 +835,7 @@ AttributeSize StreamReader::size(SizeAttribute attribute, NumericOperand value) 
 {
     if (isNegative(value))
         fail(ReadErrorKind::Malformed, "Size must be nonnegative");
-    return {attribute, m_sizeModes[static_cast<std::size_t>(attribute)], value};
+    return {attribute, m_picture.sizeModes[static_cast<std::size_t>(attribute)], value};
 }
 
 std::uint32_t StreamReader::clearUnsignedColor(const ClearToken &token, std::uint32_t limit) const
@@ -896,8 +938,8 @@ ColorMode StreamReader::clearColorMode(const std::vector<ClearToken> &parameters
     const std::string &value = parameters.front().text;
     if (value != "DIRECT" && value != "INDEXED")
         fail(ReadErrorKind::Malformed, "Invalid clear-text colour mode");
-    m_colorMode = value == "DIRECT" ? ColorMode::Direct : ColorMode::Indexed;
-    return m_colorMode;
+    m_picture.colorMode = value == "DIRECT" ? ColorMode::Direct : ColorMode::Indexed;
+    return m_picture.colorMode;
 }
 
 ColorMode StreamReader::binaryColorMode(const std::vector<std::uint8_t> &data)
@@ -905,8 +947,8 @@ ColorMode StreamReader::binaryColorMode(const std::vector<std::uint8_t> &data)
     const std::int64_t mode = binarySingleInteger(data, 16);
     if (mode != 0 && mode != 1)
         fail(ReadErrorKind::Malformed, "Invalid binary colour mode");
-    m_colorMode = static_cast<ColorMode>(mode);
-    return m_colorMode;
+    m_picture.colorMode = static_cast<ColorMode>(mode);
+    return m_picture.colorMode;
 }
 
 BackgroundColor StreamReader::clearBackgroundColor(const std::vector<ClearToken> &parameters) const
@@ -930,7 +972,7 @@ BackgroundColor StreamReader::binaryBackgroundColor(const std::vector<std::uint8
 ColorAttribute StreamReader::clearColorAttribute(ColorAttributeKind kind, const std::vector<ClearToken> &parameters) const
 {
     std::size_t position = 0;
-    const ColorValue color = m_colorMode == ColorMode::Indexed
+    const ColorValue color = m_picture.colorMode == ColorMode::Indexed
         ? ColorValue{clearColorIndex(clearOperand(parameters, position, false))}
         : ColorValue{clearDirectColor(parameters, position)};
     if (position != parameters.size())
@@ -941,7 +983,7 @@ ColorAttribute StreamReader::clearColorAttribute(ColorAttributeKind kind, const 
 ColorAttribute StreamReader::binaryColorAttribute(ColorAttributeKind kind, const std::vector<std::uint8_t> &data) const
 {
     std::size_t position = 0;
-    const ColorValue color = m_colorMode == ColorMode::Indexed
+    const ColorValue color = m_picture.colorMode == ColorMode::Indexed
         ? ColorValue{binaryColorIndex(data, position)}
         : ColorValue{binaryDirectColor(data, position)};
     if (position != data.size())
@@ -1009,22 +1051,24 @@ PictureScaling StreamReader::binaryScaling(const std::vector<std::uint8_t> &data
     return {static_cast<ScalingMode>(mode), factor};
 }
 
-ClipIndicator StreamReader::clearClipIndicator(const std::vector<ClearToken> &parameters) const
+ClipIndicator StreamReader::clearClipIndicator(const std::vector<ClearToken> &parameters)
 {
     if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
         fail(ReadErrorKind::Malformed, "Expected a clear-text CLIP INDICATOR");
     const std::string &value = parameters.front().text;
     if (value != "ON" && value != "OFF")
         fail(ReadErrorKind::Malformed, "Invalid clear-text CLIP INDICATOR");
-    return ClipIndicator{value == "ON"};
+    m_picture.clippingEnabled = value == "ON";
+    return ClipIndicator{m_picture.clippingEnabled};
 }
 
-ClipIndicator StreamReader::binaryClipIndicator(const std::vector<std::uint8_t> &data) const
+ClipIndicator StreamReader::binaryClipIndicator(const std::vector<std::uint8_t> &data)
 {
     const std::int64_t value = binarySingleInteger(data, 16);
     if (value != 0 && value != 1)
         fail(ReadErrorKind::Malformed, "Invalid binary CLIP INDICATOR");
-    return ClipIndicator{value == 1};
+    m_picture.clippingEnabled = value == 1;
+    return ClipIndicator{m_picture.clippingEnabled};
 }
 
 std::optional<ElementId> clearTextElementListId(std::string_view name)
@@ -1090,6 +1134,12 @@ void StreamReader::validatePlacement() const
 {
     const int elementClass = m_element->elementClass;
     const int id = m_element->elementId;
+    if (m_inDefaults)
+    {
+        if (!isMetafileDefaultElement(elementClass, id))
+            fail(ReadErrorKind::Malformed, "Illegal element in metafile defaults");
+        return;
+    }
     if (elementClass == 0 && id == No_Op)
         return;
     bool valid = m_phase != Phase::BeforeBegin;
@@ -1153,12 +1203,7 @@ BeginPicture StreamReader::beginPicture(std::string identifier)
 {
     requireDescriptor();
     m_phase = Phase::PictureDescriptor;
-    m_vdcIntegerWidth = 16;
-    m_sizeModes.fill(SpecificationMode::Scaled);
-    m_colorMode = ColorMode::Indexed;
-    m_vdcRealPrecision = defaultBinaryVdcRealPrecision;
-    m_vdcIntegerRange = {-32767, 32767};
-    m_clearVdcRealPrecision = defaultClearVdcRealPrecision;
+    m_picture = m_defaultPicture;
     return BeginPicture{std::move(identifier)};
 }
 
@@ -1167,7 +1212,7 @@ BeginPictureBody StreamReader::beginPictureBody(bool hasParameters)
     if (hasParameters)
         fail(ReadErrorKind::Malformed, "Unexpected BEGIN PICTURE BODY parameters");
     m_phase = Phase::PictureBody;
-    return BeginPictureBody{true, defaultClipRectangle()};
+    return BeginPictureBody{m_picture.clippingEnabled, defaultClipRectangle()};
 }
 
 EndPicture StreamReader::endPicture(bool hasParameters)
@@ -1271,7 +1316,7 @@ VdcIntegerPrecision StreamReader::binaryVdcIntegerPrecision(const std::vector<st
     const BinaryIntegerPrecision precision = binaryIntegerPrecision(data);
     if (!isSupportedBinaryVdcIntegerWidth(precision.width))
         fail(ReadErrorKind::Malformed, "Invalid binary VDC integer precision");
-    m_vdcIntegerWidth = precision.width;
+    m_picture.integerWidth = precision.width;
     return VdcIntegerPrecision{precision};
 }
 
@@ -1295,18 +1340,18 @@ VdcPointList StreamReader::binaryPointList(const std::vector<std::uint8_t> &data
 {
     if (m_vdcType == VdcType::Real)
     {
-        const int width = m_vdcRealPrecision.exponentOrWholeWidth + m_vdcRealPrecision.fractionWidth;
+        const int width = m_picture.realPrecision.exponentOrWholeWidth + m_picture.realPrecision.fractionWidth;
         return binaryPoints<RealVdcCoordinate>(data.size(), width, minimum,
             [this, &data](std::size_t &position) { return binaryRealVdcCoordinate(data, position); });
     }
-    return binaryPoints<std::int64_t>(data.size(), m_vdcIntegerWidth, minimum,
-        [this, &data](std::size_t &position) { return binaryInteger(data, position, m_vdcIntegerWidth); });
+    return binaryPoints<std::int64_t>(data.size(), m_picture.integerWidth, minimum,
+        [this, &data](std::size_t &position) { return binaryInteger(data, position, m_picture.integerWidth); });
 }
 
 RealVdcCoordinate StreamReader::binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
     std::size_t &position) const
 {
-    return binaryReal(data, position, m_vdcRealPrecision);
+    return binaryReal(data, position, m_picture.realPrecision);
 }
 
 RealVdcCoordinate StreamReader::binaryReal(const std::vector<std::uint8_t> &data, std::size_t &position,
@@ -1425,6 +1470,67 @@ TextElement StreamReader::binaryText(const std::vector<std::uint8_t> &data) cons
     return {point, static_cast<TextFlag>(flag), std::move(value)};
 }
 
+void StreamReader::enterDefaults()
+{
+    m_inDefaults = true;
+    m_picture = m_defaultPicture;
+}
+
+MetafileDefaultsReplacement StreamReader::finishDefaults(std::shared_ptr<MetafileDefaultElements> payload)
+{
+    if (payload->elements.empty())
+        fail(ReadErrorKind::Malformed, "Empty metafile defaults scope");
+    m_defaultPicture = m_picture;
+    m_inDefaults = false;
+    return {std::move(payload)};
+}
+
+MetafileDefaultsReplacement StreamReader::clearDefaults(const std::vector<ClearToken> &parameters)
+{
+    if (!parameters.empty())
+        fail(ReadErrorKind::Malformed, "Unexpected BEGIN METAFILE DEFAULTS parameters");
+    enterDefaults();
+    std::shared_ptr<MetafileDefaultElements> payload = std::make_shared<MetafileDefaultElements>();
+    while (std::optional<Element> element = nextClear())
+        payload->elements.push_back(std::move(*element));
+    return finishDefaults(std::move(payload));
+}
+
+MetafileDefaultsReplacement StreamReader::binaryDefaults(const std::vector<std::uint8_t> &data)
+{
+    const ReadLocation outerLocation = m_location;
+    const std::optional<ElementId> outerElement = m_element;
+    std::istringstream nested(std::string(data.begin(), data.end()), std::ios::binary);
+    std::istream *const outerStream = m_stream;
+    std::shared_ptr<MetafileDefaultElements> payload = std::make_shared<MetafileDefaultElements>();
+    enterDefaults();
+    m_stream = &nested;
+    m_location = {};
+    try
+    {
+        while (nested.rdbuf()->in_avail() > 0)
+            payload->elements.push_back(nextBinary());
+    }
+    catch (const ReadError &error)
+    {
+        m_stream = outerStream;
+        m_location = outerLocation;
+        m_element = outerElement;
+        throw ReadError(error.kind, outerLocation, error.element ? error.element : outerElement, error.what());
+    }
+    catch (...)
+    {
+        m_stream = outerStream;
+        m_location = outerLocation;
+        m_element = outerElement;
+        throw;
+    }
+    m_stream = outerStream;
+    m_location = outerLocation;
+    m_element = outerElement;
+    return finishDefaults(std::move(payload));
+}
+
 std::optional<Element> StreamReader::next()
 {
     if (m_failure)
@@ -1434,7 +1540,9 @@ std::optional<Element> StreamReader::next()
 
     try
     {
-        return m_encoding == Encoding::Binary ? nextBinary() : nextClear();
+        if (m_encoding == Encoding::Binary)
+            return nextBinary();
+        return nextClear();
     }
     catch (const ReadError &)
     {
@@ -1516,6 +1624,8 @@ Element StreamReader::nextBinary()
         }
         case MfElList:
             return metafileElementList(binaryElementList(data));
+        case MfDefRep:
+            return binaryDefaults(data);
         }
     }
     if (m_element->elementClass == 1 && isColorDescriptor(id))
@@ -1547,19 +1657,19 @@ Element StreamReader::nextBinary()
             return binaryColorTable(data);
     }
     if (m_element->elementClass == 2 && id == vdcExtent)
-        return VdcExtent{rectangle(binaryPointList(data, 2))};
+        return pictureExtent(rectangle(binaryPointList(data, 2)));
     if (m_element->elementClass == 3)
     {
         if (id == ClipRect)
-            return ClipRectangle{rectangle(binaryPointList(data, 2))};
+            return pictureClipRectangle(rectangle(binaryPointList(data, 2)));
         if (id == ClipIndic)
             return binaryClipIndicator(data);
         if (id == vdcIntPrec)
             return binaryVdcIntegerPrecision(data);
         if (id == vdcRPrec)
         {
-            m_vdcRealPrecision = binaryRealPrecision(data);
-            return VdcRealPrecision{m_vdcRealPrecision};
+            m_picture.realPrecision = binaryRealPrecision(data);
+            return VdcRealPrecision{m_picture.realPrecision};
         }
     }
     if (m_element->elementClass == 4 && id == Text)

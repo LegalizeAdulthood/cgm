@@ -223,11 +223,23 @@ struct ColorTable
     std::vector<DirectColor> colors;
 };
 
+struct MetafileDefaultElements;
+
+struct MetafileDefaultsReplacement
+{
+    std::shared_ptr<const MetafileDefaultElements> payload;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation,
-    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable>;
+    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, MetafileDefaultsReplacement>;
+
+struct MetafileDefaultElements
+{
+    std::vector<Element> elements;
+};
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 
