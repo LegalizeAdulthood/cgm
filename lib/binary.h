@@ -65,6 +65,10 @@ public:
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid) override;
     void cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid) override;
+    void cellArrayReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+        const ColorGrid &grid) override;
+    void cellArrayRunsReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+        const ColorRunGrid &grid) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
     void lineType(int value) override;
     void lineWidth(float value) override;
@@ -110,10 +114,13 @@ public:
 private:
     int rasterWidth(std::uint32_t localPrecision) const;
     void validateRasterInteger(int value) const;
-    void writeCellHeader(Point<int> p, Point<int> q, Point<int> r, int columns, int rows,
+    using EncodedCellOrigins = std::array<Point<std::uint64_t>, 3>;
+    EncodedCellOrigins encodeCellOrigins(Point<int> p, Point<int> q, Point<int> r) const;
+    EncodedCellOrigins encodeCellOrigins(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r) const;
+    void writeCellHeader(const EncodedCellOrigins &origins, int columns, int rows,
         std::uint32_t localPrecision, int representation);
-    void writePackedCellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid,
-        bool padFinalRow);
+    void writePackedCellArray(const EncodedCellOrigins &origins, const ColorGrid &grid, bool padFinalRow);
+    void writeCellRuns(const EncodedCellOrigins &origins, const ColorRunGrid &grid);
     void writeColorAttribute(int elementCode, const ColorValue &color);
     void writeDirectColor(DirectColor color);
     enum class Flush

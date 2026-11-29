@@ -969,23 +969,39 @@ void BinaryMetafileWriter::validateRasterInteger(int value) const
         throw std::out_of_range("Raster operand exceeds the active integer precision");
 }
 
-void BinaryMetafileWriter::writeCellHeader(Point<int> p, Point<int> q, Point<int> r,
-    int columns, int rows, std::uint32_t localPrecision, int representation)
+BinaryMetafileWriter::EncodedCellOrigins BinaryMetafileWriter::encodeCellOrigins(
+    Point<int> p, Point<int> q, Point<int> r) const
 {
     requireVdcType(VdcType::Integer);
+    EncodedCellOrigins origins{};
+    std::size_t position = 0;
     for (Point<int> point : {p, q, r})
     {
         validateIntegerVdc(point.x);
         validateIntegerVdc(point.y);
+        origins[position++] = {static_cast<std::uint64_t>(point.x), static_cast<std::uint64_t>(point.y)};
     }
+    return origins;
+}
+
+BinaryMetafileWriter::EncodedCellOrigins BinaryMetafileWriter::encodeCellOrigins(
+    const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r) const
+{
+    requireVdcType(VdcType::Real);
+    return {encodeVdcPoint(p), encodeVdcPoint(q), encodeVdcPoint(r)};
+}
+
+void BinaryMetafileWriter::writeCellHeader(const EncodedCellOrigins &origins,
+    int columns, int rows, std::uint32_t localPrecision, int representation)
+{
     validateRasterInteger(columns);
     validateRasterInteger(rows);
-
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
     startElement(4, (int) Cell_Array);
-    for (Point<int> point : {p, q, r})
+    for (const Point<std::uint64_t> &origin : origins)
     {
-        writeVDCSignedInt(point.x);
-        writeVDCSignedInt(point.y);
+        writeUnsignedInt(origin.x, width);
+        writeUnsignedInt(origin.y, width);
     }
     writeSignedInt(columns);
     writeSignedInt(rows);
@@ -995,7 +1011,7 @@ void BinaryMetafileWriter::writeCellHeader(Point<int> p, Point<int> q, Point<int
         writeByte(0);
 }
 
-void BinaryMetafileWriter::writePackedCellArray(Point<int> p, Point<int> q, Point<int> r,
+void BinaryMetafileWriter::writePackedCellArray(const EncodedCellOrigins &origins,
     const ColorGrid &grid, bool padFinalRow)
 {
     const int width = rasterWidth(grid.localPrecision);
@@ -1004,7 +1020,7 @@ void BinaryMetafileWriter::writePackedCellArray(Point<int> p, Point<int> q, Poin
     for (const ColorValue &color : grid.cells)
         validateRasterColor(color, rasterLimit(width));
 
-    writeCellHeader(p, q, r, grid.columns, grid.rows, grid.localPrecision, 1);
+    writeCellHeader(origins, grid.columns, grid.rows, grid.localPrecision, 1);
     RasterBitWriter bits([this](unsigned int octet) { writeByte(octet); });
     std::size_t position = 0;
     for (int row = 0; row < grid.rows; ++row)
@@ -1018,6 +1034,17 @@ void BinaryMetafileWriter::writePackedCellArray(Point<int> p, Point<int> q, Poin
 }
 
 void BinaryMetafileWriter::cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid)
+{
+    writeCellRuns(encodeCellOrigins(p, q, r), grid);
+}
+
+void BinaryMetafileWriter::cellArrayRunsReal(const RealVdcPoint &p, const RealVdcPoint &q,
+    const RealVdcPoint &r, const ColorRunGrid &grid)
+{
+    writeCellRuns(encodeCellOrigins(p, q, r), grid);
+}
+
+void BinaryMetafileWriter::writeCellRuns(const EncodedCellOrigins &origins, const ColorRunGrid &grid)
 {
     const int width = rasterWidth(grid.localPrecision);
     if (!gridCellCount(grid.columns, grid.rows) || grid.runs.size() != static_cast<std::size_t>(grid.rows))
@@ -1036,7 +1063,7 @@ void BinaryMetafileWriter::cellArrayRuns(Point<int> p, Point<int> q, Point<int> 
             throw std::invalid_argument("Cell runs do not fill their row");
     }
 
-    writeCellHeader(p, q, r, grid.columns, grid.rows, grid.localPrecision, 0);
+    writeCellHeader(origins, grid.columns, grid.rows, grid.localPrecision, 0);
     RasterBitWriter bits([this](unsigned int octet) { writeByte(octet); });
     for (int row = 0; row < grid.rows; ++row)
     {
@@ -1053,7 +1080,13 @@ void BinaryMetafileWriter::cellArrayRuns(Point<int> p, Point<int> q, Point<int> 
 
 void BinaryMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid)
 {
-    writePackedCellArray(p, q, r, grid, false);
+    writePackedCellArray(encodeCellOrigins(p, q, r), grid, false);
+}
+
+void BinaryMetafileWriter::cellArrayReal(const RealVdcPoint &p, const RealVdcPoint &q,
+    const RealVdcPoint &r, const ColorGrid &grid)
+{
+    writePackedCellArray(encodeCellOrigins(p, q, r), grid, false);
 }
 
 void BinaryMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r,
@@ -1068,7 +1101,7 @@ void BinaryMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r,
         grid.cells.emplace_back(ColorIndex{checkedColorValue(colors[i])});
 
     // Part 3 also permits the last row to use the full word-aligned length.
-    writePackedCellArray(p, q, r, grid, true);
+    writePackedCellArray(encodeCellOrigins(p, q, r), grid, true);
 }
 
 void BinaryMetafileWriter::lineType(int value)

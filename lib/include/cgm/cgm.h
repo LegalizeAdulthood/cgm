@@ -298,6 +298,12 @@ public:
     virtual void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid);
     virtual void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid);
     virtual void cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid);
+    virtual void cellArrayReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+        const ColorGrid &grid);
+    virtual void cellArrayRunsReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+        const ColorRunGrid &grid);
+    virtual void cellArrayRowsReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+        const ColorRowGrid &grid);
     virtual void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) = 0;
     virtual void lineType(int value) = 0;
     virtual void lineWidth(float value) = 0;

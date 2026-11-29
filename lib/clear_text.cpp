@@ -153,13 +153,15 @@ void ClearTextMetafileWriter::writeSizeAttribute(int elementCode, SpecificationM
     flushElement();
 }
 
-/* Write an integer point */
+static std::string formatIntegerPoint(Point<int> point)
+{
+    return " " + std::to_string(point.x) + "," + std::to_string(point.y);
+}
+
 void ClearTextMetafileWriter::writeIntPoint(int x, int y)
 {
-    char buffer[maxStrLen];
-
-    sprintf(buffer, " %d,%d", x, y);
-    writeString(buffer);
+    const std::string point = formatIntegerPoint({x, y});
+    writeString(point.c_str());
 }
 
 static std::string formatFixedPoint(FixedPointReal value)
@@ -782,32 +784,67 @@ void ClearTextMetafileWriter::writeRasterRow(const ColorValue *cells, std::size_
         appendBufferByte(')');
 }
 
-void ClearTextMetafileWriter::writeIntegerCellOrigins(Point<int> p, Point<int> q, Point<int> r)
+ClearTextMetafileWriter::CellOriginTokens ClearTextMetafileWriter::cellOriginTokens(
+    Point<int> p, Point<int> q, Point<int> r) const
 {
     requireVdcType(VdcType::Integer);
-    startElement(4, (int) Cell_Array);
-    for (Point<int> point : {p, q, r})
-        writeIntPoint(point.x, point.y);
+    return {formatIntegerPoint(p), formatIntegerPoint(q), formatIntegerPoint(r)};
 }
 
-void ClearTextMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid)
+ClearTextMetafileWriter::CellOriginTokens ClearTextMetafileWriter::cellOriginTokens(
+    const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r) const
+{
+    requireVdcType(VdcType::Real);
+    return {formatVdcPoint(p), formatVdcPoint(q), formatVdcPoint(r)};
+}
+
+void ClearTextMetafileWriter::writeCellOrigins(const CellOriginTokens &origins)
+{
+    startElement(4, (int) Cell_Array);
+    for (const std::string &origin : origins)
+        writeString(origin.c_str());
+}
+
+void ClearTextMetafileWriter::writeFlatCellArray(const CellOriginTokens &origins, const ColorGrid &grid)
 {
     validateRasterGrid(grid);
-    writeIntegerCellOrigins(p, q, r);
+    writeCellOrigins(origins);
     writeRasterDimensions(grid.columns, grid.rows, grid.localPrecision);
     for (int row = 0; row < grid.rows; ++row)
         writeRasterRow(grid.cells.data() + static_cast<std::size_t>(row) * grid.columns, grid.columns, false);
     flushElement();
 }
 
-void ClearTextMetafileWriter::cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid)
+void ClearTextMetafileWriter::writeGroupedCellArray(const CellOriginTokens &origins, const ColorRowGrid &grid)
 {
     validateRasterRows(grid);
-    writeIntegerCellOrigins(p, q, r);
+    writeCellOrigins(origins);
     writeRasterDimensions(grid.columns, grid.rows, grid.localPrecision);
     for (const std::vector<ColorValue> &row : grid.rowCells)
         writeRasterRow(row.data(), row.size(), true);
     flushElement();
+}
+
+void ClearTextMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid)
+{
+    writeFlatCellArray(cellOriginTokens(p, q, r), grid);
+}
+
+void ClearTextMetafileWriter::cellArrayReal(const RealVdcPoint &p, const RealVdcPoint &q,
+    const RealVdcPoint &r, const ColorGrid &grid)
+{
+    writeFlatCellArray(cellOriginTokens(p, q, r), grid);
+}
+
+void ClearTextMetafileWriter::cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid)
+{
+    writeGroupedCellArray(cellOriginTokens(p, q, r), grid);
+}
+
+void ClearTextMetafileWriter::cellArrayRowsReal(const RealVdcPoint &p, const RealVdcPoint &q,
+    const RealVdcPoint &r, const ColorRowGrid &grid)
+{
+    writeGroupedCellArray(cellOriginTokens(p, q, r), grid);
 }
 
 void ClearTextMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r,

@@ -197,6 +197,24 @@ void MetafileWriter::cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, con
     throw std::logic_error("Run-length cell arrays are unsupported by this writer");
 }
 
+void MetafileWriter::cellArrayReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+    const ColorGrid &grid)
+{
+    throw std::logic_error("Real cell arrays are unsupported by this writer");
+}
+
+void MetafileWriter::cellArrayRunsReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+    const ColorRunGrid &grid)
+{
+    throw std::logic_error("Real run-length cell arrays are unsupported by this writer");
+}
+
+void MetafileWriter::cellArrayRowsReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+    const ColorRowGrid &grid)
+{
+    throw std::logic_error("Real grouped cell arrays are unsupported by this writer");
+}
+
 void MetafileWriter::lineColor(ColorValue color)
 {
     throw std::logic_error("Typed colour operands are unsupported by this writer");

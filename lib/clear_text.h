@@ -66,6 +66,10 @@ public:
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid) override;
     void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid) override;
+    void cellArrayReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+        const ColorGrid &grid) override;
+    void cellArrayRowsReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
+        const ColorRowGrid &grid) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
     void lineType(int value) override;
     void lineWidth(float value) override;
@@ -102,7 +106,12 @@ private:
     void validateRasterRows(const ColorRowGrid &grid) const;
     void writeRasterDimensions(int columns, int rows, std::uint32_t localPrecision);
     void writeRasterRow(const ColorValue *cells, std::size_t count, bool grouped);
-    void writeIntegerCellOrigins(Point<int> p, Point<int> q, Point<int> r);
+    using CellOriginTokens = std::array<std::string, 3>;
+    CellOriginTokens cellOriginTokens(Point<int> p, Point<int> q, Point<int> r) const;
+    CellOriginTokens cellOriginTokens(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r) const;
+    void writeCellOrigins(const CellOriginTokens &origins);
+    void writeFlatCellArray(const CellOriginTokens &origins, const ColorGrid &grid);
+    void writeGroupedCellArray(const CellOriginTokens &origins, const ColorRowGrid &grid);
     void writeColorAttribute(int elementCode, const ColorValue &color);
     void writeDirectColor(DirectColor color);
     std::uint32_t m_colorComponentLimit = 255;

@@ -98,4 +98,29 @@ TEST_CASE_METHOD(RasterClearWriter, "Clear-text cell arrays reject invalid group
     CHECK(stream.str().empty());
 }
 
+TEST_CASE_METHOD(RasterBinaryWriter, "Binary real cell arrays keep P Q R before the integer dimensions", "[raster]")
+{
+    writer->vdcType(cgm::VdcType::Real);
+    const std::string prefix = stream.str();
+    const cgm::ColorGrid grid{1, 1, 2, {cgm::ColorIndex{1}}};
+
+    writer->cellArrayReal({0.25, 0.5}, {0.75, 1.0}, {0.75, 0.5}, grid);
+
+    CHECK(stream.str() == prefix +
+        "\x41\x3f\x00\x21\x00\x00\x40\x00\x00\x00\x80\x00\x00\x00\xc0\x00"
+        "\x00\x01\x00\x00\x00\x00\xc0\x00\x00\x00\x80\x00"
+        "\x00\x01\x00\x01\x00\x02\x00\x01\x40\x00"s);
+}
+
+TEST_CASE_METHOD(RasterClearWriter, "Clear-text real cell arrays write real origins with grouped rows", "[raster]")
+{
+    writer->vdcType(cgm::VdcType::Real);
+    const std::string prefix = stream.str();
+    const cgm::ColorRowGrid grid{1, 1, 7, {{cgm::ColorIndex{1}}}};
+
+    writer->cellArrayRowsReal({0.25, 0.5}, {0.75, 1.0}, {0.75, 0.5}, grid);
+
+    CHECK(stream.str() == prefix + "CellArray 0.25,0.5 0.75,1 0.75,0.5 1 1 7\n ( 1);\n");
+}
+
 // Raster writer tests
