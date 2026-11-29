@@ -235,3 +235,90 @@ TEST_CASE("Aspect source flags round trip a bundle choice", "[attributes]")
     CHECK(values.flags.front().aspect == cgm::Aspect::FillColor);
     CHECK(values.flags.front().source == cgm::AspectSource::Bundled);
 }
+
+namespace
+{
+struct DescriptorInput
+{
+    DescriptorInput(cgm::Encoding encoding, const std::string &descriptor)
+        : stream((encoding == cgm::Encoding::Binary ? binaryMinimalDescriptor() : clearMinimalDescriptor()) + descriptor),
+          reader(cgm::createReader(stream, encoding))
+    {
+        readElements(*reader, 3);
+    }
+
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader;
+};
+}
+
+TEST_CASE("Font lists read repeated names as string-fixed values", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    DescriptorInput input(encoding, binary ? "\x11\xa6\x03" "A\"B" "\x01" "R"s
+        : "FONTLIST 'A\"B', 'R';");
+
+    const cgm::FontListDescriptor list = std::get<cgm::FontListDescriptor>(*input.reader->next());
+
+    CHECK(list.names == std::vector<std::string>{"A\"B", "R"});
+}
+
+TEST_CASE("Character set lists read repeated typed designations", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    DescriptorInput input(encoding, binary ? "\x11\xc8\x00\x00\x01" "B" "\x00\x01\x01" "A"s
+        : "CHARSETLIST STD94'B', STD96, 'A';");
+
+    const cgm::CharacterSetList list = std::get<cgm::CharacterSetList>(*input.reader->next());
+
+    REQUIRE(list.sets.size() == 2);
+    CHECK(list.sets[0].type == cgm::CharacterSetType::Standard94);
+    CHECK(list.sets[0].designation == "B");
+    CHECK(list.sets[1].type == cgm::CharacterSetType::Standard96);
+    CHECK(list.sets[1].designation == "A");
+}
+
+TEST_CASE("Character coding reads the announced technique", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    DescriptorInput input(encoding, binary ? "\x11\xe2\x00\x03"s
+        : "CHARCODING EXTD8BIT;");
+
+    const cgm::CharCodeAnnouncer coding = std::get<cgm::CharCodeAnnouncer>(*input.reader->next());
+
+    CHECK(coding == cgm::CharCodeAnnouncer::Extended8Bit);
+}
+
+TEST_CASE("Text font index reads a font reference", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    AttributeInput input(encoding, encoding == cgm::Encoding::Binary ? "\x51\x42\x00\x02"s : "TEXTFONTINDEX 2;");
+
+    const cgm::TextFontIndex index = std::get<cgm::TextFontIndex>(*input.reader->next());
+
+    CHECK(index.index == 2);
+}
+
+TEST_CASE("Character set references round trip with the selected role", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool alternate = GENERATE(false, true);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->characterSetList({{cgm::CharacterSetType::Standard94, "B"}, {cgm::CharacterSetType::Standard96, "A"}});
+    const std::string descriptor = output.str();
+    output.str("");
+    if (alternate)
+        writer->alternateCharacterSetIndex(2);
+    else
+        writer->characterSetIndex(1);
+    AttributeInput input(encoding, output.str(), descriptor, {}, 1);
+
+    const cgm::CharacterSetIndex index = std::get<cgm::CharacterSetIndex>(*input.reader->next());
+
+    CHECK(index.alternate == alternate);
+    CHECK(index.index == (alternate ? 2 : 1));
+}

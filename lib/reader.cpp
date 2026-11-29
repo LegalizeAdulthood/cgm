@@ -120,6 +120,11 @@ private:
     int clearEnumeration(const ClearToken &token, std::initializer_list<std::string_view> names) const;
     int binaryEnumeration(std::int64_t value, int maximum) const;
     const ClearToken &clearSingleOperand(const std::vector<ClearToken> &parameters) const;
+    std::string clearQuotedOperand(const std::vector<ClearToken> &parameters, std::size_t &position) const;
+    FontListDescriptor clearFontList(const std::vector<ClearToken> &parameters) const;
+    FontListDescriptor binaryFontList(const std::vector<std::uint8_t> &data) const;
+    CharacterSetList clearCharacterSetList(const std::vector<ClearToken> &parameters) const;
+    CharacterSetList binaryCharacterSetList(const std::vector<std::uint8_t> &data) const;
     AspectSourceFlags clearAspectSourceFlags(const std::vector<ClearToken> &parameters) const;
     AspectSourceFlags binaryAspectSourceFlags(const std::vector<std::uint8_t> &data) const;
     std::int64_t attributeIndex(std::int64_t value, bool positive) const;
@@ -474,6 +479,13 @@ std::optional<Element> StreamReader::nextClear()
             return metafileElementList(clearElementList(clearString(parameters)));
         case MfDefRep:
             return clearDefaults(parameters);
+        case FontList:
+            return clearFontList(parameters);
+        case CharList:
+            return clearCharacterSetList(parameters);
+        case CharAnnounce:
+            return static_cast<CharCodeAnnouncer>(clearEnumeration(clearSingleOperand(parameters),
+                {"BASIC7BIT", "BASIC8BIT", "EXTD7BIT", "EXTD8BIT"}));
         }
     }
     if (m_element->elementClass == 1 && isColorDescriptor(id))
@@ -501,6 +513,10 @@ std::optional<Element> StreamReader::nextClear()
             return HatchIndexAttribute{attributeIndex(clearSingleInteger(parameters), false)};
         if (id == PatIndex)
             return PatternIndexAttribute{attributeIndex(clearSingleInteger(parameters), true)};
+        if (id == TFIndex)
+            return TextFontIndex{attributeIndex(clearSingleInteger(parameters), true)};
+        if (id == CSetIndex || id == AltCSetIndex)
+            return CharacterSetIndex{attributeIndex(clearSingleInteger(parameters), true), id == AltCSetIndex};
         if (id == AspsFlags)
             return clearAspectSourceFlags(parameters);
         if (id == CHeight)
@@ -613,6 +629,74 @@ int StreamReader::binaryEnumeration(std::int64_t value, int maximum) const
     if (value < 0 || value > maximum)
         fail(ReadErrorKind::Malformed, "Invalid binary enumeration");
     return static_cast<int>(value);
+}
+
+std::string StreamReader::clearQuotedOperand(const std::vector<ClearToken> &parameters,
+    std::size_t &position) const
+{
+    if (position == parameters.size() || parameters[position].kind != ClearKind::String)
+        fail(ReadErrorKind::Malformed, "Expected a quoted string operand");
+    return parameters[position++].text;
+}
+
+FontListDescriptor StreamReader::clearFontList(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    FontListDescriptor list{{clearQuotedOperand(parameters, position)}};
+    while (position < parameters.size())
+    {
+        clearPointSeparator(parameters, position);
+        list.names.push_back(clearQuotedOperand(parameters, position));
+    }
+    return list;
+}
+
+FontListDescriptor StreamReader::binaryFontList(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    FontListDescriptor list{};
+    while (position < data.size())
+        list.names.push_back(binaryString(data, position));
+    return list;
+}
+
+CharacterSetList StreamReader::clearCharacterSetList(const std::vector<ClearToken> &parameters) const
+{
+    if (parameters.empty())
+        fail(ReadErrorKind::Malformed, "Expected a character set declaration");
+    std::size_t position = 0;
+    CharacterSetList list{};
+    while (position < parameters.size())
+    {
+        clearPointSeparator(parameters, position);
+        const CharacterSetType type = static_cast<CharacterSetType>(clearEnumeration(
+            clearOperand(parameters, position, false),
+            {"STD94", "STD96", "STD94MULTIBYTE", "STD96MULTIBYTE", "COMPLETECODE"}));
+        if (position < parameters.size() && parameters[position].kind == ClearKind::Comma)
+            ++position;
+        std::string designation = clearQuotedOperand(parameters, position);
+        if (designation.empty())
+            fail(ReadErrorKind::Malformed, "Expected a character set designation");
+        list.sets.push_back({type, std::move(designation)});
+    }
+    return list;
+}
+
+CharacterSetList StreamReader::binaryCharacterSetList(const std::vector<std::uint8_t> &data) const
+{
+    if (data.empty())
+        fail(ReadErrorKind::Malformed, "Expected a character set declaration");
+    std::size_t position = 0;
+    CharacterSetList list{};
+    while (position < data.size())
+    {
+        const CharacterSetType type = static_cast<CharacterSetType>(binaryEnumeration(binaryInteger(data, position, 16), 4));
+        std::string designation = binaryString(data, position);
+        if (designation.empty())
+            fail(ReadErrorKind::Malformed, "Expected a character set designation");
+        list.sets.push_back({type, std::move(designation)});
+    }
+    return list;
 }
 
 AspectSourceFlags StreamReader::clearAspectSourceFlags(const std::vector<ClearToken> &parameters) const
@@ -2026,6 +2110,12 @@ Element StreamReader::nextBinary()
             return metafileElementList(binaryElementList(data));
         case MfDefRep:
             return binaryDefaults(data);
+        case FontList:
+            return binaryFontList(data);
+        case CharList:
+            return binaryCharacterSetList(data);
+        case CharAnnounce:
+            return static_cast<CharCodeAnnouncer>(binaryEnumeration(binarySingleInteger(data, 16), 3));
         }
     }
     if (m_element->elementClass == 1 && isColorDescriptor(id))
@@ -2057,6 +2147,10 @@ Element StreamReader::nextBinary()
             return HatchIndexAttribute{attributeIndex(binarySingleInteger(data, m_indexWidth), false)};
         if (id == PatIndex)
             return PatternIndexAttribute{attributeIndex(binarySingleInteger(data, m_indexWidth), true)};
+        if (id == TFIndex)
+            return TextFontIndex{attributeIndex(binarySingleInteger(data, m_indexWidth), true)};
+        if (id == CSetIndex || id == AltCSetIndex)
+            return CharacterSetIndex{attributeIndex(binarySingleInteger(data, m_indexWidth), true), id == AltCSetIndex};
         if (id == AspsFlags)
             return binaryAspectSourceFlags(data);
         if (id == CHeight)
