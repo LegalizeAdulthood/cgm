@@ -48,10 +48,15 @@ private:
     void skipClearSpace();
     ClearToken clearToken();
     std::string clearString(std::vector<ClearToken> &parameters) const;
+    const ClearToken &clearOperand(const std::vector<ClearToken> &parameters,
+        std::size_t &position, bool separator) const;
     std::int64_t clearInteger(const ClearToken &token) const;
+    ClearTextIntegerRange clearIntegerRange(const std::vector<ClearToken> &parameters) const;
     MetafileElementList clearElementList(std::string_view names) const;
     std::int64_t binaryInteger(const std::vector<std::uint8_t> &data,
         std::size_t &position, int width) const;
+    std::int64_t binarySingleInteger(const std::vector<std::uint8_t> &data, int width) const;
+    BinaryIntegerPrecision binaryIntegerPrecision(const std::vector<std::uint8_t> &data) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
     void validatePlacement() const;
     void requireDescriptor() const;
@@ -76,6 +81,8 @@ private:
     Phase m_phase = Phase::BeforeBegin;
     bool m_hasVersion = false;
     bool m_hasElementList = false;
+    int m_integerWidth = 16;
+    int m_indexWidth = 16;
 };
 
 [[noreturn]] void StreamReader::fail(ReadErrorKind kind, const char *message) const
@@ -252,6 +259,10 @@ Element StreamReader::nextClear()
             return metafileVersion(clearInteger(parameters.front()));
         case MfDescrip:
             return MetafileDescription{clearString(parameters)};
+        case IntPrec:
+            return IntegerPrecision{clearIntegerRange(parameters)};
+        case IndexPrec:
+            return IndexPrecision{clearIntegerRange(parameters)};
         case MfElList:
             return metafileElementList(clearElementList(clearString(parameters)));
         }
@@ -272,6 +283,16 @@ std::string StreamReader::clearString(std::vector<ClearToken> &parameters) const
     return std::move(parameters.front().text);
 }
 
+const ClearToken &StreamReader::clearOperand(const std::vector<ClearToken> &parameters,
+    std::size_t &position, bool separator) const
+{
+    if (separator && position < parameters.size() && parameters[position].kind == ClearKind::Comma)
+        ++position;
+    if (position == parameters.size() || parameters[position].kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Missing clear-text operand");
+    return parameters[position++];
+}
+
 std::int64_t StreamReader::clearInteger(const ClearToken &token) const
 {
     if (token.kind != ClearKind::Word)
@@ -284,6 +305,16 @@ std::int64_t StreamReader::clearInteger(const ClearToken &token) const
     {
         fail(ReadErrorKind::Malformed, "Invalid clear-text integer");
     }
+}
+
+ClearTextIntegerRange StreamReader::clearIntegerRange(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::int64_t minimum = clearInteger(clearOperand(parameters, position, false));
+    const std::int64_t maximum = clearInteger(clearOperand(parameters, position, true));
+    if (position != parameters.size() || minimum > maximum)
+        fail(ReadErrorKind::Malformed, "Invalid clear-text integer range");
+    return {minimum, maximum};
 }
 
 MetafileElementList StreamReader::clearElementList(std::string_view names) const
@@ -436,18 +467,36 @@ std::int64_t StreamReader::binaryInteger(const std::vector<std::uint8_t> &data,
     return value >= sign ? value - 2 * sign : value;
 }
 
+std::int64_t StreamReader::binarySingleInteger(const std::vector<std::uint8_t> &data, int width) const
+{
+    std::size_t position = 0;
+    const std::int64_t value = binaryInteger(data, position, width);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected binary integer parameters");
+    return value;
+}
+
+BinaryIntegerPrecision StreamReader::binaryIntegerPrecision(const std::vector<std::uint8_t> &data) const
+{
+    const std::int64_t width = binarySingleInteger(data, m_integerWidth);
+    if (width != 8 && width != 16 && width != 24 && width != 32)
+        fail(ReadErrorKind::Malformed, "Unsupported binary integer precision");
+    return {static_cast<int>(width)};
+}
+
 MetafileElementList StreamReader::binaryElementList(const std::vector<std::uint8_t> &data) const
 {
     std::size_t position = 0;
-    const std::int64_t count = binaryInteger(data, position, 16);
-    if (count < 0 || (data.size() - position) % 4 != 0 ||
-        static_cast<std::uint64_t>(count) != (data.size() - position) / 4)
+    const std::int64_t count = binaryInteger(data, position, m_integerWidth);
+    const std::size_t pairSize = static_cast<std::size_t>(2 * (m_indexWidth / 8));
+    if (count < 0 || (data.size() - position) % pairSize != 0 ||
+        static_cast<std::uint64_t>(count) != (data.size() - position) / pairSize)
         fail(ReadErrorKind::Malformed, "Invalid binary element list count");
     MetafileElementList list;
     for (std::int64_t i = 0; i < count; ++i)
     {
-        const std::int64_t elementClass = binaryInteger(data, position, 16);
-        const std::int64_t id = binaryInteger(data, position, 16);
+        const std::int64_t elementClass = binaryInteger(data, position, m_indexWidth);
+        const std::int64_t id = binaryInteger(data, position, m_indexWidth);
         if (elementClass == -1)
             fail(ReadErrorKind::Unsupported, "Unsupported binary element list set");
         if (elementClass < 0 || elementClass > 15 || id < 0 || id > 127)
@@ -551,15 +600,21 @@ Element StreamReader::nextBinary()
         switch (id)
         {
         case MfVersion:
-        {
-            std::size_t position = 0;
-            const std::int64_t version = binaryInteger(data, position, 16);
-            if (position != data.size())
-                fail(ReadErrorKind::Malformed, "Unexpected METAFILE VERSION parameters");
-            return metafileVersion(version);
-        }
+            return metafileVersion(binarySingleInteger(data, m_integerWidth));
         case MfDescrip:
             return MetafileDescription{binaryString(data)};
+        case IntPrec:
+        {
+            const BinaryIntegerPrecision precision = binaryIntegerPrecision(data);
+            m_integerWidth = precision.width;
+            return IntegerPrecision{precision};
+        }
+        case IndexPrec:
+        {
+            const BinaryIntegerPrecision precision = binaryIntegerPrecision(data);
+            m_indexWidth = precision.width;
+            return IndexPrecision{precision};
+        }
         case MfElList:
             return metafileElementList(binaryElementList(data));
         }

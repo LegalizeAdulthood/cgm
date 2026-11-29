@@ -473,4 +473,95 @@ TEST_CASE("The reader rejects elements in the wrong picture state", "[reader]")
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
 
+namespace
+{
+
+std::string shortBinaryCommand(int elementClass, int id, std::string parameters)
+{
+    REQUIRE(parameters.size() <= 30);
+    const unsigned int word = (static_cast<unsigned int>(elementClass) << 12)
+        | (static_cast<unsigned int>(id) << 5) | static_cast<unsigned int>(parameters.size());
+    std::string command{static_cast<char>(word >> 8), static_cast<char>(word & 255)};
+    command += parameters;
+    if (parameters.size() % 2 != 0)
+        command.push_back('\0');
+    return command;
+}
+
+std::string positiveBinaryInteger(int value, int width)
+{
+    std::string bytes(static_cast<std::size_t>(width / 8), '\0');
+    bytes.back() = static_cast<char>(value);
+    return bytes;
+}
+
+}
+
+TEST_CASE("Binary integer and index widths affect their own operand types", "[reader]")
+{
+    const int integerWidth = GENERATE(8, 16, 24, 32);
+    const int indexWidth = GENERATE(8, 16, 24, 32);
+    const std::string listData = positiveBinaryInteger(1, integerWidth)
+        + positiveBinaryInteger(4, indexWidth) + positiveBinaryInteger(1, indexWidth);
+    std::istringstream stream(binaryBegin
+        + shortBinaryCommand(1, 4, positiveBinaryInteger(integerWidth, 16))
+        + shortBinaryCommand(1, 6, positiveBinaryInteger(indexWidth, integerWidth))
+        + shortBinaryCommand(1, 1, positiveBinaryInteger(1, integerWidth))
+        + shortBinaryCommand(1, 11, listData) + binaryEnd);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 1);
+
+    const cgm::Element integer = reader->next().value();
+    const cgm::Element index = reader->next().value();
+    const cgm::Element version = reader->next().value();
+    const cgm::Element list = reader->next().value();
+
+    CHECK(std::get<cgm::BinaryIntegerPrecision>(std::get<cgm::IntegerPrecision>(integer).value).width
+        == integerWidth);
+    CHECK(std::get<cgm::BinaryIntegerPrecision>(std::get<cgm::IndexPrecision>(index).value).width
+        == indexWidth);
+    CHECK(std::get<cgm::MetafileVersion>(version).version == 1);
+    const std::vector<cgm::ElementId> &elements = std::get<cgm::MetafileElementList>(list).elements;
+    REQUIRE(elements.size() == 1);
+    CHECK(elements.front().elementClass == 4);
+    CHECK(elements.front().elementId == 1);
+}
+
+TEST_CASE("Clear text retains the independently declared integer and index ranges", "[reader]")
+{
+    std::istringstream stream(clearBegin + "INTEGERPREC -9223372036854775808,100;"
+        "INDEXPREC -10 9223372036854775807;");
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    readElements(*reader, 1);
+
+    const cgm::Element integer = reader->next().value();
+    const cgm::Element index = reader->next().value();
+
+    const cgm::ClearTextIntegerRange &intRange =
+        std::get<cgm::ClearTextIntegerRange>(std::get<cgm::IntegerPrecision>(integer).value);
+    const cgm::ClearTextIntegerRange &indexRange =
+        std::get<cgm::ClearTextIntegerRange>(std::get<cgm::IndexPrecision>(index).value);
+    CHECK(intRange.minimum == INT64_MIN);
+    CHECK(intRange.maximum == 100);
+    CHECK(indexRange.minimum == -10);
+    CHECK(indexRange.maximum == INT64_MAX);
+}
+
+TEST_CASE("The reader rejects invalid integer precision declarations", "[reader]")
+{
+    const auto fixture = GENERATE(table<cgm::Encoding, std::string>({
+        {cgm::Encoding::Binary, binaryBegin + "\x10\x82\x00\x20\x10\x84\x80\x00\x00\x00"s},
+        {cgm::Encoding::Binary, binaryBegin + "\x10\x82\x00\x20\x10\xc4\x00\x00\x00\x0c"s},
+        {cgm::Encoding::ClearText, clearBegin + "INTEGERPREC -1,1; INDEXPREC 1,-1;"},
+        {cgm::Encoding::ClearText, clearBegin + "INDEXPREC 0,1; INTEGERPREC -1,,1;"}
+    }));
+    std::istringstream stream(std::get<1>(fixture));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, std::get<0>(fixture));
+    readElements(*reader, 2);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
 // Reader tests

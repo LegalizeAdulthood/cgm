@@ -54,8 +54,31 @@ struct EndPicture
 {
 };
 
+struct BinaryIntegerPrecision
+{
+    int width;
+};
+
+struct ClearTextIntegerRange
+{
+    std::int64_t minimum;
+    std::int64_t maximum;
+};
+
+using IntegerPrecisionValue = std::variant<BinaryIntegerPrecision, ClearTextIntegerRange>;
+
+struct IntegerPrecision
+{
+    IntegerPrecisionValue value;
+};
+
+struct IndexPrecision
+{
+    IntegerPrecisionValue value;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
-    MetafileElementList, BeginPicture, BeginPictureBody, EndPicture>;
+    MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 
