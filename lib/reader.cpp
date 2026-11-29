@@ -130,6 +130,11 @@ private:
     std::int64_t attributeIndex(std::int64_t value, bool positive) const;
     ClearTextIntegerRange clearIntegerRange(const std::vector<ClearToken> &parameters) const;
     double clearReal(const ClearToken &token) const;
+    double clearGeneralReal(const ClearToken &token) const;
+    RealOperand binaryGeneralReal(const std::vector<std::uint8_t> &data) const;
+    Element textRealAttribute(int id, RealOperand value) const;
+    TextAlignment clearTextAlignment(const std::vector<ClearToken> &parameters) const;
+    TextAlignment binaryTextAlignment(const std::vector<std::uint8_t> &data) const;
     ClearTextRealPrecision clearRealPrecision(const std::vector<ClearToken> &parameters) const;
     VdcType clearVdcType(const std::vector<ClearToken> &parameters);
     VdcPointList clearPointList(const std::vector<ClearToken> &parameters, std::size_t minimum) const;
@@ -513,6 +518,14 @@ std::optional<Element> StreamReader::nextClear()
             return HatchIndexAttribute{attributeIndex(clearSingleInteger(parameters), false)};
         if (id == PatIndex)
             return PatternIndexAttribute{attributeIndex(clearSingleInteger(parameters), true)};
+        if (id == TPrec)
+            return static_cast<TextPrecision>(clearEnumeration(clearSingleOperand(parameters), {"STRING", "CHAR", "STROKE"}));
+        if (id == TPath)
+            return static_cast<TextPath>(clearEnumeration(clearSingleOperand(parameters), {"RIGHT", "LEFT", "UP", "DOWN"}));
+        if (id == CExpFac || id == CSpace)
+            return textRealAttribute(id, clearGeneralReal(clearSingleOperand(parameters)));
+        if (id == TAlign)
+            return clearTextAlignment(parameters);
         if (id == TFIndex)
             return TextFontIndex{attributeIndex(clearSingleInteger(parameters), true)};
         if (id == CSetIndex || id == AltCSetIndex)
@@ -1050,10 +1063,7 @@ AttributeSize StreamReader::clearSize(SizeAttribute attribute, const std::vector
     if (mode == SpecificationMode::Absolute)
         return size(attribute, std::get<double>(clearRealVdcCoordinate(token)));
 
-    const double value = clearReal(token);
-    if (value < m_generalClearRealPrecision.minimum || value > m_generalClearRealPrecision.maximum)
-        fail(ReadErrorKind::Malformed, "Size is outside the declared real range");
-    return size(attribute, value);
+    return size(attribute, clearGeneralReal(token));
 }
 
 AttributeSize StreamReader::binarySize(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const
@@ -1071,7 +1081,8 @@ AttributeSize StreamReader::binarySize(SizeAttribute attribute, const std::vecto
     return size(attribute, std::visit([](auto value) -> NumericOperand { return value; }, coordinate));
 }
 
-bool isNegative(const NumericOperand &value)
+template<typename... Operands>
+bool isNegative(const std::variant<Operands...> &value)
 {
     return std::visit([](auto operand) {
         if constexpr (std::is_same_v<decltype(operand), FixedPointReal>)
@@ -1079,6 +1090,61 @@ bool isNegative(const NumericOperand &value)
         else
             return operand < 0;
     }, value);
+}
+
+double StreamReader::clearGeneralReal(const ClearToken &token) const
+{
+    const double value = clearReal(token);
+    if (value < m_generalClearRealPrecision.minimum || value > m_generalClearRealPrecision.maximum)
+        fail(ReadErrorKind::Malformed, "Operand is outside the declared general real range");
+    return value;
+}
+
+RealOperand StreamReader::binaryGeneralReal(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const RealOperand value = binaryReal(data, position, m_generalRealPrecision);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected binary real operands");
+    return value;
+}
+
+Element StreamReader::textRealAttribute(int id, RealOperand value) const
+{
+    if (id == CSpace)
+        return CharacterSpacing{value};
+    if (isNegative(value))
+        fail(ReadErrorKind::Malformed, "Character expansion must be nonnegative");
+    return CharacterExpansion{value};
+}
+
+TextAlignment StreamReader::clearTextAlignment(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const HorizAlign horizontal = static_cast<HorizAlign>(clearEnumeration(
+        clearOperand(parameters, position, false), {"NORMHORIZ", "LEFT", "CTR", "RIGHT", "CONTHORIZ"}));
+    clearPointSeparator(parameters, position);
+    const VertAlign vertical = static_cast<VertAlign>(clearEnumeration(
+        clearOperand(parameters, position, false), {"NORMVERT", "TOP", "CAP", "HALF", "BASE", "BOTTOM", "CONTVERT"}));
+    clearPointSeparator(parameters, position);
+    const double continuousHorizontal = clearGeneralReal(clearOperand(parameters, position, false));
+    clearPointSeparator(parameters, position);
+    const double continuousVertical = clearGeneralReal(clearOperand(parameters, position, false));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected text alignment operands");
+    return {horizontal, vertical, continuousHorizontal, continuousVertical};
+}
+
+TextAlignment StreamReader::binaryTextAlignment(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const HorizAlign horizontal = static_cast<HorizAlign>(binaryEnumeration(binaryInteger(data, position, 16), 4));
+    const VertAlign vertical = static_cast<VertAlign>(binaryEnumeration(binaryInteger(data, position, 16), 6));
+    const RealOperand continuousHorizontal = binaryReal(data, position, m_generalRealPrecision);
+    const RealOperand continuousVertical = binaryReal(data, position, m_generalRealPrecision);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected text alignment operands");
+    return {horizontal, vertical, continuousHorizontal, continuousVertical};
 }
 
 CharacterHeight StreamReader::clearCharacterHeight(const std::vector<ClearToken> &parameters) const
@@ -2147,6 +2213,14 @@ Element StreamReader::nextBinary()
             return HatchIndexAttribute{attributeIndex(binarySingleInteger(data, m_indexWidth), false)};
         if (id == PatIndex)
             return PatternIndexAttribute{attributeIndex(binarySingleInteger(data, m_indexWidth), true)};
+        if (id == TPrec)
+            return static_cast<TextPrecision>(binaryEnumeration(binarySingleInteger(data, 16), 2));
+        if (id == TPath)
+            return static_cast<TextPath>(binaryEnumeration(binarySingleInteger(data, 16), 3));
+        if (id == CExpFac || id == CSpace)
+            return textRealAttribute(id, binaryGeneralReal(data));
+        if (id == TAlign)
+            return binaryTextAlignment(data);
         if (id == TFIndex)
             return TextFontIndex{attributeIndex(binarySingleInteger(data, m_indexWidth), true)};
         if (id == CSetIndex || id == AltCSetIndex)

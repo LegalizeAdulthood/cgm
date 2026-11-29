@@ -8,6 +8,25 @@ using namespace cgm_test;
 
 namespace
 {
+void checkReal(const cgm::RealOperand &actual, const cgm::RealOperand &expected)
+{
+    if (const cgm::FixedPointReal *fixed = std::get_if<cgm::FixedPointReal>(&expected))
+    {
+        const cgm::FixedPointReal value = std::get<cgm::FixedPointReal>(actual);
+        CHECK(value.whole == fixed->whole);
+        CHECK(value.fraction == fixed->fraction);
+    }
+    else
+        CHECK(std::get<double>(actual) == std::get<double>(expected));
+}
+
+cgm::RealOperand expectedQuarter(bool binary, unsigned int numerator)
+{
+    if (!binary)
+        return numerator / 4.0;
+    return cgm::FixedPointReal{static_cast<std::int32_t>(numerator / 4), (numerator % 4) << 30};
+}
+
 class AttributeInput
 {
 public:
@@ -76,21 +95,13 @@ TEST_CASE("Real fill geometry round trips with real VDC operands", "[attributes]
     const cgm::FillReferencePoint reference = std::get<cgm::FillReferencePoint>(*input.reader->next());
     const cgm::PatternSize size = std::get<cgm::PatternSize>(*input.reader->next());
 
-    const auto checkCoordinate = [binary](const cgm::RealVdcCoordinate &operand, double expected) {
-        if (binary)
-        {
-            const cgm::FixedPointReal value = std::get<cgm::FixedPointReal>(operand);
-            CHECK(value.whole + value.fraction / 4294967296.0 == expected);
-        }
-        else
-            CHECK(std::get<double>(operand) == expected);
-    };
-    checkCoordinate(std::get<cgm::RealVdcPoint>(reference.point).x, 0.125);
-    checkCoordinate(std::get<cgm::RealVdcPoint>(reference.point).y, 0.25);
-    checkCoordinate(std::get<cgm::RealVdcPoint>(size.height).x, 0.25);
-    checkCoordinate(std::get<cgm::RealVdcPoint>(size.height).y, 0.5);
-    checkCoordinate(std::get<cgm::RealVdcPoint>(size.width).x, 0.75);
-    checkCoordinate(std::get<cgm::RealVdcPoint>(size.width).y, 1.0);
+    const cgm::RealOperand eighth = binary ? cgm::RealOperand{cgm::FixedPointReal{0, 0x20000000}} : cgm::RealOperand{0.125};
+    checkReal(std::get<cgm::RealVdcPoint>(reference.point).x, eighth);
+    checkReal(std::get<cgm::RealVdcPoint>(reference.point).y, expectedQuarter(binary, 1));
+    checkReal(std::get<cgm::RealVdcPoint>(size.height).x, expectedQuarter(binary, 1));
+    checkReal(std::get<cgm::RealVdcPoint>(size.height).y, expectedQuarter(binary, 2));
+    checkReal(std::get<cgm::RealVdcPoint>(size.width).x, expectedQuarter(binary, 3));
+    checkReal(std::get<cgm::RealVdcPoint>(size.width).y, expectedQuarter(binary, 4));
 }
 
 TEST_CASE("Bundle indices read the declared index width", "[attributes]")
@@ -321,4 +332,98 @@ TEST_CASE("Character set references round trip with the selected role", "[attrib
 
     CHECK(index.alternate == alternate);
     CHECK(index.index == (alternate ? 2 : 1));
+}
+
+TEST_CASE("Text precision reads a text rendering mode", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    AttributeInput input(encoding, encoding == cgm::Encoding::Binary ? "\x51\x62\x00\x01"s : "TEXTPREC CHAR;");
+
+    const cgm::TextPrecision precision = std::get<cgm::TextPrecision>(*input.reader->next());
+
+    CHECK(precision == cgm::TextPrecision::Character);
+}
+
+TEST_CASE("Text path reads the direction of writing", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    AttributeInput input(encoding, encoding == cgm::Encoding::Binary ? "\x52\x22\x00\x03"s : "TEXTPATH DOWN;");
+
+    const cgm::TextPath path = std::get<cgm::TextPath>(*input.reader->next());
+
+    CHECK(path == cgm::TextPath::Down);
+}
+
+TEST_CASE("Binary expansion uses the general real precision", "[attributes]")
+{
+    using Case = std::tuple<std::string, std::string, cgm::RealOperand>;
+    const Case sample = GENERATE(values<Case>({
+        {"\x10\xa6\x00\x01\x00\x10\x00\x10"s, "\x51\x84\x00\x01\x40\x00"s, cgm::FixedPointReal{1, 0x40000000}},
+        {"\x10\xa6\x00\x01\x00\x20\x00\x20"s, "\x51\x88\x00\x00\x00\x01\x00\x00\x00\x01"s, cgm::FixedPointReal{1, 1}},
+        {"\x10\xa6\x00\x00\x00\x09\x00\x17"s, "\x51\x84\x3f\xa0\x00\x00"s, 1.25},
+        {"\x10\xa6\x00\x00\x00\x0c\x00\x34"s, "\x51\x88\x3f\xf0\x00\x00\x00\x00\x00\x01"s, 0x1.0000000000001p0}}));
+    AttributeInput input(cgm::Encoding::Binary, std::get<1>(sample), std::get<0>(sample), {}, 1);
+
+    const cgm::CharacterExpansion expansion = std::get<cgm::CharacterExpansion>(*input.reader->next());
+
+    checkReal(expansion.factor, std::get<2>(sample));
+}
+
+TEST_CASE("Character spacing retains a negative real", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    AttributeInput input(encoding, binary ? "\x51\xa4\xff\xff\x80\x00"s : "CHARSPACE -.5;");
+
+    const cgm::CharacterSpacing spacing = std::get<cgm::CharacterSpacing>(*input.reader->next());
+
+    const cgm::RealOperand expected = binary ? cgm::RealOperand{cgm::FixedPointReal{-1, 0x80000000}} : cgm::RealOperand{-0.5};
+    checkReal(spacing.spacing, expected);
+}
+
+TEST_CASE("Text alignment reads both continuous operands", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    AttributeInput input(encoding, binary
+        ? "\x52\x4c\x00\x04\x00\x06\x00\x00\x40\x00\x00\x00\xc0\x00"s
+        : "TEXTALIGN CONTHORIZ, CONTVERT, .25, .75;");
+
+    const cgm::TextAlignment alignment = std::get<cgm::TextAlignment>(*input.reader->next());
+
+    CHECK(alignment.horizontal == cgm::HorizAlign::Continuous);
+    CHECK(alignment.vertical == cgm::VertAlign::Continuous);
+    checkReal(alignment.continuousHorizontal, expectedQuarter(binary, 1));
+    checkReal(alignment.continuousVertical, expectedQuarter(binary, 3));
+}
+
+TEST_CASE("Text attributes reject nonfinite real operands", "[attributes]")
+{
+    using Case = std::tuple<cgm::Encoding, std::string, std::string>;
+    const Case sample = GENERATE(values<Case>({
+        {cgm::Encoding::ClearText, {}, "CHAREXPAN NaN;"},
+        {cgm::Encoding::Binary, "\x10\xa6\x00\x00\x00\x09\x00\x17"s, "\x51\x84\x7f\x80\x00\x00"s},
+        {cgm::Encoding::Binary, "\x10\xa6\x00\x00\x00\x0c\x00\x34"s, "\x51\xa8\x7f\xf8\x00\x00\x00\x00\x00\x00"s}}));
+    AttributeInput input(std::get<0>(sample), std::get<2>(sample), std::get<1>(sample), {}, std::get<1>(sample).empty() ? 0 : 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Binary text alignment preserves both exact 32.32 offsets on round trip", "[attributes]")
+{
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, cgm::Encoding::Binary);
+    writer->realPrecisionBinary(cgm::RealPrecision::Fixed, 32, 32);
+    const std::string descriptor = output.str();
+    output.str("");
+    writer->textAlignment(cgm::HorizAlign::Continuous, cgm::VertAlign::Continuous,
+        cgm::FixedPointReal{0, 7}, cgm::FixedPointReal{0, 11});
+    AttributeInput input(cgm::Encoding::Binary, output.str(), descriptor, {}, 1);
+
+    const cgm::TextAlignment alignment = std::get<cgm::TextAlignment>(*input.reader->next());
+
+    checkReal(alignment.continuousHorizontal, cgm::FixedPointReal{0, 7});
+    checkReal(alignment.continuousVertical, cgm::FixedPointReal{0, 11});
 }

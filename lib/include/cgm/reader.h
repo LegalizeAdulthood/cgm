@@ -163,6 +163,7 @@ struct PictureScaling
 enum class SizeAttribute { LineWidth, MarkerSize, EdgeWidth };
 
 using NumericOperand = std::variant<std::int64_t, double, FixedPointReal>;
+using RealOperand = std::variant<double, FixedPointReal>;
 
 struct SizeSpecification
 {
@@ -188,6 +189,17 @@ struct CellArray
     VdcPoint q;
     VdcPoint r;
     ColorGrid grid;
+};
+
+struct CharacterExpansion { RealOperand factor; };
+struct CharacterSpacing { RealOperand spacing; };
+
+struct TextAlignment
+{
+    HorizAlign horizontal;
+    VertAlign vertical;
+    RealOperand continuousHorizontal;
+    RealOperand continuousVertical;
 };
 
 struct TextElement
@@ -270,7 +282,8 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
-    CharacterSetIndex, MetafileDefaultsReplacement>;
+    CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
+    MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {
