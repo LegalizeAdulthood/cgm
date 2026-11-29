@@ -802,16 +802,32 @@ void BinaryMetafileWriter::clipIndicator(bool enabled)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::validateIntegerVdc(int value) const
+{
+    const std::int64_t limit = signedIntegerLimit(m_vdcIntegerWidth);
+    if (value < -limit || value >= limit)
+        throw std::out_of_range("Coordinate exceeds binary VDC integer precision");
+}
+
+Point<std::uint64_t> BinaryMetafileWriter::encodeVdcPoint(const RealVdcPoint &point) const
+{
+    return {encodeVdcReal(point.x), encodeVdcReal(point.y)};
+}
+
+void BinaryMetafileWriter::writeEncodedVdcPoint(const Point<std::uint64_t> &point)
+{
+    writeUnsignedInt(point.x, m_vdcRealWidth);
+    writeUnsignedInt(point.y, m_vdcRealWidth);
+}
+
 void BinaryMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
     const Point<int> *points, std::size_t count)
 {
-    if (m_vdcType != VdcType::Integer)
-        throw std::logic_error("Integer coordinates require integer VDC TYPE");
-    const std::int64_t limit = signedIntegerLimit(m_vdcIntegerWidth);
+    requireVdcType(VdcType::Integer);
     for (std::size_t i = 0; i < count; ++i)
     {
-        if (points[i].x < -limit || points[i].x >= limit || points[i].y < -limit || points[i].y >= limit)
-            throw std::out_of_range("Coordinate exceeds binary VDC integer precision");
+        validateIntegerVdc(points[i].x);
+        validateIntegerVdc(points[i].y);
     }
 
     startElement(elementClass, elementCode);
@@ -839,20 +855,16 @@ void BinaryMetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
 void BinaryMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     const RealVdcPoint *points, std::size_t count)
 {
-    if (m_vdcType != VdcType::Real)
-        throw std::logic_error("Real coordinates require real VDC TYPE");
+    requireVdcType(VdcType::Real);
 
     std::vector<Point<std::uint64_t>> encoded;
     encoded.reserve(count);
     for (std::size_t i = 0; i < count; ++i)
-        encoded.push_back({encodeVdcReal(points[i].x), encodeVdcReal(points[i].y)});
+        encoded.push_back(encodeVdcPoint(points[i]));
 
     startElement(elementClass, elementCode);
     for (const Point<std::uint64_t> &point : encoded)
-    {
-        writeUnsignedInt(point.x, m_vdcRealWidth);
-        writeUnsignedInt(point.y, m_vdcRealWidth);
-    }
+        writeEncodedVdcPoint(point);
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -879,11 +891,26 @@ void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, const char *tex
 
 void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, std::string_view text)
 {
-    startElement(4, (int) Text);
-
+    requireVdcType(VdcType::Integer);
+    validateIntegerVdc(point.x);
+    validateIntegerVdc(point.y);
+    startElement(4, Text);
     writeVDCSignedInt(point.x);
     writeVDCSignedInt(point.y);
+    writeTextTail(flag, text);
+}
 
+void BinaryMetafileWriter::textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text)
+{
+    requireVdcType(VdcType::Real);
+    const Point<std::uint64_t> encoded = encodeVdcPoint(point);
+    startElement(4, Text);
+    writeEncodedVdcPoint(encoded);
+    writeTextTail(flag, text);
+}
+
+void BinaryMetafileWriter::writeTextTail(TextFlag flag, std::string_view text)
+{
     writeEnumeration(static_cast<int>(flag));
     writeString(text);
 
@@ -1122,25 +1149,26 @@ void BinaryMetafileWriter::textColor(int index)
 
 void BinaryMetafileWriter::charHeight(int value)
 {
-    startElement(5, (int) CHeight);
+    requireVdcType(VdcType::Integer);
+    writeSizeAttribute(CHeight, SpecificationMode::Absolute, static_cast<double>(value));
+}
 
-    writeVDCSignedInt(value);
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::charHeightReal(const RealVdcCoordinate &value)
+{
+    requireVdcType(VdcType::Real);
+    std::visit([this](auto height) { writeSizeAttribute(CHeight, SpecificationMode::Absolute, height); }, value);
 }
 
 void BinaryMetafileWriter::charOrientation(int upX, int upY, int baseX, int baseY)
 {
-    startElement(5, (int) COrient);
+    const Point<int> vectors[]{{upX, upY}, {baseX, baseY}};
+    writeIntegerPoints(5, COrient, vectors, 2);
+}
 
-    writeVDCSignedInt(upX);
-    writeVDCSignedInt(upY);
-    writeVDCSignedInt(baseX);
-    writeVDCSignedInt(baseY);
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::charOrientationReal(const RealVdcPoint &up, const RealVdcPoint &base)
+{
+    const RealVdcPoint vectors[]{up, base};
+    writeRealPoints(5, COrient, vectors, 2);
 }
 
 void BinaryMetafileWriter::textPath(TextPath value)

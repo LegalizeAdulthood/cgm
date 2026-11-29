@@ -25,6 +25,7 @@ protected:
     void resetMetafileDefaults();
     void resetSizeModes();
     void validateSizeMode(SpecificationMode mode) const;
+    void requireVdcType(VdcType type) const;
     int validateElementList(const std::vector<MetafileElementEntry> &entries) const;
     void validateElementListVersion(int version) const;
     static int integerVdcSize(double value);

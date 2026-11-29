@@ -46,6 +46,12 @@ void MetafileStreamWriter::validateSizeMode(SpecificationMode mode) const
         throw std::invalid_argument("Size specification mode is invalid for this metafile version");
 }
 
+void MetafileStreamWriter::requireVdcType(VdcType type) const
+{
+    if (m_vdcType != type)
+        throw std::logic_error("Coordinate type conflicts with VDC TYPE");
+}
+
 int MetafileStreamWriter::integerVdcSize(double value)
 {
     if (!(value >= std::numeric_limits<int>::min() && value <= std::numeric_limits<int>::max())

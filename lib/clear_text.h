@@ -59,6 +59,7 @@ public:
     void polymarkerReal(const std::vector<RealVdcPoint> &points) override;
     void text(Point<int> point, TextFlag flag, const char *text) override;
     void text(Point<int> point, TextFlag flag, std::string_view text) override;
+    void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text) override;
     void polygon(const std::vector<Point<int>> &points) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
@@ -75,7 +76,9 @@ public:
     void charSpacing(float value) override;
     void textColor(int index) override;
     void charHeight(int value) override;
+    void charHeightReal(const RealVdcCoordinate &value) override;
     void charOrientation(int upX, int upY, int baseX, int baseY) override;
+    void charOrientationReal(const RealVdcPoint &up, const RealVdcPoint &base) override;
     void textPath(TextPath value) override;
     void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) override;
     void interiorStyle(InteriorStyle value) override;
@@ -100,6 +103,8 @@ private:
     void writeSizeMode(int elementCode, SpecificationMode mode);
     void writeSizeAttribute(int elementCode, SpecificationMode mode, float value);
     void writeIntPoint(int x, int y);
+    void writeTextTail(TextFlag flag, std::string_view text);
+    std::string formatVdcPoint(const RealVdcPoint &point) const;
     void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count);
     void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count);
     std::string formatVdcCoordinate(const RealVdcCoordinate &coordinate) const;

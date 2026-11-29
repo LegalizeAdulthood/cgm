@@ -243,6 +243,7 @@ public:
     virtual void polymarkerReal(const std::vector<RealVdcPoint> &points);
     virtual void text(Point<int> point, TextFlag flag, const char *text) = 0;
     virtual void text(Point<int> point, TextFlag flag, std::string_view text);
+    virtual void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text);
     virtual void polygon(const std::vector<Point<int>> &points) = 0;
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);
     virtual void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) = 0;
@@ -269,7 +270,9 @@ public:
     virtual void charSpacing(FloatingPointReal value);
     virtual void textColor(int index) = 0;
     virtual void charHeight(int value) = 0;
+    virtual void charHeightReal(const RealVdcCoordinate &value);
     virtual void charOrientation(int upX, int upY, int baseX, int baseY) = 0;
+    virtual void charOrientationReal(const RealVdcPoint &up, const RealVdcPoint &base);
     virtual void textPath(TextPath value) = 0;
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) = 0;
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert);

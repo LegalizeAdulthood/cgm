@@ -622,6 +622,11 @@ void ClearTextMetafileWriter::polyline(const std::vector<Point<int>> &points)
     writeIntegerPoints(4, PolyLine, points.data(), points.size());
 }
 
+std::string ClearTextMetafileWriter::formatVdcPoint(const RealVdcPoint &point) const
+{
+    return " " + formatVdcCoordinate(point.x) + "," + formatVdcCoordinate(point.y);
+}
+
 void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     const RealVdcPoint *points, std::size_t count)
 {
@@ -631,7 +636,7 @@ void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     std::vector<std::string> tokens;
     tokens.reserve(count);
     for (std::size_t i = 0; i < count; ++i)
-        tokens.push_back(" " + formatVdcCoordinate(points[i].x) + "," + formatVdcCoordinate(points[i].y));
+        tokens.push_back(formatVdcPoint(points[i]));
 
     startElement(elementClass, elementCode);
     for (const std::string &token : tokens)
@@ -667,10 +672,23 @@ void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, const char *
 
 void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, std::string_view text)
 {
-    startElement(4, (int) Text);
-
+    requireVdcType(VdcType::Integer);
+    startElement(4, Text);
     writeIntPoint(point.x, point.y);
+    writeTextTail(flag, text);
+}
 
+void ClearTextMetafileWriter::textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text)
+{
+    requireVdcType(VdcType::Real);
+    const std::string token = formatVdcPoint(point);
+    startElement(4, Text);
+    writeString(token.c_str());
+    writeTextTail(flag, text);
+}
+
+void ClearTextMetafileWriter::writeTextTail(TextFlag flag, std::string_view text)
+{
     writeString(flag == TextFlag::Final ? " Final" : " NotFinal");
 
     writeQuotedString(text);
@@ -823,15 +841,30 @@ void ClearTextMetafileWriter::textColor(int index)
 
 void ClearTextMetafileWriter::charHeight(int value)
 {
-    startElement(5, (int) CHeight);
-
+    requireVdcType(VdcType::Integer);
+    if (value < 0)
+        throw std::out_of_range("Character height must be nonnegative");
+    startElement(5, CHeight);
     writeSignedInt(value);
+    flushElement();
+}
 
+void ClearTextMetafileWriter::charHeightReal(const RealVdcCoordinate &value)
+{
+    requireVdcType(VdcType::Real);
+    const double *real = std::get_if<double>(&value);
+    if (real ? *real < 0 : std::get<FixedPointReal>(value).whole < 0)
+        throw std::out_of_range("Character height must be nonnegative");
+
+    const std::string token = " " + formatVdcCoordinate(value);
+    startElement(5, CHeight);
+    writeString(token.c_str());
     flushElement();
 }
 
 void ClearTextMetafileWriter::charOrientation(int upX, int upY, int baseX, int baseY)
 {
+    requireVdcType(VdcType::Integer);
     startElement(5, (int) COrient);
 
     writeSignedInt(upX);
@@ -840,6 +873,12 @@ void ClearTextMetafileWriter::charOrientation(int upX, int upY, int baseX, int b
     writeSignedInt(baseY);
 
     flushElement();
+}
+
+void ClearTextMetafileWriter::charOrientationReal(const RealVdcPoint &up, const RealVdcPoint &base)
+{
+    const RealVdcPoint vectors[]{up, base};
+    writeRealPoints(5, COrient, vectors, 2);
 }
 
 void ClearTextMetafileWriter::textPath(TextPath value)

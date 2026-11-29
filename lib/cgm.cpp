@@ -169,6 +169,21 @@ void MetafileWriter::text(Point<int> point, TextFlag flag, std::string_view valu
     text(point, flag, asCString(value).c_str());
 }
 
+void MetafileWriter::textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text)
+{
+    throw std::logic_error("Real VDC text is unsupported by this writer");
+}
+
+void MetafileWriter::charHeightReal(const RealVdcCoordinate &value)
+{
+    throw std::logic_error("Real VDC character height is unsupported by this writer");
+}
+
+void MetafileWriter::charOrientationReal(const RealVdcPoint &up, const RealVdcPoint &base)
+{
+    throw std::logic_error("Real VDC character orientation is unsupported by this writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

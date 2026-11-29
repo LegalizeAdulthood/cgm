@@ -42,4 +42,70 @@ TEST_CASE("Length-aware TEXT writes embedded binary or quoted bytes", "[strings]
     CHECK(stream.str() == expected);
 }
 
-// String writer tests
+TEST_CASE("Real TEXT geometry precedes the existing finality and counted text", "[text][vdc]")
+{
+    const bool binary = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(stream, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    writer->vdcType(cgm::VdcType::Real);
+    if (binary)
+    {
+        writer->intPrecisionBinary(8);
+        writer->vdcRealPrecisionBinary(cgm::RealPrecision::Floating, 12, 52);
+    }
+    const std::string prefix = stream.str();
+    const std::string bytes = binary ? "A\0B"s : "A\"\nB"s;
+
+    writer->textReal({0.5, 0.25}, cgm::TextFlag::Final, bytes);
+
+    const std::string expected = binary
+        ? "\x40\x96\x3f\xe0\x00\x00\x00\x00\x00\x00\x3f\xd0\x00\x00\x00\x00\x00\x00"
+          "\x00\x01\x03" "A\0B"s
+        : "Text 0.5,0.25 Final \"A\"\"\nB\";\n"s;
+    CHECK(stream.str() == prefix + expected);
+}
+
+TEST_CASE("Writers encode real character height and the up vector before the base vector", "[text][vdc]")
+{
+    const bool binary = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(stream, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    writer->vdcType(cgm::VdcType::Real);
+    const std::string prefix = stream.str();
+
+    writer->charHeightReal(cgm::FixedPointReal{0, 0x80000000});
+    writer->charOrientationReal({0.125, 0.75}, {0.5, 0.25});
+
+    const std::string expected = binary
+        ? "\x51\xe4\x00\x00\x80\x00\x52\x10\x00\x00\x20\x00\x00\x00\xc0\x00\x00\x00\x80\x00"
+          "\x00\x00\x40\x00"s
+        : "CharHeight 0.5;\nCharOri 0.125,0.75 0.5,0.25;\n"s;
+    CHECK(stream.str() == prefix + expected);
+}
+
+TEST_CASE("Writers reject text geometry that conflicts with VDC TYPE before writing", "[text][vdc]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool real = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->vdcType(real ? cgm::VdcType::Real : cgm::VdcType::Integer);
+    const std::string prefix = stream.str();
+
+    if (real)
+    {
+        CHECK_THROWS_AS(writer->text({0, 1}, cgm::TextFlag::Final, "a"), std::logic_error);
+        CHECK_THROWS_AS(writer->charHeight(1), std::logic_error);
+        CHECK_THROWS_AS(writer->charOrientation(0, 1, 1, 0), std::logic_error);
+    }
+    else
+    {
+        CHECK_THROWS_AS(writer->textReal({0.0, 1.0}, cgm::TextFlag::Final, "a"), std::logic_error);
+        CHECK_THROWS_AS(writer->charHeightReal(1.0), std::logic_error);
+        CHECK_THROWS_AS(writer->charOrientationReal({0.0, 1.0}, {1.0, 0.0}), std::logic_error);
+    }
+
+    CHECK(stream.str() == prefix);
+}
