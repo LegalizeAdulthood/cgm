@@ -24,8 +24,6 @@
 #include "gkscore.h"
 #include "impl.h"
 
-#define odd(number) ((number) &01)
-
 namespace cgm
 {
 
@@ -794,31 +792,69 @@ void BinaryMetafileWriter::polygon(const std::vector<Point<int>> &points)
     flushBuffer();
 }
 
-void BinaryMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors)
+void BinaryMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int> c3,
+    int colorPrecision, int nx, int ny, const int *colors)
 {
+    const int width = colorPrecision == 0 ? m_colorIndexPrecision : colorPrecision;
+    if (width != 1 && width != 2 && width != 4 && !isSupportedIntegerWidth(width))
+    {
+        throw std::invalid_argument("Unsupported binary local colour index precision");
+    }
+    if (nx <= 0 || ny <= 0 || colors == nullptr
+        || static_cast<std::size_t>(nx) > std::numeric_limits<std::size_t>::max() / ny)
+    {
+        throw std::invalid_argument("Invalid cell array dimensions or data");
+    }
+    const std::size_t count = static_cast<std::size_t>(nx) * ny;
+    const std::uint64_t limit = std::uint64_t{1} << width;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        if (colors[i] < 0 || static_cast<std::uint64_t>(colors[i]) >= limit)
+        {
+            throw std::out_of_range("Cell colour index exceeds its binary precision");
+        }
+    }
+
     startElement(4, (int) Cell_Array);
-
-    writeVDCSignedInt(c1.x);
-    writeVDCSignedInt(c1.y);
-    writeVDCSignedInt(c2.x);
-    writeVDCSignedInt(c2.y);
-    writeVDCSignedInt(c3.x);
-    writeVDCSignedInt(c3.y);
-
+    for (Point<int> corner : {c1, c2, c3})
+    {
+        writeVDCSignedInt(corner.x);
+        writeVDCSignedInt(corner.y);
+    }
     writeSignedInt(nx);
     writeSignedInt(ny);
     writeSignedInt(colorPrecision);
     writeEnumeration(1);
 
-    for (int iy = 0; iy < ny; iy++)
+    const std::uint64_t rowBytes = (std::uint64_t{8} - 1 + static_cast<std::uint64_t>(nx) * width) / 8;
+    if (m_cmdIndex % 2 != 0)
+        writeByte(0);
+    for (int row = 0; row < ny; ++row)
     {
-        for (int ix = 0; ix < nx; ix++)
+        unsigned int octet = 0;
+        int remaining = 8;
+        for (int column = 0; column < nx; ++column)
         {
-            const int c = colors[nx * iy + ix];
-            writeByte(c);
-        }
+            const int index = *colors++;
+            if (width >= 8)
+            {
+                writeUnsignedInt(index, width);
+                continue;
+            }
 
-        if (odd(nx))
+            remaining -= width;
+            octet |= static_cast<unsigned int>(index) << remaining;
+            if (remaining == 0)
+            {
+                writeByte(octet);
+                octet = 0;
+                remaining = 8;
+            }
+        }
+        if (remaining != 8)
+            writeByte(octet);
+        // Part 3 also permits the last row to use the full word-aligned length.
+        if (rowBytes % 2 != 0)
             writeByte(0);
     }
 

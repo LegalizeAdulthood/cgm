@@ -1318,6 +1318,37 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes cell array", "[binary]")
     REQUIRE(i16(str, 22) == 1);
 }
 
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary packs indexed cell rows at their selected precision", "[binary][cell-array]")
+{
+    using namespace std::string_literals;
+    struct Case
+    {
+        int localWidth;
+        std::array<int, 6> cells;
+        std::string encoded;
+    };
+    const Case test = GENERATE(
+        Case{8, {1, 2, 3, 4, 5, 6},
+             "\x41\x3c\x00\x00\x00\x00\x00\x03\x00\x02\x00\x03\x00\x00\x00\x03\x00\x02\x00\x08\x00\x01"
+             "\x01\x02\x03\x00\x04\x05\x06\x00"s},
+        Case{2, {1, 2, 3, 3, 2, 1},
+             "\x41\x38\x00\x00\x00\x00\x00\x03\x00\x02\x00\x03\x00\x00\x00\x03\x00\x02\x00\x02\x00\x01"
+             "\x6c\x00\xe4\x00"s},
+        Case{0, {256, 257, 258, 259, 260, 261},
+             "\x41\x3f\x00\x20\x00\x00\x00\x00\x00\x03\x00\x02\x00\x03\x00\x00\x00\x03\x00\x02\x00\x00\x00\x01"
+             "\x01\x00\x01\x01\x01\x02\x01\x03\x01\x04\x01\x05"s},
+        Case{16, {256, 257, 258, 259, 260, 261},
+             "\x41\x3f\x00\x20\x00\x00\x00\x00\x00\x03\x00\x02\x00\x03\x00\x00\x00\x03\x00\x02\x00\x10\x00\x01"
+             "\x01\x00\x01\x01\x01\x02\x01\x03\x01\x04\x01\x05"s});
+    CAPTURE(test.localWidth);
+    writer->colorIndexPrecisionBinary(16);
+    const std::string expected = stream.str() + test.encoded;
+
+    writer->cellArray({0, 0}, {3, 2}, {3, 0}, test.localWidth, 3, 2, test.cells.data());
+
+    requireOutput(expected);
+}
+
 // generalized drawing primitive
 // rectangle
 // circle
