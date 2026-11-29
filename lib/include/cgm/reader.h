@@ -231,6 +231,12 @@ struct ColorTable
     std::vector<DirectColor> colors;
 };
 
+struct PatternTable
+{
+    int index;
+    ColorGrid grid;
+};
+
 struct MetafileDefaultElements;
 
 struct MetafileDefaultsReplacement
@@ -242,7 +248,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation,
-    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, MetafileDefaultsReplacement>;
+    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {

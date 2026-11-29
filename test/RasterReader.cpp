@@ -34,6 +34,18 @@ void checkIndices(const cgm::ColorGrid &grid, const std::vector<unsigned int> &e
     for (std::size_t i = 0; i < expected.size(); ++i)
         CHECK(std::get<cgm::ColorIndex>(grid.cells[i]).value == expected[i]);
 }
+
+void checkDirectCells(const cgm::ColorGrid &grid, const std::vector<cgm::DirectColor> &expected)
+{
+    REQUIRE(grid.cells.size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i)
+    {
+        const cgm::DirectColor actual = std::get<cgm::DirectColor>(grid.cells[i]);
+        CHECK(actual.red == expected[i].red);
+        CHECK(actual.green == expected[i].green);
+        CHECK(actual.blue == expected[i].blue);
+    }
+}
 }
 
 TEST_CASE("Packed cell array accepts both final row lengths", "[raster]")
@@ -66,10 +78,7 @@ TEST_CASE_METHOD(WriterFixture<cgm::Encoding::Binary>, "Packed direct cells roun
 
     const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
 
-    REQUIRE(array.grid.cells.size() == 2);
-    CHECK(std::get<cgm::DirectColor>(array.grid.cells[0]).red == 1);
-    CHECK(std::get<cgm::DirectColor>(array.grid.cells[1]).green == 1);
-    CHECK(std::get<cgm::DirectColor>(array.grid.cells[1]).blue == 1);
+    checkDirectCells(array.grid, {{1, 0, 0}, {0, 1, 1}});
 }
 
 TEST_CASE("Binary cell runs expand to the same index sequence as Starlink", "[raster]")
@@ -153,10 +162,8 @@ TEST_CASE_METHOD(WriterFixture<cgm::Encoding::ClearText>, "Clear-text RGB cell a
 
     const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
 
-    REQUIRE(array.grid.cells.size() == 2);
     CHECK(array.grid.localPrecision == 300);
-    CHECK(std::get<cgm::DirectColor>(array.grid.cells.front()).red == 300);
-    CHECK(std::get<cgm::DirectColor>(array.grid.cells.back()).blue == 300);
+    checkDirectCells(array.grid, {{300, 20, 1}, {1, 20, 300}});
 }
 
 TEST_CASE("Real VDC cell-array origins round trip in each row representation", "[raster]")
@@ -200,6 +207,69 @@ TEST_CASE("Real VDC cell-array origins round trip in each row representation", "
     CHECK(array.grid.rows == 1);
     CHECK(array.grid.localPrecision == precision);
     checkIndices(array.grid, {1, 1});
+}
+
+TEST_CASE("Binary pattern tables read sub-octet entries across rows", "[raster]")
+{
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream,
+        "\x54\x0a\x00\x05\x00\x03\x00\x02\x00\x02\x6f\x90"s);
+
+    const cgm::PatternTable pattern = std::get<cgm::PatternTable>(*reader->next());
+
+    CHECK(pattern.index == 5);
+    CHECK(pattern.grid.columns == 3);
+    CHECK(pattern.grid.rows == 2);
+    CHECK(pattern.grid.localPrecision == 2);
+    checkIndices(pattern.grid, {1, 2, 3, 3, 2, 1});
+}
+
+TEST_CASE("Clear-text pattern tables read grouped rows", "[raster]")
+{
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream,
+        "PATTABLE 5 3 2 7 (1, 2) (3);", cgm::Encoding::ClearText);
+
+    const cgm::PatternTable pattern = std::get<cgm::PatternTable>(*reader->next());
+
+    checkIndices(pattern.grid, {1, 2, 2, 3, 3, 3});
+}
+
+TEST_CASE("Pattern tables reject inconsistent entry counts", "[raster]")
+{
+    using Case = std::tuple<cgm::Encoding, std::string>;
+    const Case invalid = GENERATE(values<Case>({
+        {cgm::Encoding::Binary, "\x54\x09\x00\x05\x00\x03\x00\x02\x00\x02\x6f\x00"s},
+        {cgm::Encoding::Binary, "\x54\x0b\x00\x05\x00\x03\x00\x02\x00\x02\x6f\x90\x00\x00"s},
+        {cgm::Encoding::ClearText, "PATTABLE 5 2 2 7 1 2 3;"},
+        {cgm::Encoding::ClearText, "PATTABLE 5 2 1 7 1 2 3;"}}));
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream, std::get<1>(invalid), std::get<0>(invalid));
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Direct pattern rows round trip in both encodings", "[raster]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    const cgm::ColorGrid grid{2, 1, binary ? 2u : 3u, {cgm::DirectColor{3, 2, 1}, cgm::DirectColor{1, 2, 3}}};
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->colorSelectionMode(cgm::ColorMode::Direct);
+    const std::string mode = output.str();
+    output.str("");
+    writer->patternTable(7, grid);
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream, output.str(), encoding, mode);
+
+    const cgm::PatternTable pattern = std::get<cgm::PatternTable>(*reader->next());
+
+    CHECK(pattern.index == 7);
+    CHECK(pattern.grid.localPrecision == grid.localPrecision);
+    checkDirectCells(pattern.grid, {{3, 2, 1}, {1, 2, 3}});
 }
 
 TEST_CASE("Packed cell array rejects a mismatched row length", "[raster]")

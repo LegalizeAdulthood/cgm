@@ -61,6 +61,10 @@ private:
     VdcExtent pictureExtent(VdcRectangle corners);
     ClipRectangle pictureClipRectangle(VdcRectangle corners);
     ColorTable clearColorTable(const std::vector<ClearToken> &parameters) const;
+    PatternTable clearPatternTable(const std::vector<ClearToken> &parameters) const;
+    PatternTable binaryPatternTable(const std::vector<std::uint8_t> &data) const;
+    int patternTableIndex(std::int64_t value) const;
+    int rasterColorBits(int width) const;
     CellArray clearCellArray(const std::vector<ClearToken> &parameters) const;
     ColorGrid clearRasterGrid(const std::vector<ClearToken> &parameters, std::size_t &position) const;
     ColorValue clearRasterColor(const std::vector<ClearToken> &parameters, std::size_t &position,
@@ -456,6 +460,8 @@ std::optional<Element> StreamReader::nextClear()
             return clearColorAttribute(*kind, parameters);
         if (id == ColTab)
             return clearColorTable(parameters);
+        if (id == PatTab)
+            return clearPatternTable(parameters);
     }
     if (m_element->elementClass == 2 && id == vdcExtent)
         return pictureExtent(rectangle(clearPointList(parameters, 2)));
@@ -1021,6 +1027,20 @@ ColorTable StreamReader::clearColorTable(const std::vector<ClearToken> &paramete
     return {start, std::move(colors)};
 }
 
+int StreamReader::patternTableIndex(std::int64_t value) const
+{
+    if (value <= 0 || value > std::numeric_limits<int>::max())
+        fail(ReadErrorKind::Malformed, "Invalid pattern table index");
+    return static_cast<int>(value);
+}
+
+PatternTable StreamReader::clearPatternTable(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const int index = patternTableIndex(clearInteger(clearOperand(parameters, position, false)));
+    return {index, clearRasterGrid(parameters, position)};
+}
+
 ColorValue StreamReader::clearRasterColor(const std::vector<ClearToken> &parameters,
     std::size_t &position, std::uint32_t limit) const
 {
@@ -1156,13 +1176,19 @@ CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) c
             binaryCellRuns(bits, array.grid, width);
             return array;
         }
-        const int components = m_picture.colorMode == ColorMode::Indexed ? 1 : 3;
-        const std::uint64_t rowBytes = (static_cast<std::uint64_t>(array.grid.columns) * width * components + 7) / 8;
+        const std::uint64_t rowBits = static_cast<std::uint64_t>(array.grid.columns) * rasterColorBits(width);
+        const std::uint64_t rowBytes = rasterByteCount(rowBits);
         const std::uint64_t stride = rowBytes + rowBytes % 2;
         const std::size_t remaining = data.size() - bits.position();
         if (remaining < rowBytes || (remaining - rowBytes) / stride < static_cast<std::uint64_t>(array.grid.rows - 1))
             fail(ReadErrorKind::Malformed, "Incomplete packed binary cell array");
-        array.grid.cells.reserve(*gridCellCount(array.grid.columns, array.grid.rows));
+        const std::uint64_t packedBytes = stride * (array.grid.rows - 1) + rowBytes;
+        if (remaining != packedBytes && (rowBytes % 2 == 0 || remaining - packedBytes != 1))
+            fail(ReadErrorKind::Malformed, "Unexpected packed binary cell array length");
+        const std::size_t count = *gridCellCount(array.grid.columns, array.grid.rows);
+        if (count > array.grid.cells.max_size())
+            fail(ReadErrorKind::Malformed, "Packed binary cells exceed the supported array size");
+        array.grid.cells.reserve(count);
         for (int row = 0; row < array.grid.rows; ++row)
         {
             for (int column = 0; column < array.grid.columns; ++column)
@@ -1177,6 +1203,39 @@ CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) c
         fail(ReadErrorKind::Malformed, error.what());
     }
     return array;
+}
+
+int StreamReader::rasterColorBits(int width) const
+{
+    return width * (m_picture.colorMode == ColorMode::Indexed ? 1 : 3);
+}
+
+PatternTable StreamReader::binaryPatternTable(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const int index = patternTableIndex(binaryInteger(data, position, m_indexWidth));
+    PatternTable pattern{index, {}};
+    int width = 0;
+    binaryRasterHeader(data, position, pattern.grid, width);
+    const std::size_t count = *gridCellCount(pattern.grid.columns, pattern.grid.rows);
+    const int colorBits = rasterColorBits(width);
+    if (count > std::numeric_limits<std::uint64_t>::max() / colorBits
+        || rasterByteCount(static_cast<std::uint64_t>(count) * colorBits) != data.size() - position
+        || count > pattern.grid.cells.max_size())
+        fail(ReadErrorKind::Malformed, "Invalid binary pattern table cell count");
+
+    try
+    {
+        RasterBitReader bits(data, position);
+        pattern.grid.cells.reserve(count);
+        for (std::size_t i = 0; i < count; ++i)
+            pattern.grid.cells.push_back(bits.readColor(width, m_picture.colorMode, m_maxColorIndex));
+    }
+    catch (const std::out_of_range &error)
+    {
+        fail(ReadErrorKind::Malformed, error.what());
+    }
+    return pattern;
 }
 
 ColorTable StreamReader::binaryColorTable(const std::vector<std::uint8_t> &data) const
@@ -1825,6 +1884,8 @@ Element StreamReader::nextBinary()
             return binaryColorAttribute(*kind, data);
         if (id == ColTab)
             return binaryColorTable(data);
+        if (id == PatTab)
+            return binaryPatternTable(data);
     }
     if (m_element->elementClass == 2 && id == vdcExtent)
         return pictureExtent(rectangle(binaryPointList(data, 2)));

@@ -24,6 +24,11 @@ inline bool isRasterWidth(std::uint32_t width)
         || width == 16 || width == 24 || width == 32;
 }
 
+inline std::uint64_t rasterByteCount(std::uint64_t bits)
+{
+    return bits / 8 + (bits % 8 != 0);
+}
+
 inline std::uint32_t rasterLimit(int width)
 {
     return static_cast<std::uint32_t>((std::uint64_t{1} << width) - 1);
