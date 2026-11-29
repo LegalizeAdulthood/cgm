@@ -2,7 +2,14 @@
 
 #include <catch2/catch.hpp>
 
+#include "../lib/gksws.h"
+
 #include <array>
+#include <cstdio>
+
+#ifdef _WIN32
+#include <io.h>
+#endif
 #include <clocale>
 #include <limits>
 #include <stdexcept>
@@ -31,6 +38,42 @@ struct ClearTextCase
     const char *expected;
 };
 
+}
+
+TEST_CASE("GKS writes an indexed clear-text cell array", "[clear-text][gks]")
+{
+    const char path[] = "gks-indexed-cell-array-test.cgm";
+    const auto closeFile = [&path](std::FILE *handle)
+    {
+        std::fclose(handle);
+        std::remove(path);
+    };
+    const std::unique_ptr<std::FILE, decltype(closeFile)> file(std::fopen(path, "w+b"), closeFile);
+    REQUIRE(file);
+#ifdef _WIN32
+    const int descriptor = _fileno(file.get());
+#else
+    const int descriptor = fileno(file.get());
+#endif
+    int workstation[]{0, descriptor, 8};
+    int cells[]{2, 3};
+    double worldX[]{0, 1};
+    double worldY[]{0, 1};
+    void *context = nullptr;
+    gks_drv_cgm(Function::OpenWorkstation, 0, 0, 0, workstation, 0, nullptr, 0, nullptr, 0, nullptr, &context);
+    gks_drv_cgm(Function::ActivateWorkstation, 0, 0, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, &context);
+
+    gks_drv_cgm(Function::CellArray, 2, 1, 2, cells, 2, worldX, 2, worldY, 0, nullptr, &context);
+    gks_drv_cgm(Function::CloseWorkstation, 0, 0, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, &context);
+
+    REQUIRE(std::fseek(file.get(), 0, SEEK_END) == 0);
+    const long length = std::ftell(file.get());
+    REQUIRE(length > 0);
+    std::string output(static_cast<std::size_t>(length), '\0');
+    std::rewind(file.get());
+    REQUIRE(std::fread(&output[0], 1, output.size(), file.get()) == output.size());
+    REQUIRE(output.find("ColrMode Indexed;\n") != std::string::npos);
+    REQUIRE(output.find("CellArray 0,0 32767,32767 32767,0 2 1 0\n 2, 3;\nEndPic;\nEndMF;\n") != std::string::npos);
 }
 
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes begin metafile", "[clear-text]")

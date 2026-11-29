@@ -587,7 +587,7 @@ static void cgm_begin_page(WorkstationContext *ctx)
         }
     }
 
-    ctx->writer->colorSelectionMode(cgm::ColorMode::Direct);
+    ctx->writer->colorSelectionMode(cgm::ColorMode::Indexed);
 
     if (g_context->encoding != cgm_grafkit)
     {
@@ -624,7 +624,7 @@ void gks_drv_cgm(Function fctid, int dx, int dy, int dimx, int *ia,
 {
     g_context = static_cast<WorkstationContext *>(*cbContext);
 
-    cgm::MetafileWriter *ctx{};
+    cgm::MetafileWriter *ctx = g_context ? g_context->writer.get() : nullptr;
 
     switch (fctid)
     {
@@ -692,7 +692,7 @@ void gks_drv_cgm(Function fctid, int dx, int dy, int dimx, int *ia,
             std::vector<std::string> fontNames;
             for (int i = 0; i < max_std_textfont; ++i)
             {
-                fontNames.push_back(fonts[map[i]]);
+                fontNames.push_back(fonts[map[i] - 1]);
             }
             ctx->fontList(fontNames);
         }
@@ -707,10 +707,12 @@ void gks_drv_cgm(Function fctid, int dx, int dy, int dimx, int *ia,
         break;
 
     case Function::CloseWorkstation:
-        ctx->endPicture();
+        if (!g_context->begin_page)
+            ctx->endPicture();
         ctx->endMetafile();
         delete g_context;
         g_context = nullptr;
+        *cbContext = nullptr;
         break;
 
     case Function::ActivateWorkstation:
@@ -791,7 +793,7 @@ void gks_drv_cgm(Function fctid, int dx, int dy, int dimx, int *ia,
             WC_to_VDC(g_context, r1[0], r2[0], &xmin, &ymin);
             WC_to_VDC(g_context, r1[1], r2[1], &xmax, &ymax);
 
-            ctx->cellArray(cgm::Point<int>{xmin, ymin}, cgm::Point<int>{xmax, ymax}, cgm::Point<int>{xmax, ymin}, g_context->encoding == cgm_clear_text ? max_colors - 1 : 0, dx, dy, ia);
+            ctx->cellArray(cgm::Point<int>{xmin, ymin}, cgm::Point<int>{xmax, ymax}, cgm::Point<int>{xmax, ymin}, 0, dx, dy, ia);
         }
         break;
 

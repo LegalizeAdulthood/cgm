@@ -19,7 +19,7 @@ struct State
     double mat[3][2];
 };
 
-State g_state{};
+State g_state{{{1, 0}, {0, 1}, {0, 0}}};
 State *gkss = &g_state;
 
 }
@@ -1120,14 +1120,25 @@ void gks_inq_rgb(int index, double *red, double *green, double *blue)
 
 void gks_inq_current_xformno(int *error, int *value)
 {
+    *error = 0;
+    *value = 0;
 }
 
 void gks_inq_xform(int num, int *error, double wn[4], double vp[4])
 {
+    *error = 0;
+    wn[0] = vp[0] = 0;
+    wn[1] = vp[1] = 1;
+    wn[2] = vp[2] = 0;
+    wn[3] = vp[3] = 1;
 }
 
 void gks_inq_clip(int *error, int *value, double rect[4])
 {
+    *error = 0;
+    *value = 1;
+    rect[0] = rect[2] = 0;
+    rect[1] = rect[3] = 1;
 }
 
 void gks_inq_pline_linetype(int *error, int *value)
