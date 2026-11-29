@@ -25,6 +25,14 @@ MetafileStreamWriter::MetafileStreamWriter(int fd)
 {
 }
 
+void MetafileStreamWriter::resetMetafileDefaults()
+{
+    m_colorMinimum = {0, 0, 0};
+    m_colorMaximum = {255, 255, 255};
+    m_vdcType = VdcType::Integer;
+    resetSizeModes();
+}
+
 void MetafileStreamWriter::resetSizeModes()
 {
     m_lineWidthMode = SpecificationMode::Scaled;
@@ -71,6 +79,45 @@ std::vector<std::array<std::uint32_t, 3>> MetafileStreamWriter::mapNormalizedCol
         mapped.push_back(components);
     }
     return mapped;
+}
+
+void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
+{
+    checkOutput();
+    if (m_metafileOpen)
+    {
+        if (elementClass == 0 && elementId == B_Mf)
+            throw std::logic_error("A CGM metafile is already open");
+        if (elementClass == 0 && elementId == E_Mf && (!m_hasVersion || !m_hasElementList))
+            throw std::logic_error("CGM metafile requires METAFILE VERSION and METAFILE ELEMENT LIST");
+        if (elementClass == 1 && ((elementId == MfVersion && m_hasVersion)
+            || (elementId == MfElList && m_hasElementList)))
+        {
+            throw std::logic_error("Mandatory CGM metafile descriptor has already been written");
+        }
+    }
+
+    m_elementClass = elementClass;
+    m_elementId = elementId;
+}
+
+void MetafileStreamWriter::recordElement()
+{
+    if (m_elementClass == 0 && m_elementId == B_Mf)
+    {
+        m_metafileOpen = true;
+        m_hasVersion = false;
+        m_hasElementList = false;
+    }
+    if (m_elementClass == 0 && m_elementId == E_Mf)
+        m_metafileOpen = false;
+    if (m_metafileOpen && m_elementClass == 1)
+    {
+        if (m_elementId == MfVersion)
+            m_hasVersion = true;
+        if (m_elementId == MfElList)
+            m_hasElementList = true;
+    }
 }
 
 void MetafileStreamWriter::checkOutput() const

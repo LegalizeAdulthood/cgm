@@ -76,7 +76,7 @@ void ClearTextMetafileWriter::writeString(const char *text)
 
 void ClearTextMetafileWriter::startElement(int elemClass, int elemCode)
 {
-    checkOutput();
+    prepareElement(elemClass, elemCode);
     writeString(cgmt_cptr[elemClass][elemCode]);
 }
 
@@ -85,6 +85,7 @@ void ClearTextMetafileWriter::flushElement()
     const char terminator = ';'; /* std. terminator character: ; or / */
     appendBufferByte(terminator);
     finishLine();
+    recordElement();
 }
 
 void ClearTextMetafileWriter::writeQuotedString(const char *cptr, int slen)
@@ -167,6 +168,8 @@ void ClearTextMetafileWriter::writeIntPoint(int x, int y)
 void ClearTextMetafileWriter::beginMetafile(const char *identifier)
 {
     startElement(0, (int) B_Mf);
+    m_colorComponentLimit = 255;
+    resetMetafileDefaults();
 
     if (*identifier)
         writeQuotedString(identifier, static_cast<int>(strlen(identifier)));

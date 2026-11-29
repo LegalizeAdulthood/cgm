@@ -413,6 +413,93 @@ TEST_CASE("CGM reports short writes and stops the writer after a partial prefix"
     REQUIRE(buffer.bytes.size() == 1);
 }
 
+namespace
+{
+const std::vector<cgm::ElementId> minimalElements{{0, 1}, {0, 2}, {1, 1}, {1, 11}};
+}
+
+TEST_CASE("CGM requires both mandatory metafile descriptors", "[structure]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool missingVersion = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->beginMetafile("m");
+    if (missingVersion)
+        writer->metafileElementList(minimalElements);
+    else
+        writer->metafileVersion(1);
+    const std::string before = stream.str();
+
+    CHECK_THROWS_AS(writer->endMetafile(), std::logic_error);
+
+    REQUIRE(stream.str() == before);
+}
+
+TEST_CASE("CGM rejects duplicate mandatory metafile descriptors", "[structure]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool duplicateVersion = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->metafileElementList(minimalElements);
+    const std::string before = stream.str();
+
+    if (duplicateVersion)
+        CHECK_THROWS_AS(writer->metafileVersion(1), std::logic_error);
+    else
+        CHECK_THROWS_AS(writer->metafileElementList(minimalElements), std::logic_error);
+
+    REQUIRE(stream.str() == before);
+}
+
+TEST_CASE("CGM writes the minimum metafile in either descriptor order", "[structure]")
+{
+    using namespace std::string_literals;
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool listFirst = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    const std::string begin = encoding == cgm::Encoding::Binary ? "\x00\x22\x01m"s : "BegMF \"m\";\n"s;
+    const std::string end = encoding == cgm::Encoding::Binary ? "\x00\x40"s : "EndMF;\n"s;
+    const std::string version = encoding == cgm::Encoding::Binary ? "\x10\x22\x00\x01"s : "MFVersion 1;\n"s;
+    const std::string elements = encoding == cgm::Encoding::Binary
+        ? "\x11\x72\x00\x04\x00\x00\x00\x01\x00\x00\x00\x02\x00\x01\x00\x01\x00\x01\x00\x0b"s
+        : "MFElemList \"BegMF EndMF MFVersion MFElemList\";\n"s;
+
+    writer->beginMetafile("m");
+    if (listFirst)
+        writer->metafileElementList(minimalElements);
+    writer->metafileVersion(1);
+    if (!listFirst)
+        writer->metafileElementList(minimalElements);
+    writer->endMetafile();
+
+    REQUIRE(stream.str() == begin + (listFirst ? elements + version : version + elements) + end);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary restores precision defaults for the next metafile", "[binary][structure]")
+{
+    using namespace std::string_literals;
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->intPrecisionBinary(8);
+    writer->indexPrecisionBinary(24);
+    writer->metafileElementList(minimalElements);
+    writer->endMetafile();
+    const std::string expected = stream.str() + "\x00\x22\x01m\x10\x22\x00\x01"
+        "\x11\x72\x00\x04\x00\x00\x00\x01\x00\x00\x00\x02\x00\x01\x00\x01\x00\x01\x00\x0b\x00\x40"s;
+
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->metafileElementList(minimalElements);
+    writer->endMetafile();
+
+    requireOutput(expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary selects the command form by parameter length", "[binary][framing]")
 {
     using namespace std::string_literals;

@@ -19,6 +19,9 @@ public:
 protected:
     virtual void flushBuffer();
     void checkOutput() const;
+    void prepareElement(int elementClass, int elementId);
+    void recordElement();
+    void resetMetafileDefaults();
     void resetSizeModes();
     static int integerVdcSize(double value);
 
@@ -36,6 +39,11 @@ protected:
     int m_fd;
     bool m_useStream;
     bool m_outputFailed = false;
+    bool m_metafileOpen = false;
+    bool m_hasVersion = false;
+    bool m_hasElementList = false;
+    int m_elementClass = 0;
+    int m_elementId = 0;
     int m_outputIndex{};             /* output buffer index */
     char m_output[max_buffer + 2]{}; /* output buffer */
 };

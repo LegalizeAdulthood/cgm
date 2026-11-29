@@ -57,7 +57,7 @@ void BinaryMetafileWriter::appendBufferByte(char chr)
 
 void BinaryMetafileWriter::startElement(int elemClass, int elemCode)
 {
-    checkOutput();
+    prepareElement(elemClass, elemCode);
     m_cmdHdr = m_cmdBuffer;
     m_cmdData = m_cmdHdr + hdr_long;
 
@@ -121,6 +121,8 @@ void BinaryMetafileWriter::flushElement(Flush flag)
 
     m_cmdIndex = 0;
     ++m_partition;
+    if (flag == Flush::Final)
+        recordElement();
 }
 
 void BinaryMetafileWriter::writeByte(int value)
@@ -341,6 +343,11 @@ void BinaryMetafileWriter::writeEnumeration(int value)
 void BinaryMetafileWriter::beginMetafile(const char *identifier)
 {
     startElement(0, (int) B_Mf);
+    m_intPrecision = m_indexPrecision = m_vdcIntegerWidth = 16;
+    m_colorPrecision = m_colorIndexPrecision = 8;
+    m_realRepresentation = RealPrecision::Fixed;
+    m_realWidth = m_scalingWidth = 32;
+    resetMetafileDefaults();
 
     if (*identifier)
     {
