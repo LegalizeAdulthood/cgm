@@ -103,6 +103,16 @@ struct VdcIntegerPrecision
     IntegerPrecisionValue value;
 };
 
+struct VdcRealPrecision
+{
+    RealPrecisionValue value;
+};
+
+struct RealPolyline
+{
+    std::vector<RealVdcPoint> points;
+};
+
 struct IntegerPolyline
 {
     std::vector<Point<std::int64_t>> points;
@@ -110,7 +120,7 @@ struct IntegerPolyline
 
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
-    GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline>;
+    GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

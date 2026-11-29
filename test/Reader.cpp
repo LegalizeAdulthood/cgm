@@ -803,3 +803,150 @@ TEST_CASE("Clear-text polyline truncation keeps its error kind with stream excep
 
     CHECK(error.kind == cgm::ReadErrorKind::Truncated);
 }
+
+namespace
+{
+
+const std::string binaryRealDescriptor = binaryBegin + binaryVersion + "\x10\x62\x00\x01"
+    "\x11\x7f\x00\x2e\x00\x0b"
+    "\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x03\x00\x00\x00\x04\x00\x00\x00\x05"
+    "\x00\x01\x00\x01\x00\x01\x00\x03\x00\x01\x00\x05\x00\x01\x00\x0b"
+    "\x00\x03\x00\x02\x00\x04\x00\x01"s;
+const std::string binaryRealPicture = binaryRealDescriptor + binaryPicture + binaryBody;
+
+void checkRealCoordinate(const cgm::RealVdcCoordinate &actual, const cgm::RealVdcCoordinate &expected)
+{
+    REQUIRE(actual.index() == expected.index());
+    if (const double *value = std::get_if<double>(&expected))
+    {
+        CHECK(std::get<double>(actual) == *value);
+    }
+    else
+    {
+        const cgm::FixedPointReal &actualFixed = std::get<cgm::FixedPointReal>(actual);
+        const cgm::FixedPointReal &expectedFixed = std::get<cgm::FixedPointReal>(expected);
+        CHECK(actualFixed.whole == expectedFixed.whole);
+        CHECK(actualFixed.fraction == expectedFixed.fraction);
+    }
+}
+
+void checkRealPolyline(const cgm::Element &element, const std::vector<cgm::RealVdcPoint> &expected)
+{
+    const std::vector<cgm::RealVdcPoint> &points = std::get<cgm::RealPolyline>(element).points;
+    REQUIRE(points.size() == expected.size());
+    for (std::size_t i = 0; i < points.size(); ++i)
+    {
+        checkRealCoordinate(points[i].x, expected[i].x);
+        checkRealCoordinate(points[i].y, expected[i].y);
+    }
+}
+
+}
+
+TEST_CASE("Binary real polylines retain the coordinates at their declared VDC precision", "[reader][vdc]")
+{
+    const auto fixture = GENERATE(table<cgm::RealPrecision, int, int, std::string, std::vector<cgm::RealVdcPoint>>({
+        {cgm::RealPrecision::Fixed, 16, 16,
+            "\x40\x30\x00\x01\x40\x00\xff\xfd\xc0\x00\xff\xff\xc0\x00\x00\x00\x80\x00"s,
+            {{cgm::FixedPointReal{1, 0x40000000}, cgm::FixedPointReal{-3, 0xc0000000}},
+                {cgm::FixedPointReal{-1, 0xc0000000}, cgm::FixedPointReal{0, 0x80000000}}}},
+        {cgm::RealPrecision::Fixed, 32, 32,
+            "\x40\x3f\x00\x20\x80\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x01"
+            "\x00\x00\x00\x00\x40\x00\x00\x00\xff\xff\xff\xff\x80\x00\x00\x00"s,
+            {{cgm::FixedPointReal{INT32_MIN, 1}, cgm::FixedPointReal{2, 1}},
+                {cgm::FixedPointReal{0, 0x40000000}, cgm::FixedPointReal{-1, 0x80000000}}}},
+        {cgm::RealPrecision::Floating, 9, 23,
+            "\x40\x30\x3f\xa0\x00\x00\xc0\x20\x00\x00\xbe\x80\x00\x00\x40\x60\x00\x00"s,
+            {{1.25, -2.5}, {-0.25, 3.5}}},
+        {cgm::RealPrecision::Floating, 12, 52,
+            "\x40\x3f\x00\x20\x3f\xf0\x00\x00\x00\x00\x00\x01\xbf\xb0\x00\x00\x00\x00\x00\x00"
+            "\x3f\xc0\x00\x00\x00\x00\x00\x00\xbf\xf8\x00\x00\x00\x00\x00\x00"s,
+            {{1.0000000000000002, -0.0625}, {0.125, -1.5}}}
+    }));
+    const cgm::RealPrecision representation = std::get<0>(fixture);
+    const std::string precision = shortBinaryCommand(3, 2,
+        positiveBinaryInteger(static_cast<int>(representation), 16)
+        + positiveBinaryInteger(std::get<1>(fixture), 16) + positiveBinaryInteger(std::get<2>(fixture), 16));
+    std::istringstream stream(binaryRealDescriptor + "\x10\xa6\x00\x01\x00\x20\x00\x20"s + binaryPicture
+        + binaryBody + precision + std::get<3>(fixture) + binaryEndPicture + binaryEnd);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 2);
+    const cgm::Element type = reader->next().value();
+    readElements(*reader, 4);
+
+    const cgm::Element declaration = reader->next().value();
+    const cgm::Element polyline = reader->next().value();
+    reader.reset();
+
+    CHECK(std::get<cgm::VdcType>(type) == cgm::VdcType::Real);
+    const cgm::BinaryRealPrecision &format =
+        std::get<cgm::BinaryRealPrecision>(std::get<cgm::VdcRealPrecision>(declaration).value);
+    CHECK(format.representation == representation);
+    CHECK(format.exponentOrWholeWidth == std::get<1>(fixture));
+    CHECK(format.fractionWidth == std::get<2>(fixture));
+    checkRealPolyline(polyline, std::get<4>(fixture));
+}
+
+TEST_CASE("Binary real polylines distinguish truncation from an incomplete point pair", "[reader][vdc]")
+{
+    const auto fixture = GENERATE(table<std::string, cgm::ReadErrorKind>({
+        {"\x40\x30"s + std::string(15, '\0'), cgm::ReadErrorKind::Truncated},
+        {"\x40\x2c"s + std::string(12, '\0'), cgm::ReadErrorKind::Malformed}
+    }));
+    std::istringstream stream(binaryRealPicture + std::get<0>(fixture));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 6);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == std::get<1>(fixture));
+    REQUIRE(error.element);
+    CHECK(error.element->elementClass == 4);
+    CHECK(error.element->elementId == 1);
+}
+
+TEST_CASE("A new binary picture restores the default real VDC precision", "[reader][vdc]")
+{
+    std::istringstream stream(binaryRealPicture + "\x30\x46\x00\x00\x00\x0c\x00\x34"s
+        + binaryEndPicture + binaryPicture + binaryBody
+        + "\x40\x30\x00\x00\xc0\x00\xff\xff\x80\x00\x00\x01\x00\x00\x00\x00\x00\x00"s);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 10);
+
+    const cgm::Element polyline = reader->next().value();
+
+    checkRealPolyline(polyline,
+        {{cgm::FixedPointReal{0, 0xc0000000}, cgm::FixedPointReal{-1, 0x80000000}},
+            {cgm::FixedPointReal{1, 0}, cgm::FixedPointReal{0, 0}}});
+}
+
+TEST_CASE("Binary real VDC polylines round trip through the writer and reader", "[reader][vdc]")
+{
+    const bool fixed = GENERATE(false, true);
+    const std::vector<cgm::RealVdcPoint> points = fixed
+        ? std::vector<cgm::RealVdcPoint>{{cgm::FixedPointReal{INT32_MAX, 1}, cgm::FixedPointReal{-1, 1}},
+            {cgm::FixedPointReal{2, 0x40000000}, cgm::FixedPointReal{0, 0x80000000}}}
+        : std::vector<cgm::RealVdcPoint>{{-3.5, 1.0000000000000002}, {2.25, 0.5}};
+    std::ostringstream bytes;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(bytes, cgm::Encoding::Binary);
+    writer->beginMetafile("real");
+    writer->metafileVersion(1);
+    writer->vdcType(cgm::VdcType::Real);
+    writer->metafileElementList({{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 1}, {1, 3}, {1, 11}, {3, 2}, {4, 1}});
+    writer->beginPicture("picture");
+    writer->beginPictureBody();
+    writer->vdcRealPrecisionBinary(fixed ? cgm::RealPrecision::Fixed : cgm::RealPrecision::Floating,
+        fixed ? 32 : 12, fixed ? 32 : 52);
+    writer->polylineReal(points);
+    writer->endPicture();
+    writer->endMetafile();
+    std::istringstream stream(bytes.str());
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 7);
+
+    const cgm::Element polyline = reader->next().value();
+
+    checkRealPolyline(polyline, points);
+    readElements(*reader, 2);
+    CHECK_FALSE(reader->next());
+}

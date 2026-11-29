@@ -3,8 +3,11 @@
 #include "impl.h"
 #include "reader_numeric.h"
 
+#include <cmath>
+#include <cstring>
 #include <exception>
 #include <istream>
+#include <limits>
 #include <string_view>
 
 namespace cgm
@@ -18,6 +21,8 @@ ReadError::ReadError(ReadErrorKind kind, ReadLocation location, std::optional<El
 
 namespace
 {
+
+constexpr BinaryRealPrecision defaultBinaryVdcRealPrecision{RealPrecision::Fixed, 16, 16};
 
 enum class Phase { BeforeBegin, MetafileDescriptor, BetweenPictures, PictureDescriptor, PictureBody, Complete };
 
@@ -59,6 +64,8 @@ private:
     IntegerPolyline clearPolyline(const std::vector<ClearToken> &parameters) const;
     std::int64_t clearVdcCoordinate(const ClearToken &token) const;
     MetafileElementList clearElementList(std::string_view names) const;
+    std::uint64_t binaryBits(const std::vector<std::uint8_t> &data,
+        std::size_t &position, int width) const;
     std::int64_t binaryInteger(const std::vector<std::uint8_t> &data,
         std::size_t &position, int width) const;
     std::int64_t binarySingleInteger(const std::vector<std::uint8_t> &data, int width) const;
@@ -66,7 +73,12 @@ private:
     BinaryRealPrecision binaryRealPrecision(const std::vector<std::uint8_t> &data) const;
     VdcType binaryVdcType(const std::vector<std::uint8_t> &data);
     VdcIntegerPrecision binaryVdcIntegerPrecision(const std::vector<std::uint8_t> &data);
-    IntegerPolyline binaryPolyline(const std::vector<std::uint8_t> &data) const;
+    Element binaryPolyline(const std::vector<std::uint8_t> &data) const;
+    template<typename Coordinate, typename ReadCoordinate>
+    std::vector<Point<Coordinate>> binaryPolylinePoints(std::size_t dataSize,
+        int coordinateWidth, ReadCoordinate readCoordinate) const;
+    RealVdcCoordinate binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
+        std::size_t &position) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
     void validatePlacement() const;
     void requireDescriptor() const;
@@ -95,6 +107,7 @@ private:
     int m_indexWidth = 16;
     VdcType m_vdcType = VdcType::Integer;
     int m_vdcIntegerWidth = 16;
+    BinaryRealPrecision m_vdcRealPrecision = defaultBinaryVdcRealPrecision;
     ClearTextIntegerRange m_vdcIntegerRange{-32767, 32767};
 };
 
@@ -527,6 +540,7 @@ BeginPicture StreamReader::beginPicture(std::string identifier)
     requireDescriptor();
     m_phase = Phase::PictureDescriptor;
     m_vdcIntegerWidth = 16;
+    m_vdcRealPrecision = defaultBinaryVdcRealPrecision;
     m_vdcIntegerRange = {-32767, 32767};
     return BeginPicture{std::move(identifier)};
 }
@@ -561,16 +575,23 @@ MetafileVersion StreamReader::metafileVersion(std::int64_t version)
     return MetafileVersion{static_cast<int>(version)};
 }
 
-std::int64_t StreamReader::binaryInteger(const std::vector<std::uint8_t> &data,
+std::uint64_t StreamReader::binaryBits(const std::vector<std::uint8_t> &data,
     std::size_t &position, int width) const
 {
     const std::size_t octets = static_cast<std::size_t>(width / 8);
     if (data.size() - position < octets)
-        fail(ReadErrorKind::Malformed, "Incomplete binary integer");
+        fail(ReadErrorKind::Malformed, "Incomplete binary numeric operand");
 
-    std::int64_t value = 0;
+    std::uint64_t value = 0;
     for (std::size_t i = 0; i < octets; ++i)
         value = (value << 8) | data[position++];
+    return value;
+}
+
+std::int64_t StreamReader::binaryInteger(const std::vector<std::uint8_t> &data,
+    std::size_t &position, int width) const
+{
+    const std::int64_t value = static_cast<std::int64_t>(binaryBits(data, position, width));
     const std::int64_t sign = std::int64_t{1} << (width - 1);
     return value >= sign ? value - 2 * sign : value;
 }
@@ -622,24 +643,63 @@ VdcIntegerPrecision StreamReader::binaryVdcIntegerPrecision(const std::vector<st
     return VdcIntegerPrecision{precision};
 }
 
-IntegerPolyline StreamReader::binaryPolyline(const std::vector<std::uint8_t> &data) const
+template<typename Coordinate, typename ReadCoordinate>
+std::vector<Point<Coordinate>> StreamReader::binaryPolylinePoints(std::size_t dataSize,
+    int coordinateWidth, ReadCoordinate readCoordinate) const
 {
-    if (m_vdcType != VdcType::Integer)
-        fail(ReadErrorKind::Unsupported, "Unsupported real VDC polyline");
-    const std::size_t pairSize = static_cast<std::size_t>(2 * (m_vdcIntegerWidth / 8));
-    if (data.size() < 2 * pairSize || data.size() % pairSize != 0)
+    const std::size_t pairSize = static_cast<std::size_t>(2 * (coordinateWidth / 8));
+    if (dataSize < 2 * pairSize || dataSize % pairSize != 0)
         fail(ReadErrorKind::Malformed, "Invalid binary polyline point count");
 
-    IntegerPolyline polyline;
-    polyline.points.reserve(data.size() / pairSize);
+    std::vector<Point<Coordinate>> points;
+    points.reserve(dataSize / pairSize);
     std::size_t position = 0;
-    while (position < data.size())
+    while (position < dataSize)
+        points.push_back({readCoordinate(position), readCoordinate(position)});
+    return points;
+}
+
+Element StreamReader::binaryPolyline(const std::vector<std::uint8_t> &data) const
+{
+    if (m_vdcType == VdcType::Real)
     {
-        const std::int64_t x = binaryInteger(data, position, m_vdcIntegerWidth);
-        const std::int64_t y = binaryInteger(data, position, m_vdcIntegerWidth);
-        polyline.points.push_back({x, y});
+        const int width = m_vdcRealPrecision.exponentOrWholeWidth + m_vdcRealPrecision.fractionWidth;
+        return RealPolyline{binaryPolylinePoints<RealVdcCoordinate>(data.size(), width,
+            [this, &data](std::size_t &position) { return binaryRealVdcCoordinate(data, position); })};
     }
-    return polyline;
+    return IntegerPolyline{binaryPolylinePoints<std::int64_t>(data.size(), m_vdcIntegerWidth,
+        [this, &data](std::size_t &position) { return binaryInteger(data, position, m_vdcIntegerWidth); })};
+}
+
+RealVdcCoordinate StreamReader::binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
+    std::size_t &position) const
+{
+    const int firstWidth = m_vdcRealPrecision.exponentOrWholeWidth;
+    const int secondWidth = m_vdcRealPrecision.fractionWidth;
+    if (m_vdcRealPrecision.representation == RealPrecision::Fixed)
+    {
+        const std::int32_t whole = static_cast<std::int32_t>(binaryInteger(data, position, firstWidth));
+        const std::uint32_t fraction = static_cast<std::uint32_t>(binaryBits(data, position, secondWidth));
+        return FixedPointReal{whole, fraction << (32 - secondWidth)};
+    }
+
+    static_assert(sizeof(float) == sizeof(std::uint32_t) && std::numeric_limits<float>::is_iec559);
+    static_assert(sizeof(double) == sizeof(std::uint64_t) && std::numeric_limits<double>::is_iec559);
+    const int width = firstWidth + secondWidth;
+    const std::uint64_t bits = binaryBits(data, position, width);
+    double value;
+    if (width == 32)
+    {
+        const std::uint32_t floatBits = static_cast<std::uint32_t>(bits);
+        float single;
+        std::memcpy(&single, &floatBits, sizeof(single));
+        value = single;
+    }
+    else
+        std::memcpy(&value, &bits, sizeof(value));
+    if (!std::isfinite(value))
+        fail(ReadErrorKind::Malformed, "Nonfinite binary VDC coordinate");
+    return value;
 }
 
 MetafileElementList StreamReader::binaryElementList(const std::vector<std::uint8_t> &data) const
@@ -781,8 +841,16 @@ Element StreamReader::nextBinary()
             return metafileElementList(binaryElementList(data));
         }
     }
-    if (m_element->elementClass == 3 && id == vdcIntPrec)
-        return binaryVdcIntegerPrecision(data);
+    if (m_element->elementClass == 3)
+    {
+        if (id == vdcIntPrec)
+            return binaryVdcIntegerPrecision(data);
+        if (id == vdcRPrec)
+        {
+            m_vdcRealPrecision = binaryRealPrecision(data);
+            return VdcRealPrecision{m_vdcRealPrecision};
+        }
+    }
     if (m_element->elementClass == 4 && id == PolyLine)
         return binaryPolyline(data);
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
