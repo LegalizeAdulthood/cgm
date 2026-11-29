@@ -76,17 +76,7 @@ int gks_read_file(int fd, void *buf, int count)
 
 int gks_write_file(int fd, const void *buf, int count)
 {
-  int cc;
-
-  cc = write(fd, buf, count);
-  if (cc != count)
-    {
-      gks_perror("file write error (fd=%d, cc=%d)", fd, cc);
-      if (cc == -1)
-	perror("write");
-    }
-
-  return cc;
+  return write(fd, buf, count);
 }
 
 int gks_close_file(int fd)

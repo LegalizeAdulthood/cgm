@@ -73,18 +73,35 @@ std::vector<std::array<std::uint32_t, 3>> MetafileStreamWriter::mapNormalizedCol
     return mapped;
 }
 
+void MetafileStreamWriter::checkOutput() const
+{
+    if (m_outputFailed)
+    {
+        throw std::ios_base::failure("CGM writer stopped after an output failure");
+    }
+}
+
 void MetafileStreamWriter::flushBuffer()
 {
+    checkOutput();
+    if (m_outputIndex == 0)
+        return;
+
+    m_outputFailed = true;
     if (m_useStream)
     {
         m_stream.write(m_output, m_outputIndex);
+        if (!m_stream)
+        {
+            throw std::ios_base::failure("Failed to write CGM stream");
+        }
     }
-    else
+    else if (gks_write_file(m_fd, m_output, m_outputIndex) != m_outputIndex)
     {
-        gks_write_file(m_fd, m_output, m_outputIndex);
+        throw std::ios_base::failure("Failed to write CGM file descriptor");
     }
     m_outputIndex = 0;
-    m_output[0] = 0;
+    m_outputFailed = false;
 }
 
 }        // namespace cgm

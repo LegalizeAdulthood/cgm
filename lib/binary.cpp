@@ -57,6 +57,7 @@ void BinaryMetafileWriter::appendBufferByte(char chr)
 
 void BinaryMetafileWriter::startElement(int elemClass, int elemCode)
 {
+    checkOutput();
     m_cmdHdr = m_cmdBuffer;
     m_cmdData = m_cmdHdr + hdr_long;
 

@@ -355,6 +355,64 @@ const int expectedMetafileElementList[] = {
 
 }
 
+namespace
+{
+class AppendOnlyBuffer : public std::streambuf
+{
+public:
+    explicit AppendOnlyBuffer(std::streamsize limit = std::numeric_limits<std::streamsize>::max())
+        : m_limit(limit)
+    {
+    }
+
+    std::string bytes;
+
+private:
+    std::streamsize xsputn(const char *data, std::streamsize length) override
+    {
+        const std::streamsize accepted = std::min(length, m_limit - static_cast<std::streamsize>(bytes.size()));
+        bytes.append(data, static_cast<std::size_t>(accepted));
+        return accepted;
+    }
+
+    std::streamsize m_limit;
+};
+}
+
+TEST_CASE("CGM writes a complete metafile to a forward-only stream", "[stream]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    AppendOnlyBuffer buffer;
+    std::ostream stream(&buffer);
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->metafileElementList({{0, 1}, {0, 2}, {1, 1}, {1, 11}});
+    writer->endMetafile();
+
+    const std::string end = encoding == cgm::Encoding::Binary ? std::string("\x00\x40", 2) : "EndMF;\n";
+    REQUIRE(buffer.bytes.size() > end.size());
+    REQUIRE(buffer.bytes.substr(buffer.bytes.size() - end.size()) == end);
+}
+
+TEST_CASE("CGM reports short writes and stops the writer after a partial prefix", "[stream]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool exceptionsEnabled = GENERATE(false, true);
+    AppendOnlyBuffer buffer(1);
+    std::ostream stream(&buffer);
+    if (exceptionsEnabled)
+        stream.exceptions(std::ios::badbit | std::ios::failbit);
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+
+    CHECK_THROWS_AS(writer->beginMetafile("m"), std::ios_base::failure);
+    stream.clear();
+    CHECK_THROWS_AS(writer->metafileVersion(1), std::ios_base::failure);
+
+    REQUIRE(buffer.bytes.size() == 1);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary selects the command form by parameter length", "[binary][framing]")
 {
     using namespace std::string_literals;

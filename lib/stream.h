@@ -18,6 +18,7 @@ public:
 
 protected:
     virtual void flushBuffer();
+    void checkOutput() const;
     void resetSizeModes();
     static int integerVdcSize(double value);
 
@@ -34,6 +35,7 @@ protected:
     std::ostringstream m_buffer;
     int m_fd;
     bool m_useStream;
+    bool m_outputFailed = false;
     int m_outputIndex{};             /* output buffer index */
     char m_output[max_buffer + 2]{}; /* output buffer */
 };

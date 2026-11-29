@@ -76,6 +76,7 @@ void ClearTextMetafileWriter::writeString(const char *text)
 
 void ClearTextMetafileWriter::startElement(int elemClass, int elemCode)
 {
+    checkOutput();
     writeString(cgmt_cptr[elemClass][elemCode]);
 }
 

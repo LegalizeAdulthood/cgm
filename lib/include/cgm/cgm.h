@@ -244,6 +244,8 @@ public:
     virtual void colorTable(int startIndex, std::vector<Color> const &colors) = 0;
 };
 
+// Output failure may leave a partial prefix in stream. The writer then rejects
+// further output, even if the caller clears the stream error state.
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc);
 
 }
