@@ -9,6 +9,7 @@ add_executable(test-cgm
     PictureReader.cpp
     PictureWriter.cpp
     ColorWriter.cpp
+    ColorReader.cpp
     StringWriter.cpp
     TextReader.cpp
     TextGeometryReader.cpp

@@ -197,10 +197,31 @@ struct CharacterOrientation
     VdcPoint base;
 };
 
+struct ClearTextColorLimit
+{
+    std::uint32_t maximum;
+};
+
+using ColorPrecisionValue = std::variant<BinaryIntegerPrecision, ClearTextColorLimit>;
+
+struct ColorPrecision { ColorPrecisionValue value; };
+struct ColorIndexPrecision { ColorPrecisionValue value; };
+struct MaximumColorIndex { ColorIndex index; };
+struct ColorValueExtent { DirectColor minimum; DirectColor maximum; };
+struct BackgroundColor { DirectColor value; };
+
+enum class ColorAttributeKind { Line, Marker, Text, Fill };
+struct ColorAttribute
+{
+    ColorAttributeKind kind;
+    ColorValue value;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
-    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation>;
+    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation,
+    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

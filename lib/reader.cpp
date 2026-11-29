@@ -3,6 +3,7 @@
 #include "impl.h"
 #include "reader_numeric.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <exception>
@@ -51,6 +52,19 @@ public:
 private:
     Element nextBinary();
     Element nextClear();
+    Element clearColorDescriptor(int id, const std::vector<ClearToken> &parameters);
+    Element binaryColorDescriptor(int id, const std::vector<std::uint8_t> &data);
+    DirectColor clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position) const;
+    DirectColor binaryDirectColor(const std::vector<std::uint8_t> &data, std::size_t &position) const;
+    std::uint32_t clearUnsignedColor(const ClearToken &token, std::uint32_t limit) const;
+    ColorIndex clearColorIndex(const ClearToken &token) const;
+    ColorIndex binaryColorIndex(const std::vector<std::uint8_t> &data, std::size_t &position) const;
+    ColorMode clearColorMode(const std::vector<ClearToken> &parameters);
+    ColorMode binaryColorMode(const std::vector<std::uint8_t> &data);
+    BackgroundColor clearBackgroundColor(const std::vector<ClearToken> &parameters) const;
+    BackgroundColor binaryBackgroundColor(const std::vector<std::uint8_t> &data) const;
+    ColorAttribute clearColorAttribute(ColorAttributeKind kind, const std::vector<ClearToken> &parameters) const;
+    ColorAttribute binaryColorAttribute(ColorAttributeKind kind, const std::vector<std::uint8_t> &data) const;
     TextElement clearText(const std::vector<ClearToken> &parameters) const;
     TextElement binaryText(const std::vector<std::uint8_t> &data) const;
     VdcPoint clearVdcPoint(const std::vector<ClearToken> &parameters, std::size_t &position,
@@ -142,6 +156,12 @@ private:
     int m_metafileVersion = 0;
     int m_requiredElementListVersion = 1;
     int m_integerWidth = 16;
+    int m_colorWidth = 8;
+    int m_colorIndexWidth = 8;
+    std::uint32_t m_colorComponentLimit = 255;
+    std::uint32_t m_colorIndexLimit = 127;
+    std::optional<std::uint32_t> m_maxColorIndex;
+    ColorMode m_colorMode = ColorMode::Indexed;
     int m_scalingWidth = 32;
     BinaryRealPrecision m_generalRealPrecision = defaultBinaryVdcRealPrecision;
     ClearTextRealPrecision m_generalClearRealPrecision{-32767.0, 32767.0, 4};
@@ -309,6 +329,23 @@ std::optional<SizeAttribute> sizeAttribute(int id)
     return std::nullopt;
 }
 
+std::optional<ColorAttributeKind> colorAttributeKind(int id)
+{
+    switch (id)
+    {
+    case LColour: return ColorAttributeKind::Line;
+    case MColour: return ColorAttributeKind::Marker;
+    case TColour: return ColorAttributeKind::Text;
+    case FillColour: return ColorAttributeKind::Fill;
+    default: return std::nullopt;
+    }
+}
+
+bool isColorDescriptor(int id)
+{
+    return id == ColPrec || id == CIndPrec || id == MaxCInd || id == CVExtent;
+}
+
 Element StreamReader::nextClear()
 {
     m_element.reset();
@@ -359,6 +396,12 @@ Element StreamReader::nextClear()
             return metafileElementList(clearElementList(clearString(parameters)));
         }
     }
+    if (m_element->elementClass == 1 && isColorDescriptor(id))
+        return clearColorDescriptor(id, parameters);
+    if (m_element->elementClass == 2 && id == ColSelMode)
+        return clearColorMode(parameters);
+    if (m_element->elementClass == 2 && id == BackCol)
+        return clearBackgroundColor(parameters);
     if (m_element->elementClass == 2 && id == ScalMode)
         return clearScaling(parameters);
     if (m_element->elementClass == 2 && isSizeSpecificationModeElement(id))
@@ -371,6 +414,8 @@ Element StreamReader::nextClear()
             return clearCharacterOrientation(parameters);
         if (const std::optional<SizeAttribute> attribute = sizeAttribute(id))
             return clearSize(*attribute, parameters);
+        if (const std::optional<ColorAttributeKind> kind = colorAttributeKind(id))
+            return clearColorAttribute(*kind, parameters);
     }
     if (m_element->elementClass == 2 && id == vdcExtent)
         return VdcExtent{rectangle(clearPointList(parameters, 2))};
@@ -746,6 +791,159 @@ AttributeSize StreamReader::size(SizeAttribute attribute, NumericOperand value) 
     return {attribute, m_sizeModes[static_cast<std::size_t>(attribute)], value};
 }
 
+std::uint32_t StreamReader::clearUnsignedColor(const ClearToken &token, std::uint32_t limit) const
+{
+    const std::int64_t value = clearInteger(token);
+    if (value < 0 || static_cast<std::uint64_t>(value) > limit)
+        fail(ReadErrorKind::Malformed, "Colour operand exceeds its active range");
+    return static_cast<std::uint32_t>(value);
+}
+
+ColorIndex StreamReader::clearColorIndex(const ClearToken &token) const
+{
+    return {clearUnsignedColor(token, std::min(m_colorIndexLimit, m_maxColorIndex.value_or(m_colorIndexLimit)))};
+}
+
+ColorIndex StreamReader::binaryColorIndex(const std::vector<std::uint8_t> &data, std::size_t &position) const
+{
+    const std::uint32_t value = static_cast<std::uint32_t>(binaryBits(data, position, m_colorIndexWidth));
+    if (m_maxColorIndex && value > *m_maxColorIndex)
+        fail(ReadErrorKind::Malformed, "Colour index exceeds the declared maximum");
+    return {value};
+}
+
+DirectColor StreamReader::clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position) const
+{
+    return {clearUnsignedColor(clearOperand(parameters, position, position != 0), m_colorComponentLimit),
+        clearUnsignedColor(clearOperand(parameters, position, true), m_colorComponentLimit),
+        clearUnsignedColor(clearOperand(parameters, position, true), m_colorComponentLimit)};
+}
+
+DirectColor StreamReader::binaryDirectColor(const std::vector<std::uint8_t> &data, std::size_t &position) const
+{
+    return {static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth)),
+        static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth)),
+        static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth))};
+}
+
+Element StreamReader::clearColorDescriptor(int id, const std::vector<ClearToken> &parameters)
+{
+    if (id == CVExtent)
+    {
+        std::size_t position = 0;
+        const DirectColor minimum = clearDirectColor(parameters, position);
+        const DirectColor maximum = clearDirectColor(parameters, position);
+        if (position != parameters.size())
+            fail(ReadErrorKind::Malformed, "Unexpected RGB extent parameters");
+        return ColorValueExtent{minimum, maximum};
+    }
+    if (parameters.size() != 1)
+        fail(ReadErrorKind::Malformed, "Expected one colour precision or index limit");
+
+    const std::uint32_t value = clearUnsignedColor(parameters.front(), id == MaxCInd ? m_colorIndexLimit : UINT32_MAX);
+    if (id == ColPrec)
+    {
+        m_colorComponentLimit = value;
+        return ColorPrecision{ClearTextColorLimit{value}};
+    }
+    if (id == CIndPrec)
+    {
+        m_colorIndexLimit = value;
+        return ColorIndexPrecision{ClearTextColorLimit{value}};
+    }
+    m_maxColorIndex = value;
+    return MaximumColorIndex{ColorIndex{value}};
+}
+
+Element StreamReader::binaryColorDescriptor(int id, const std::vector<std::uint8_t> &data)
+{
+    std::size_t position = 0;
+    if (id == CVExtent)
+    {
+        const DirectColor minimum = binaryDirectColor(data, position);
+        const DirectColor maximum = binaryDirectColor(data, position);
+        if (position != data.size())
+            fail(ReadErrorKind::Malformed, "Unexpected RGB extent parameters");
+        return ColorValueExtent{minimum, maximum};
+    }
+    if (id == MaxCInd)
+    {
+        const std::uint32_t value = static_cast<std::uint32_t>(binaryBits(data, position, m_colorIndexWidth));
+        if (position != data.size())
+            fail(ReadErrorKind::Malformed, "Unexpected maximum colour index parameters");
+        m_maxColorIndex = value;
+        return MaximumColorIndex{ColorIndex{value}};
+    }
+    const BinaryIntegerPrecision precision = binaryIntegerPrecision(data);
+    if (id == ColPrec)
+    {
+        m_colorWidth = precision.width;
+        return ColorPrecision{precision};
+    }
+    m_colorIndexWidth = precision.width;
+    return ColorIndexPrecision{precision};
+}
+
+ColorMode StreamReader::clearColorMode(const std::vector<ClearToken> &parameters)
+{
+    if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected one colour selection mode");
+    const std::string &value = parameters.front().text;
+    if (value != "DIRECT" && value != "INDEXED")
+        fail(ReadErrorKind::Malformed, "Invalid clear-text colour mode");
+    m_colorMode = value == "DIRECT" ? ColorMode::Direct : ColorMode::Indexed;
+    return m_colorMode;
+}
+
+ColorMode StreamReader::binaryColorMode(const std::vector<std::uint8_t> &data)
+{
+    const std::int64_t mode = binarySingleInteger(data, 16);
+    if (mode != 0 && mode != 1)
+        fail(ReadErrorKind::Malformed, "Invalid binary colour mode");
+    m_colorMode = static_cast<ColorMode>(mode);
+    return m_colorMode;
+}
+
+BackgroundColor StreamReader::clearBackgroundColor(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const DirectColor color = clearDirectColor(parameters, position);
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected background colour parameters");
+    return {color};
+}
+
+BackgroundColor StreamReader::binaryBackgroundColor(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const DirectColor color = binaryDirectColor(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected background colour parameters");
+    return {color};
+}
+
+ColorAttribute StreamReader::clearColorAttribute(ColorAttributeKind kind, const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const ColorValue color = m_colorMode == ColorMode::Indexed
+        ? ColorValue{clearColorIndex(clearOperand(parameters, position, false))}
+        : ColorValue{clearDirectColor(parameters, position)};
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected colour attribute parameters");
+    return {kind, color};
+}
+
+ColorAttribute StreamReader::binaryColorAttribute(ColorAttributeKind kind, const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const ColorValue color = m_colorMode == ColorMode::Indexed
+        ? ColorValue{binaryColorIndex(data, position)}
+        : ColorValue{binaryDirectColor(data, position)};
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected colour attribute parameters");
+    return {kind, color};
+}
+
 PictureScaling StreamReader::clearScaling(const std::vector<ClearToken> &parameters) const
 {
     std::size_t position = 0;
@@ -881,7 +1079,7 @@ void StreamReader::validatePlacement() const
     }
     else if (elementClass == 2)
         valid = m_phase == Phase::PictureDescriptor
-            || (m_phase == Phase::PictureBody && m_metafileVersion >= 2 && isSizeSpecificationModeElement(id));
+            || (m_phase == Phase::PictureBody && m_metafileVersion >= 2 && (isSizeSpecificationModeElement(id) || id == ColSelMode));
     else if (elementClass >= 3 && elementClass <= 5)
         valid = m_phase == Phase::PictureBody;
 
@@ -916,6 +1114,7 @@ BeginPicture StreamReader::beginPicture(std::string identifier)
     m_phase = Phase::PictureDescriptor;
     m_vdcIntegerWidth = 16;
     m_sizeModes.fill(SpecificationMode::Scaled);
+    m_colorMode = ColorMode::Indexed;
     m_vdcRealPrecision = defaultBinaryVdcRealPrecision;
     m_vdcIntegerRange = {-32767, 32767};
     m_clearVdcRealPrecision = defaultClearVdcRealPrecision;
@@ -1278,6 +1477,12 @@ Element StreamReader::nextBinary()
             return metafileElementList(binaryElementList(data));
         }
     }
+    if (m_element->elementClass == 1 && isColorDescriptor(id))
+        return binaryColorDescriptor(id, data);
+    if (m_element->elementClass == 2 && id == ColSelMode)
+        return binaryColorMode(data);
+    if (m_element->elementClass == 2 && id == BackCol)
+        return binaryBackgroundColor(data);
     if (m_element->elementClass == 2 && id == ScalMode)
         return binaryScaling(data);
     if (m_element->elementClass == 2 && isSizeSpecificationModeElement(id))
@@ -1295,6 +1500,8 @@ Element StreamReader::nextBinary()
             return binaryCharacterOrientation(data);
         if (const std::optional<SizeAttribute> attribute = sizeAttribute(id))
             return binarySize(*attribute, data);
+        if (const std::optional<ColorAttributeKind> kind = colorAttributeKind(id))
+            return binaryColorAttribute(*kind, data);
     }
     if (m_element->elementClass == 2 && id == vdcExtent)
         return VdcExtent{rectangle(binaryPointList(data, 2))};
