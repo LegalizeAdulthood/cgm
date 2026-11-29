@@ -1,6 +1,16 @@
 #if !defined(GKS_WS_H)
 #define GKS_WS_H
 
+#include <cgm/cgm.h>
+#include <optional>
+
+namespace cgm
+{
+
+std::optional<Encoding> encodingForGksWorkstation(int workstationType);
+
+}
+
 enum class Function
 {
     OpenWorkstation = 2,

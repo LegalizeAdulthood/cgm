@@ -13,6 +13,7 @@ add_executable(test-cgm
     DefaultsWriter.cpp
     DefaultsReader.cpp
     Builder.cpp
+    Workstation.cpp
     StringWriter.cpp
     TextReader.cpp
     TextGeometryReader.cpp

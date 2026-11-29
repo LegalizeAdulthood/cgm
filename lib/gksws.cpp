@@ -96,7 +96,7 @@ public:
     std::unique_ptr<cgm::MetafileWriter> writer;
     std::ostringstream buffer;
     int conId;
-    encode_enum encoding;
+    cgm::Encoding encoding;
     norm_xform xform;              /* internal transformation */
     line_attributes pline;         /* current polyline attributes */
     marker_attributes pmark;       /* current marker attributes */
@@ -342,12 +342,6 @@ static void setup_polyline_attributes( WorkstationContext* ctx, bool init )
         gks_inq_pline_linewidth(&errind, &newpline.width);
         gks_inq_pline_color_index(&errind, &newpline.color);
 
-        if (g_context->encoding == cgm_grafkit)
-        {
-            if (newpline.type < 0)
-                newpline.type = max_std_linetype - newpline.type;
-        }
-
         if (newpline.type != ctx->pline.type)
         {
             ctx->writer->lineType(newpline.type);
@@ -382,14 +376,6 @@ static void setup_polymarker_attributes( WorkstationContext* ctx, bool init )
         gks_inq_pmark_type(&errind, &newpmark.type);
         gks_inq_pmark_size(&errind, &newpmark.width);
         gks_inq_pmark_color_index(&errind, &newpmark.color);
-
-        if (g_context->encoding == cgm_grafkit)
-        {
-            if (newpmark.type < 0)
-                newpmark.type = max_std_markertype - newpmark.type;
-            if (newpmark.type > 5)
-                newpmark.type = 3;
-        }
 
         if (newpmark.type != ctx->pmark.type)
         {
@@ -446,13 +432,6 @@ static void setup_text_attributes( WorkstationContext* ctx, bool init )
         newtext.upy = (int) (upy / norm * max_coord);
         gks_inq_text_path(&errind, &newtext.path);
         gks_inq_text_align(&errind, &newtext.halign, &newtext.valign);
-
-        if (g_context->encoding == cgm_grafkit)
-        {
-            if (newtext.font < 0)
-                newtext.font = max_std_textfont - newtext.font;
-            newtext.prec = 2;
-        }
 
         if (newtext.font != ctx->text.font)
         {
@@ -575,31 +554,20 @@ static void cgm_begin_page(WorkstationContext *ctx)
 {
     ctx->writer->beginPicture(local_time());
 
-    if (g_context->encoding != cgm_grafkit)
-    {
-        if (ctx->mm > 0)
-        {
-            ctx->writer->scalingMode(cgm::ScalingMode::Metric, ctx->mm);
-        }
-        else
-        {
-            ctx->writer->scalingMode(cgm::ScalingMode::Abstract, 0.0);
-        }
-    }
+    if (ctx->mm > 0)
+        ctx->writer->scalingMode(cgm::ScalingMode::Metric, ctx->mm);
+    else
+        ctx->writer->scalingMode(cgm::ScalingMode::Abstract, 0.0);
 
     ctx->writer->colorSelectionMode(cgm::ColorMode::Indexed);
-
-    if (g_context->encoding != cgm_grafkit)
-    {
-        ctx->writer->lineWidthSpecificationMode(cgm::SpecificationMode::Scaled);
-        ctx->writer->markerSizeSpecificationMode(cgm::SpecificationMode::Scaled);
-    }
+    ctx->writer->lineWidthSpecificationMode(cgm::SpecificationMode::Scaled);
+    ctx->writer->markerSizeSpecificationMode(cgm::SpecificationMode::Scaled);
 
     ctx->writer->vdcExtent(0, 0, ctx->xext, ctx->yext);
     ctx->writer->backgroundColor(255, 255, 255);
 
     ctx->writer->beginPictureBody();
-    if (g_context->encoding != cgm_clear_text)
+    if (g_context->encoding != cgm::Encoding::ClearText)
     {
         ctx->writer->vdcIntegerPrecisionBinary(16);
     }
@@ -618,6 +586,20 @@ static void cgm_begin_page(WorkstationContext *ctx)
     ctx->begin_page = false;
 }
 
+std::optional<cgm::Encoding> cgm::encodingForGksWorkstation(int workstationType)
+{
+    switch (workstationType)
+    {
+    case 7:
+    case 7 | 0x50000:
+        return Encoding::Binary;
+    case 8:
+        return Encoding::ClearText;
+    default:
+        return std::nullopt;
+    }
+}
+
 void gks_drv_cgm(Function fctid, int dx, int dy, int dimx, int *ia,
     int lr1, double *r1, int lr2, double *r2, int lc, char *chars,
     void **cbContext)
@@ -629,6 +611,14 @@ void gks_drv_cgm(Function fctid, int dx, int dy, int dimx, int *ia,
     switch (fctid)
     {
     case Function::OpenWorkstation:
+    {
+        const std::optional<cgm::Encoding> encoding = cgm::encodingForGksWorkstation(ia[2]);
+        if (!encoding)
+        {
+            gks_perror("invalid bit mask (%x)", ia[2]);
+            ia[0] = ia[1] = 0;
+            return;
+        }
         g_context = new WorkstationContext{};
         *cbContext = g_context;
 
@@ -638,54 +628,36 @@ void gks_drv_cgm(Function fctid, int dx, int dy, int dimx, int *ia,
             g_context->mm = 0;
 
         g_context->conId = ia[1];
-        g_context->encoding = cgm_binary;
-        if (ia[2] == 7)
-        {
-            g_context->writer.reset(new cgm::BinaryMetafileWriter(g_context->conId));
-        }
-        else if (ia[2] == 8)
-        {
-            g_context->encoding = cgm_clear_text;
-            g_context->writer.reset(new cgm::ClearTextMetafileWriter(g_context->conId));
-        }
-        else if (ia[2] == (7 | 0x50000))
-        {
-            g_context->writer.reset(new cgm::BinaryMetafileWriter(g_context->conId));
-        }
+        g_context->encoding = *encoding;
+        if (*encoding == cgm::Encoding::Binary)
+            g_context->writer = std::make_unique<cgm::BinaryMetafileWriter>(g_context->conId);
         else
-        {
-            gks_perror("invalid bit mask (%x)", ia[2]);
-            ia[0] = ia[1] = 0;
-            return;
-        }
+            g_context->writer = std::make_unique<cgm::ClearTextMetafileWriter>(g_context->conId);
 
         ctx = g_context->writer.get();
         g_context->writer->beginMetafile("GKS, Copyright @ 2001, Josef Heinen");
         g_context->writer->metafileVersion(1);
-        g_context->writer->metafileDescription(g_context->encoding == cgm_clear_text ? "GKS 5 CGM Clear Text" : "GKS 5 CGM Binary");
+        g_context->writer->metafileDescription(g_context->encoding == cgm::Encoding::ClearText ? "GKS 5 CGM Clear Text" : "GKS 5 CGM Binary");
 
-        if (g_context->encoding != cgm_grafkit)
+        ctx->vdcType(cgm::VdcType::Integer);
+        if (*encoding == cgm::Encoding::Binary)
         {
-            g_context->writer->vdcType(cgm::VdcType::Integer);
-            if (g_context->encoding == cgm_binary)
-            {
-                ctx->intPrecisionBinary(16);
-                ctx->realPrecisionBinary(cgm::RealPrecision::Fixed, 16, 16);
-                ctx->indexPrecisionBinary(16);
-                ctx->colorPrecisionBinary(cprec);
-                ctx->colorIndexPrecisionBinary(cxprec);
-            }
-            else
-            {
-                ctx->intPrecisionClearText(-32768, 32767);
-                ctx->realPrecisionClearText(-32768., 32768., 4);
-                ctx->indexPrecisionClearText(-32768, 32767);
-                ctx->colorPrecisionClearText((1 << cprec) - 1);
-                ctx->colorIndexPrecisionClearText((1 << cxprec) - 1);
-            }
-            ctx->maximumColorIndex(MAX_COLOR - 1);
-            ctx->colorValueExtent(0, max_colors - 1, 0, max_colors - 1, 0, max_colors - 1);
+            ctx->intPrecisionBinary(16);
+            ctx->realPrecisionBinary(cgm::RealPrecision::Fixed, 16, 16);
+            ctx->indexPrecisionBinary(16);
+            ctx->colorPrecisionBinary(cprec);
+            ctx->colorIndexPrecisionBinary(cxprec);
         }
+        else
+        {
+            ctx->intPrecisionClearText(-32768, 32767);
+            ctx->realPrecisionClearText(-32768., 32768., 4);
+            ctx->indexPrecisionClearText(-32768, 32767);
+            ctx->colorPrecisionClearText((1 << cprec) - 1);
+            ctx->colorIndexPrecisionClearText((1 << cxprec) - 1);
+        }
+        ctx->maximumColorIndex(MAX_COLOR - 1);
+        ctx->colorValueExtent(0, max_colors - 1, 0, max_colors - 1, 0, max_colors - 1);
 
         ctx->metafileElementList();
         {
@@ -697,14 +669,14 @@ void gks_drv_cgm(Function fctid, int dx, int dy, int dimx, int *ia,
             ctx->fontList(fontNames);
         }
 
-        if (g_context->encoding != cgm_grafkit)
-            ctx->characterCodingAnnouncer(cgm::CharCodeAnnouncer::Extended8Bit);
+        ctx->characterCodingAnnouncer(cgm::CharCodeAnnouncer::Extended8Bit);
 
         init_color_table(g_context->color_t);
         g_context->xext = g_context->yext = max_coord;
         g_context->begin_page = true;
         g_context->active = false;
         break;
+    }
 
     case Function::CloseWorkstation:
         if (!g_context->begin_page)

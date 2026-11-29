@@ -1,19 +1,10 @@
 #pragma once
 
-#include <iosfwd>
+#include <cgm/cgm.h>
 #include <memory>
 
 namespace cgm
 {
-
-enum class Encoding
-{
-    Binary = 0,
-    Character = 1,
-    ClearText = 2
-};
-
-class MetafileWriter;
 
 class MetafileOutputWorkstation
 {

@@ -57,7 +57,6 @@ enum enum_cgm_fun {
     cspace, tcolour, cheight, corient, tpath, talign, intstyle, fillcolour,
     hindex, pindex, coltab, carray };
 
-enum encode_enum { cgm_binary, cgm_character, cgm_clear_text, cgm_grafkit };
 
 /* class 0, delimiter elements */
 
