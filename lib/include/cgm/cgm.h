@@ -4,6 +4,7 @@
 #include <iosfwd>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace cgm
@@ -161,6 +162,9 @@ struct Point
     T y;
 };
 
+using RealVdcCoordinate = std::variant<double, FixedPointReal>;
+using RealVdcPoint = Point<RealVdcCoordinate>;
+
 struct Color
 {
     float red;
@@ -205,9 +209,11 @@ public:
     virtual void backgroundColor(int red, int green, int blue) = 0;
     virtual void vdcIntegerPrecisionClearText(int min, int max) = 0;
     virtual void vdcIntegerPrecisionBinary(int value) = 0;
+    virtual void vdcRealPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth);
     virtual void clipRectangle(int llx, int lly, int urx, int ury) = 0;
     virtual void clipIndicator(bool enabled) = 0;
     virtual void polyline(const std::vector<Point<int>> &points) = 0;
+    virtual void polylineReal(const std::vector<RealVdcPoint> &points);
     virtual void polymarker(const std::vector<Point<int>> &points) = 0;
     virtual void text(Point<int> point, TextFlag flag, const char *text) = 0;
     virtual void polygon(const std::vector<Point<int>> &points) = 0;

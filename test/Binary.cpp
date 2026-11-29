@@ -1522,6 +1522,114 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes polyline", "[binary]")
     REQUIRE(i16(str, 8) == 22);
 }
 
+namespace
+{
+
+using namespace std::string_literals;
+
+const std::vector<cgm::RealVdcPoint> fractionalPolyline{{1.5, -2.25}, {-0.5, 0.25}};
+const std::string fixed16PolylineBytes =
+    "\x40\x30\x00\x01\x80\x00\xff\xfd\xc0\x00\xff\xff\x80\x00\x00\x00\x40\x00"s;
+
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary VDC real precision uses enumeration and integer widths", "[binary][vdc]")
+{
+    using namespace std::string_literals;
+    writer->intPrecisionBinary(24);
+    const std::string expected = stream.str() + "\x30\x48\x00\x00\x00\x00\x0c\x00\x00\x34"s;
+
+    writer->vdcRealPrecisionBinary(cgm::RealPrecision::Floating, 12, 52);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary polylines use VDC real precision independently", "[binary][vdc]")
+{
+    using namespace std::string_literals;
+    const auto fixture = GENERATE(table<cgm::RealPrecision, int, int, std::string>({
+        {cgm::RealPrecision::Fixed, 16, 16,
+            fixed16PolylineBytes},
+        {cgm::RealPrecision::Floating, 9, 23,
+            "\x40\x30\x3f\xc0\x00\x00\xc0\x10\x00\x00\xbf\x00\x00\x00\x3e\x80\x00\x00"s},
+        {cgm::RealPrecision::Floating, 12, 52,
+            "\x40\x3f\x00\x20\x3f\xf8\x00\x00\x00\x00\x00\x00\xc0\x02\x00\x00\x00\x00\x00\x00"
+            "\xbf\xe0\x00\x00\x00\x00\x00\x00\x3f\xd0\x00\x00\x00\x00\x00\x00"s}
+    }));
+    writer->vdcType(cgm::VdcType::Real);
+    writer->vdcRealPrecisionBinary(std::get<0>(fixture), std::get<1>(fixture), std::get<2>(fixture));
+    writer->realPrecisionBinary(cgm::RealPrecision::Fixed, 32, 32);
+    const std::string expected = stream.str() + std::get<3>(fixture);
+
+    writer->polylineReal(fractionalPolyline);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary preserves exact fixed-point polyline coordinates", "[binary][vdc]")
+{
+    using namespace std::string_literals;
+    writer->vdcType(cgm::VdcType::Real);
+    writer->vdcRealPrecisionBinary(cgm::RealPrecision::Fixed, 32, 32);
+    const std::string expected = stream.str()
+        + "\x40\x3f\x00\x20\x7f\xff\xff\xff\x00\x00\x00\x01\xff\xff\xff\xfe\xbf\xff\xff\xff"
+          "\x00\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"s;
+
+    writer->polylineReal({{cgm::FixedPointReal{2147483647, 1}, cgm::FixedPointReal{-2, 0xbfffffff}},
+        {0.5, 0.0}});
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects polyline coordinates that conflict with VDC TYPE",
+    "[binary][vdc]")
+{
+    const bool realVdc = GENERATE(false, true);
+    writer->vdcType(realVdc ? cgm::VdcType::Real : cgm::VdcType::Integer);
+    const std::string before = stream.str();
+
+    if (realVdc)
+        CHECK_THROWS_AS(writer->polyline({{0, 0}, {1, 1}}), std::logic_error);
+    else
+        CHECK_THROWS_AS(writer->polylineReal({{0.0, 0.0}, {1.0, 1.0}}), std::logic_error);
+
+    requireOutput(before);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary real VDC precision resets for the next picture", "[binary][vdc]")
+{
+    using namespace std::string_literals;
+    writer->vdcType(cgm::VdcType::Real);
+    writer->beginPicture("first");
+    writer->vdcRealPrecisionBinary(cgm::RealPrecision::Floating, 12, 52);
+    writer->endPicture();
+    writer->beginPicture("second");
+    const std::string expected = stream.str() + fixed16PolylineBytes;
+
+    writer->polylineReal(fractionalPolyline);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects invalid real VDC precision before writing", "[binary][vdc]")
+{
+    const std::string before = stream.str();
+
+    CHECK_THROWS_AS(writer->vdcRealPrecisionBinary(cgm::RealPrecision::Fixed, 16, 32), std::invalid_argument);
+
+    requireOutput(before);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary validates all real polyline coordinates before writing", "[binary][vdc]")
+{
+    writer->vdcType(cgm::VdcType::Real);
+    const std::string before = stream.str();
+
+    CHECK_THROWS_AS(writer->polylineReal({{1.5, 0.0}, {3.0, 32768.0}}), std::out_of_range);
+
+    requireOutput(before);
+}
+
 // disjoint polyline
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes polymarker", "[binary]")
 {

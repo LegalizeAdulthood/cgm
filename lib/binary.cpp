@@ -216,7 +216,7 @@ std::uint64_t BinaryMetafileWriter::encodeFloatingPoint(double value, int width)
 std::uint64_t BinaryMetafileWriter::encodeReal(double value) const
 {
     return m_realRepresentation == RealPrecision::Fixed
-        ? encodeFixedPoint(value)
+        ? encodeFixedPoint(value, m_realWidth / 2)
         : encodeFloatingPoint(value, m_realWidth);
 }
 
@@ -229,9 +229,8 @@ int BinaryMetafileWriter::fixedPointWidth() const
     return m_realWidth / 2;
 }
 
-std::uint64_t BinaryMetafileWriter::encodeFixedPoint(double value) const
+std::uint64_t BinaryMetafileWriter::encodeFixedPoint(double value, int width)
 {
-    const int width = fixedPointWidth();
     const double limit = static_cast<double>(signedIntegerLimit(width));
     if (!(value >= -limit && value < limit))
     {
@@ -245,7 +244,11 @@ std::uint64_t BinaryMetafileWriter::encodeFixedPoint(double value) const
 
 std::uint64_t BinaryMetafileWriter::encodeFixedPoint(FixedPointReal value) const
 {
-    const int width = fixedPointWidth();
+    return encodeFixedPoint(value, fixedPointWidth());
+}
+
+std::uint64_t BinaryMetafileWriter::encodeFixedPoint(FixedPointReal value, int width)
+{
     const std::int64_t limit = signedIntegerLimit(width);
     const int shift = 32 - width;
     const std::uint32_t fraction = value.fraction >> shift;
@@ -255,6 +258,19 @@ std::uint64_t BinaryMetafileWriter::encodeFixedPoint(FixedPointReal value) const
     }
 
     return (static_cast<std::uint64_t>(value.whole) << width) | fraction;
+}
+
+std::uint64_t BinaryMetafileWriter::encodeVdcReal(const RealVdcCoordinate &value) const
+{
+    const double *real = std::get_if<double>(&value);
+    if (m_vdcRealRepresentation == RealPrecision::Fixed)
+    {
+        return real ? encodeFixedPoint(*real, m_vdcRealWidth / 2)
+                    : encodeFixedPoint(std::get<FixedPointReal>(value), m_vdcRealWidth / 2);
+    }
+    if (!real)
+        throw std::logic_error("Exact fixed-point coordinates require fixed-point VDC precision");
+    return encodeFloatingPoint(*real, m_vdcRealWidth);
 }
 
 void BinaryMetafileWriter::writeRealAttribute(int elementCode, std::uint64_t bits)
@@ -335,10 +351,18 @@ void BinaryMetafileWriter::writeEnumeration(int value)
     writeSignedIntPrecision(value, 16);
 }
 
+void BinaryMetafileWriter::resetVdcPrecision()
+{
+    m_vdcIntegerWidth = 16;
+    m_vdcRealRepresentation = RealPrecision::Fixed;
+    m_vdcRealWidth = 32;
+}
+
 void BinaryMetafileWriter::beginMetafile(const char *identifier)
 {
     startElement(0, (int) B_Mf);
-    m_intPrecision = m_indexPrecision = m_vdcIntegerWidth = 16;
+    m_intPrecision = m_indexPrecision = 16;
+    resetVdcPrecision();
     m_colorPrecision = m_colorIndexPrecision = 8;
     m_realRepresentation = RealPrecision::Fixed;
     m_realWidth = m_scalingWidth = 32;
@@ -374,7 +398,7 @@ void BinaryMetafileWriter::beginPicture(char const *identifier)
 {
     startElement(0, (int) B_Pic);
     resetSizeModes();
-    m_vdcIntegerWidth = 16;
+    resetVdcPrecision();
 
     if (*identifier)
     {
@@ -463,21 +487,23 @@ void BinaryMetafileWriter::realPrecisionClearText(float minReal, float maxReal, 
     throw std::runtime_error("Unsupported method");
 }
 
-void BinaryMetafileWriter::realPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
+void BinaryMetafileWriter::writeRealPrecision(int elementClass, int elementCode, RealPrecision prec,
+    int expWidth, int mantWidth)
 {
     if (!isSupportedBinaryRealPrecision(prec, expWidth, mantWidth))
-    {
         throw std::invalid_argument("Unsupported binary real precision");
-    }
 
-    startElement(1, (int) RealPrec);
-
+    startElement(elementClass, elementCode);
     writeEnumeration(static_cast<int>(prec));
     writeSignedInt(expWidth);
     writeSignedInt(mantWidth);
-
     flushElement(Flush::Final);
     flushBuffer();
+}
+
+void BinaryMetafileWriter::realPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
+{
+    writeRealPrecision(1, RealPrec, prec, expWidth, mantWidth);
     m_realRepresentation = prec;
     m_realWidth = expWidth + mantWidth;
     if (prec == RealPrecision::Floating)
@@ -720,6 +746,13 @@ void BinaryMetafileWriter::vdcIntegerPrecisionBinary(int value)
     m_vdcIntegerWidth = value;
 }
 
+void BinaryMetafileWriter::vdcRealPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
+{
+    writeRealPrecision(3, vdcRPrec, prec, expWidth, mantWidth);
+    m_vdcRealRepresentation = prec;
+    m_vdcRealWidth = expWidth + mantWidth;
+}
+
 void BinaryMetafileWriter::clipRectangle(int llx, int lly, int urx, int ury)
 {
     startElement(3, (int) ClipRect);
@@ -745,12 +778,37 @@ void BinaryMetafileWriter::clipIndicator(bool enabled)
 
 void BinaryMetafileWriter::polyline(const std::vector<Point<int>> &points)
 {
+    if (m_vdcType != VdcType::Integer)
+        throw std::logic_error("Integer polyline coordinates require integer VDC TYPE");
     startElement(4, (int) PolyLine);
 
     for (const Point<int> &point : points)
     {
         writeVDCSignedInt(point.x);
         writeVDCSignedInt(point.y);
+    }
+
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
+{
+    if (m_vdcType != VdcType::Real)
+        throw std::logic_error("Real polyline coordinates require real VDC TYPE");
+    if (points.size() < 2)
+        throw std::invalid_argument("A polyline requires at least two points");
+
+    std::vector<Point<std::uint64_t>> encoded;
+    encoded.reserve(points.size());
+    for (const RealVdcPoint &point : points)
+        encoded.push_back({encodeVdcReal(point.x), encodeVdcReal(point.y)});
+
+    startElement(4, (int) PolyLine);
+    for (const Point<std::uint64_t> &point : encoded)
+    {
+        writeUnsignedInt(point.x, m_vdcRealWidth);
+        writeUnsignedInt(point.y, m_vdcRealWidth);
     }
 
     flushElement(Flush::Final);

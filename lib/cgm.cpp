@@ -77,6 +77,16 @@ void MetafileWriter::metafileElementList(const std::vector<ElementId> &elements)
     throw std::logic_error("Explicit element lists are unsupported by this writer");
 }
 
+void MetafileWriter::vdcRealPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
+{
+    throw std::logic_error("Binary VDC real precision is unsupported by this writer");
+}
+
+void MetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
+{
+    throw std::logic_error("Real VDC polylines are unsupported by this writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

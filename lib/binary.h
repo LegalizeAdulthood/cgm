@@ -43,9 +43,11 @@ public:
     void backgroundColor(int red, int green, int blue) override;
     void vdcIntegerPrecisionClearText(int min, int max) override;
     void vdcIntegerPrecisionBinary(int value) override;
+    void vdcRealPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth) override;
     void clipRectangle(int llx, int lly, int urx, int ury) override;
     void clipIndicator(bool enabled) override;
     void polyline(const std::vector<Point<int>> &points) override;
+    void polylineReal(const std::vector<RealVdcPoint> &points) override;
     void polymarker(const std::vector<Point<int>> &points) override;
     void text(Point<int> point, TextFlag flag, const char *text) override;
     void polygon(const std::vector<Point<int>> &points) override;
@@ -99,7 +101,9 @@ private:
     static std::uint64_t encodeFloatingPoint(double value, int width);
     std::uint64_t encodeReal(double value) const;
     int fixedPointWidth() const;
-    std::uint64_t encodeFixedPoint(double value) const;
+    static std::uint64_t encodeFixedPoint(double value, int width);
+    static std::uint64_t encodeFixedPoint(FixedPointReal value, int width);
+    std::uint64_t encodeVdcReal(const RealVdcCoordinate &value) const;
     std::uint64_t encodeFixedPoint(FixedPointReal value) const;
     void writeRealAttribute(int elementCode, std::uint64_t bits);
     void writeAttribute(int elementCode, std::uint64_t bits, int width);
@@ -113,10 +117,15 @@ private:
     void writeSignedIndex(int xin);
     void writeColorIndex(int xin);
     void writeEnumeration(int value);
+    void writeRealPrecision(int elementClass, int elementCode, RealPrecision prec,
+        int expWidth, int mantWidth);
+    void resetVdcPrecision();
 
     int m_intPrecision = 16;
     int m_indexPrecision = 16;
     int m_vdcIntegerWidth = 16;
+    RealPrecision m_vdcRealRepresentation = RealPrecision::Fixed;
+    int m_vdcRealWidth = 32;
     int m_colorPrecision = 8;
     int m_colorIndexPrecision = 8;
     RealPrecision m_realRepresentation = RealPrecision::Fixed;
