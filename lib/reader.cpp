@@ -61,6 +61,11 @@ private:
     VdcExtent pictureExtent(VdcRectangle corners);
     ClipRectangle pictureClipRectangle(VdcRectangle corners);
     ColorTable clearColorTable(const std::vector<ClearToken> &parameters) const;
+    CellArray clearCellArray(const std::vector<ClearToken> &parameters) const;
+    ColorGrid clearRasterGrid(const std::vector<ClearToken> &parameters, std::size_t &position) const;
+    ColorValue clearRasterColor(const std::vector<ClearToken> &parameters, std::size_t &position,
+        std::uint32_t limit) const;
+    void expandRasterRuns(ColorGrid &grid, const std::vector<ColorRun> &runs) const;
     CellArray binaryCellArray(const std::vector<std::uint8_t> &data) const;
     void binaryCellRuns(RasterBitReader &bits, ColorGrid &grid, int width) const;
     void binaryRasterHeader(const std::vector<std::uint8_t> &data, std::size_t &position,
@@ -471,6 +476,8 @@ std::optional<Element> StreamReader::nextClear()
             return VdcRealPrecision{m_picture.clearRealPrecision};
         }
     }
+    if (m_element->elementClass == 4 && id == Cell_Array)
+        return clearCellArray(parameters);
     if (m_element->elementClass == 4 && id == Text)
         return clearText(parameters);
     if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
@@ -1014,6 +1021,85 @@ ColorTable StreamReader::clearColorTable(const std::vector<ClearToken> &paramete
     return {start, std::move(colors)};
 }
 
+ColorValue StreamReader::clearRasterColor(const std::vector<ClearToken> &parameters,
+    std::size_t &position, std::uint32_t limit) const
+{
+    if (m_picture.colorMode == ColorMode::Indexed)
+        return ColorIndex{clearUnsignedColor(clearOperand(parameters, position, false),
+            std::min(limit, m_maxColorIndex))};
+
+    const std::uint32_t red = clearUnsignedColor(clearOperand(parameters, position, false), limit);
+    clearPointSeparator(parameters, position);
+    const std::uint32_t green = clearUnsignedColor(clearOperand(parameters, position, false), limit);
+    clearPointSeparator(parameters, position);
+    const std::uint32_t blue = clearUnsignedColor(clearOperand(parameters, position, false), limit);
+    return DirectColor{red, green, blue};
+}
+
+ColorGrid StreamReader::clearRasterGrid(const std::vector<ClearToken> &parameters, std::size_t &position) const
+{
+    clearPointSeparator(parameters, position);
+    const std::int64_t columns = clearInteger(clearOperand(parameters, position, false));
+    clearPointSeparator(parameters, position);
+    const std::int64_t rows = clearInteger(clearOperand(parameters, position, false));
+    clearPointSeparator(parameters, position);
+    const std::uint32_t precision = clearUnsignedColor(clearOperand(parameters, position, false), UINT32_MAX);
+    if (!gridCellCount(columns, rows))
+        fail(ReadErrorKind::Malformed, "Invalid clear-text raster dimensions");
+    ColorGrid grid{static_cast<int>(columns), static_cast<int>(rows), precision, {}};
+    const std::uint32_t limit = precision != 0 ? precision
+        : (m_picture.colorMode == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit);
+
+    std::vector<ColorRun> runs;
+    for (int row = 0; row < grid.rows; ++row)
+    {
+        clearPointSeparator(parameters, position);
+        const bool grouped = parameters[position].kind == ClearKind::LeftParen;
+        if (grouped)
+            ++position;
+
+        bool closed = false;
+        for (int column = 0; column < grid.columns; ++column)
+        {
+            if (column != 0)
+                clearPointSeparator(parameters, position);
+            const ColorValue color = clearRasterColor(parameters, position, limit);
+            closed = grouped && position < parameters.size() && parameters[position].kind == ClearKind::RightParen;
+            runs.push_back({closed ? grid.columns - column : 1, color});
+            if (closed)
+            {
+                ++position;
+                break;
+            }
+        }
+        if (grouped && !closed)
+            fail(ReadErrorKind::Malformed, "Missing end of grouped raster row");
+    }
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Extra clear-text raster cells");
+    expandRasterRuns(grid, runs);
+    return grid;
+}
+
+CellArray StreamReader::clearCellArray(const std::vector<ClearToken> &parameters) const
+{
+    if (m_vdcType != VdcType::Integer)
+        fail(ReadErrorKind::Unsupported, "Real VDC cell arrays are unsupported");
+    std::size_t position = 0;
+    return {clearVdcPoint(parameters, position, true), clearVdcPoint(parameters, position, true),
+        clearVdcPoint(parameters, position, true), clearRasterGrid(parameters, position)};
+}
+
+void StreamReader::expandRasterRuns(ColorGrid &grid, const std::vector<ColorRun> &runs) const
+{
+    const std::size_t cellCount = *gridCellCount(grid.columns, grid.rows);
+    if (cellCount > grid.cells.max_size())
+        fail(ReadErrorKind::Malformed, "Raster cells exceed the supported array size");
+    grid.cells.reserve(cellCount);
+    for (const ColorRun &run : runs)
+        grid.cells.insert(grid.cells.end(), run.count, run.color);
+}
+
 void StreamReader::binaryRasterHeader(const std::vector<std::uint8_t> &data, std::size_t &position,
     ColorGrid &grid, int &width) const
 {
@@ -1032,10 +1118,6 @@ void StreamReader::binaryRasterHeader(const std::vector<std::uint8_t> &data, std
 
 void StreamReader::binaryCellRuns(RasterBitReader &bits, ColorGrid &grid, int width) const
 {
-    const std::size_t cellCount = *gridCellCount(grid.columns, grid.rows);
-    if (cellCount > grid.cells.max_size())
-        fail(ReadErrorKind::Malformed, "Binary cell runs exceed the supported array size");
-
     std::vector<ColorRun> runs;
     const std::uint32_t signBit = std::uint32_t{1} << (m_integerWidth - 1);
     for (int row = 0; row < grid.rows; ++row)
@@ -1053,9 +1135,7 @@ void StreamReader::binaryCellRuns(RasterBitReader &bits, ColorGrid &grid, int wi
     }
     if (!bits.atEnd())
         fail(ReadErrorKind::Malformed, "Extra data after binary cell runs");
-    grid.cells.reserve(cellCount);
-    for (const ColorRun &run : runs)
-        grid.cells.insert(grid.cells.end(), run.count, run.color);
+    expandRasterRuns(grid, runs);
 }
 
 CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) const

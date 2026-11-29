@@ -116,6 +116,48 @@ TEST_CASE_METHOD(WriterFixture<cgm::Encoding::Binary>, "Binary cell runs round t
     checkIndices(array.grid, {2, 1, 1, 0, 0, 0});
 }
 
+TEST_CASE("Clear-text cell arrays repeat the last colour in a short row", "[raster]")
+{
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream,
+        "CELLARRAY (0,0) (3,2) (3,0) 3 2 7 (1, 2) (3);", cgm::Encoding::ClearText);
+
+    const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
+
+    CHECK(array.grid.localPrecision == 7);
+    checkIndices(array.grid, {1, 2, 2, 3, 3, 3});
+}
+
+TEST_CASE("Clear-text cell arrays reject invalid row and cell counts", "[raster]")
+{
+    const std::string data = GENERATE("1 2"s, "1 2 3 4"s, "() 1 2 3"s, "(1 2 3 4)"s, "(1) (2)"s);
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream,
+        "CELLARRAY 0,0 3,1 3,0 3 1 0 " + data + ";", cgm::Encoding::ClearText);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE_METHOD(WriterFixture<cgm::Encoding::ClearText>, "Clear-text RGB cell arrays round trip at a local limit", "[raster]")
+{
+    writer->colorSelectionMode(cgm::ColorMode::Direct);
+    stream.str("");
+    const cgm::ColorGrid grid{2, 1, 300, {cgm::DirectColor{300, 20, 1}, cgm::DirectColor{1, 20, 300}}};
+    writer->cellArray({0, 0}, {2, 1}, {2, 0}, grid);
+    std::istringstream input;
+    std::unique_ptr<cgm::MetafileReader> reader =
+        rasterReader(input, stream.str(), cgm::Encoding::ClearText, "COLRMODE DIRECT;");
+
+    const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
+
+    REQUIRE(array.grid.cells.size() == 2);
+    CHECK(array.grid.localPrecision == 300);
+    CHECK(std::get<cgm::DirectColor>(array.grid.cells.front()).red == 300);
+    CHECK(std::get<cgm::DirectColor>(array.grid.cells.back()).blue == 300);
+}
+
 TEST_CASE("Packed cell array rejects a mismatched row length", "[raster]")
 {
     std::istringstream stream;
