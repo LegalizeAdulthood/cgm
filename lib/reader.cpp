@@ -62,7 +62,9 @@ private:
     double clearReal(const ClearToken &token) const;
     ClearTextRealPrecision clearRealPrecision(const std::vector<ClearToken> &parameters) const;
     VdcType clearVdcType(const std::vector<ClearToken> &parameters);
-    Element clearPolyline(const std::vector<ClearToken> &parameters) const;
+    VdcPointList clearPointList(const std::vector<ClearToken> &parameters, std::size_t minimum) const;
+    static std::size_t minimumPrimitivePoints(int id);
+    Element pointPrimitive(int id, VdcPointList points) const;
     template<typename Coordinate, typename ReadCoordinate>
     std::vector<Point<Coordinate>> clearPoints(const std::vector<ClearToken> &parameters,
         ReadCoordinate readCoordinate) const;
@@ -78,10 +80,10 @@ private:
     BinaryRealPrecision binaryRealPrecision(const std::vector<std::uint8_t> &data) const;
     VdcType binaryVdcType(const std::vector<std::uint8_t> &data);
     VdcIntegerPrecision binaryVdcIntegerPrecision(const std::vector<std::uint8_t> &data);
-    Element binaryPolyline(const std::vector<std::uint8_t> &data) const;
+    VdcPointList binaryPointList(const std::vector<std::uint8_t> &data, std::size_t minimum) const;
     template<typename Coordinate, typename ReadCoordinate>
-    std::vector<Point<Coordinate>> binaryPolylinePoints(std::size_t dataSize,
-        int coordinateWidth, ReadCoordinate readCoordinate) const;
+    std::vector<Point<Coordinate>> binaryPoints(std::size_t dataSize,
+        int coordinateWidth, std::size_t minimum, ReadCoordinate readCoordinate) const;
     RealVdcCoordinate binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
         std::size_t &position) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
@@ -323,8 +325,8 @@ Element StreamReader::nextClear()
             return VdcRealPrecision{m_clearVdcRealPrecision};
         }
     }
-    if (m_element->elementClass == 4 && id == PolyLine)
-        return clearPolyline(parameters);
+    if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
+        return pointPrimitive(id, clearPointList(parameters, minimumPrimitivePoints(id)));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 
@@ -456,21 +458,39 @@ std::vector<Point<Coordinate>> StreamReader::clearPoints(const std::vector<Clear
     return points;
 }
 
-Element StreamReader::clearPolyline(const std::vector<ClearToken> &parameters) const
+VdcPointList StreamReader::clearPointList(const std::vector<ClearToken> &parameters,
+    std::size_t minimum) const
 {
+    VdcPointList points;
     if (m_vdcType == VdcType::Real)
     {
-        RealPolyline polyline{clearPoints<RealVdcCoordinate>(parameters,
-            [this](const ClearToken &token) { return clearRealVdcCoordinate(token); })};
-        if (polyline.points.size() < 2)
-            fail(ReadErrorKind::Malformed, "A polyline requires at least two points");
-        return polyline;
+        points = clearPoints<RealVdcCoordinate>(parameters,
+            [this](const ClearToken &token) { return clearRealVdcCoordinate(token); });
     }
-    IntegerPolyline polyline{clearPoints<std::int64_t>(parameters,
-        [this](const ClearToken &token) { return clearVdcCoordinate(token); })};
-    if (polyline.points.size() < 2)
-        fail(ReadErrorKind::Malformed, "A polyline requires at least two points");
-    return polyline;
+    else
+    {
+        points = clearPoints<std::int64_t>(parameters,
+            [this](const ClearToken &token) { return clearVdcCoordinate(token); });
+    }
+    if (std::visit([](const auto &values) { return values.size(); }, points) < minimum)
+        fail(ReadErrorKind::Malformed, "Too few points in clear-text point list");
+    return points;
+}
+
+std::size_t StreamReader::minimumPrimitivePoints(int id)
+{
+    return id == PolyMarker ? 1 : id == PolyLine ? 2 : 3;
+}
+
+Element StreamReader::pointPrimitive(int id, VdcPointList points) const
+{
+    if (id == PolyMarker)
+        return Polymarker{std::move(points)};
+    if (id == C_Polygon)
+        return Polygon{std::move(points)};
+    if (m_vdcType == VdcType::Real)
+        return RealPolyline{std::get<std::vector<RealVdcPoint>>(std::move(points))};
+    return IntegerPolyline{std::get<std::vector<Point<std::int64_t>>>(std::move(points))};
 }
 
 MetafileElementList StreamReader::clearElementList(std::string_view names) const
@@ -682,12 +702,12 @@ VdcIntegerPrecision StreamReader::binaryVdcIntegerPrecision(const std::vector<st
 }
 
 template<typename Coordinate, typename ReadCoordinate>
-std::vector<Point<Coordinate>> StreamReader::binaryPolylinePoints(std::size_t dataSize,
-    int coordinateWidth, ReadCoordinate readCoordinate) const
+std::vector<Point<Coordinate>> StreamReader::binaryPoints(std::size_t dataSize,
+    int coordinateWidth, std::size_t minimum, ReadCoordinate readCoordinate) const
 {
     const std::size_t pairSize = static_cast<std::size_t>(2 * (coordinateWidth / 8));
-    if (dataSize < 2 * pairSize || dataSize % pairSize != 0)
-        fail(ReadErrorKind::Malformed, "Invalid binary polyline point count");
+    if (dataSize / pairSize < minimum || dataSize % pairSize != 0)
+        fail(ReadErrorKind::Malformed, "Invalid binary point list size");
 
     std::vector<Point<Coordinate>> points;
     points.reserve(dataSize / pairSize);
@@ -697,16 +717,16 @@ std::vector<Point<Coordinate>> StreamReader::binaryPolylinePoints(std::size_t da
     return points;
 }
 
-Element StreamReader::binaryPolyline(const std::vector<std::uint8_t> &data) const
+VdcPointList StreamReader::binaryPointList(const std::vector<std::uint8_t> &data, std::size_t minimum) const
 {
     if (m_vdcType == VdcType::Real)
     {
         const int width = m_vdcRealPrecision.exponentOrWholeWidth + m_vdcRealPrecision.fractionWidth;
-        return RealPolyline{binaryPolylinePoints<RealVdcCoordinate>(data.size(), width,
-            [this, &data](std::size_t &position) { return binaryRealVdcCoordinate(data, position); })};
+        return binaryPoints<RealVdcCoordinate>(data.size(), width, minimum,
+            [this, &data](std::size_t &position) { return binaryRealVdcCoordinate(data, position); });
     }
-    return IntegerPolyline{binaryPolylinePoints<std::int64_t>(data.size(), m_vdcIntegerWidth,
-        [this, &data](std::size_t &position) { return binaryInteger(data, position, m_vdcIntegerWidth); })};
+    return binaryPoints<std::int64_t>(data.size(), m_vdcIntegerWidth, minimum,
+        [this, &data](std::size_t &position) { return binaryInteger(data, position, m_vdcIntegerWidth); });
 }
 
 RealVdcCoordinate StreamReader::binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
@@ -889,8 +909,8 @@ Element StreamReader::nextBinary()
             return VdcRealPrecision{m_vdcRealPrecision};
         }
     }
-    if (m_element->elementClass == 4 && id == PolyLine)
-        return binaryPolyline(data);
+    if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
+        return pointPrimitive(id, binaryPointList(data, minimumPrimitivePoints(id)));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 

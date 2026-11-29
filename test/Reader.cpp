@@ -1017,4 +1017,75 @@ TEST_CASE("Clear-text real VDC polylines round trip through writer and reader", 
     CHECK_FALSE(reader->next());
 }
 
+
+TEST_CASE("Readers deliver marker and polygon lists on both VDC types", "[reader][vdc]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    const bool polygon = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    const std::string prefix = binary ? (real ? binaryRealPicture : binaryPicturePrefix)
+                                     : (real ? clearRealPicture : clearPicturePrefix);
+    std::string parameters;
+    const int count = polygon ? 3 : 1;
+    for (int i = 0; i < count; ++i)
+    {
+        if (binary)
+            parameters += real ? "\x00\x00\x40\x00\x00\x00\xc0\x00"s : "\x00\x01\xff\xfe"s;
+        else
+            parameters += real ? " (0.25,0.75)" : " (1,-2)";
+    }
+    const std::string command = binary ? shortBinaryCommand(4, polygon ? 7 : 3, parameters)
+        : (polygon ? "POLYGON" : "MARKER") + parameters + ';';
+    std::istringstream stream(prefix + command);
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, real ? 6 : 5);
+
+    const cgm::Element element = reader->next().value();
+
+    const cgm::VdcPointList &points = polygon ? std::get<cgm::Polygon>(element).points
+                                               : std::get<cgm::Polymarker>(element).points;
+    if (real)
+    {
+        const std::vector<cgm::RealVdcPoint> &coordinates = std::get<std::vector<cgm::RealVdcPoint>>(points);
+        REQUIRE(coordinates.size() == static_cast<std::size_t>(count));
+        for (const cgm::RealVdcPoint &point : coordinates)
+        {
+            checkRealCoordinate(point.x, binary ? cgm::RealVdcCoordinate{cgm::FixedPointReal{0, 0x40000000}}
+                                                : cgm::RealVdcCoordinate{0.25});
+            checkRealCoordinate(point.y, binary ? cgm::RealVdcCoordinate{cgm::FixedPointReal{0, 0xc0000000}}
+                                                : cgm::RealVdcCoordinate{0.75});
+        }
+    }
+    else
+    {
+        const std::vector<cgm::Point<std::int64_t>> &coordinates =
+            std::get<std::vector<cgm::Point<std::int64_t>>>(points);
+        REQUIRE(coordinates.size() == static_cast<std::size_t>(count));
+        for (const cgm::Point<std::int64_t> &point : coordinates)
+            checkPoint(point, 1, -2);
+    }
+}
+
+TEST_CASE("Marker and polygon decoders reject too few or incomplete points", "[reader][vdc]")
+{
+    const auto fixture = GENERATE(table<cgm::Encoding, std::string>({
+        {cgm::Encoding::Binary, "\x40\x60"s},
+        {cgm::Encoding::Binary, "\x40\xe8"s + std::string(8, '\0')},
+        {cgm::Encoding::Binary, "\x40\x62\x00\x00"s},
+        {cgm::Encoding::ClearText, "MARKER;"},
+        {cgm::Encoding::ClearText, "POLYGON (0,0) (1,1);"},
+        {cgm::Encoding::ClearText, "MARKER (1);"}
+    }));
+    const cgm::Encoding encoding = std::get<0>(fixture);
+    const std::string &prefix = encoding == cgm::Encoding::Binary ? binaryPicturePrefix : clearPicturePrefix;
+    std::istringstream stream(prefix + std::get<1>(fixture));
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
 // VDC reader tests

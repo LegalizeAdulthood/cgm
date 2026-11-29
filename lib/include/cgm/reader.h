@@ -118,9 +118,22 @@ struct IntegerPolyline
     std::vector<Point<std::int64_t>> points;
 };
 
+using VdcPointList = std::variant<std::vector<Point<std::int64_t>>, std::vector<RealVdcPoint>>;
+
+struct Polymarker
+{
+    VdcPointList points;
+};
+
+struct Polygon
+{
+    VdcPointList points;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
-    GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline>;
+    GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
+    Polymarker, Polygon>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 
