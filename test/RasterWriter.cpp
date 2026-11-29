@@ -64,4 +64,38 @@ TEST_CASE_METHOD(RasterBinaryWriter, "Binary cell runs reject invalid counts wit
     CHECK(stream.str().empty());
 }
 
+using RasterClearWriter = WriterFixture<cgm::Encoding::ClearText>;
+
+TEST_CASE_METHOD(RasterClearWriter, "Clear-text cell arrays write flat RGB cells at their local limit", "[raster]")
+{
+    writer->colorSelectionMode(cgm::ColorMode::Direct);
+    const std::string prefix = stream.str();
+    const cgm::ColorGrid grid{2, 1, 300, {cgm::DirectColor{300, 20, 1}, cgm::DirectColor{1, 20, 300}}};
+
+    writer->cellArray({0, 0}, {2, 1}, {2, 0}, grid);
+
+    CHECK(stream.str() == prefix + "CellArray 0,0 2,1 2,0 2 1 300\n 300 20 1, 1 20 300;\n");
+}
+
+TEST_CASE_METHOD(RasterClearWriter, "Clear-text cell arrays write grouped rows with repeated end cells", "[raster]")
+{
+    const cgm::ColorRowGrid grid{3, 2, 7, {
+        {cgm::ColorIndex{1}, cgm::ColorIndex{2}}, {cgm::ColorIndex{3}}}};
+
+    writer->cellArrayRows({0, 0}, {3, 2}, {3, 0}, grid);
+
+    CHECK(stream.str() == "CellArray 0,0 3,2 3,0 3 2 7\n ( 1, 2)\n ( 3);\n");
+}
+
+TEST_CASE_METHOD(RasterClearWriter, "Clear-text cell arrays reject invalid grouped rows before writing", "[raster]")
+{
+    const std::vector<cgm::ColorValue> row = GENERATE(
+        std::vector<cgm::ColorValue>{}, (std::vector<cgm::ColorValue>{cgm::ColorIndex{1}, cgm::ColorIndex{2}}));
+    const cgm::ColorRowGrid grid{1, 1, 7, {row}};
+
+    CHECK_THROWS_AS(writer->cellArrayRows({0, 0}, {1, 1}, {1, 0}, grid), std::invalid_argument);
+
+    CHECK(stream.str().empty());
+}
+
 // Raster writer tests

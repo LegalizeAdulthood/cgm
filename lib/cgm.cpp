@@ -187,6 +187,11 @@ void MetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const C
     throw std::logic_error("Counted cell arrays are unsupported by this writer");
 }
 
+void MetafileWriter::cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid)
+{
+    throw std::logic_error("Grouped cell arrays are unsupported by this writer");
+}
+
 void MetafileWriter::cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid)
 {
     throw std::logic_error("Run-length cell arrays are unsupported by this writer");

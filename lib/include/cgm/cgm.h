@@ -200,9 +200,18 @@ struct ColorGrid
 {
     int columns;
     int rows;
-    // Zero inherits the active precision. Otherwise a binary value is a bit width.
+    // Zero inherits. Binary uses a bit width. Clear text uses a maximum value.
     std::uint32_t localPrecision;
     std::vector<ColorValue> cells;
+};
+
+struct ColorRowGrid
+{
+    int columns;
+    int rows;
+    std::uint32_t localPrecision;
+    // A short row repeats its final colour to fill the declared width.
+    std::vector<std::vector<ColorValue>> rowCells;
 };
 
 struct ColorRun
@@ -287,6 +296,7 @@ public:
     virtual void polygon(const std::vector<Point<int>> &points) = 0;
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);
     virtual void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid);
+    virtual void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid);
     virtual void cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid);
     virtual void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) = 0;
     virtual void lineType(int value) = 0;

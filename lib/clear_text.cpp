@@ -21,6 +21,7 @@
 #include "clear_text.h"
 #include "gkscore.h"
 #include "impl.h"
+#include "raster.h"
 
 static const char quoteChar = '"'; /* std. quote character: ' or " */
 static const int maxStrLen = 128;  /* max length of std. strings */
@@ -728,32 +729,98 @@ void ClearTextMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &point
     writeRealPoints(4, C_Polygon, points.data(), points.size());
 }
 
-void ClearTextMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors)
+std::uint32_t ClearTextMetafileWriter::rasterColorLimit(std::uint32_t localPrecision) const
 {
-    startElement(4, (int) Cell_Array);
+    if (localPrecision != 0)
+        return localPrecision;
+    return m_modes.color == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit;
+}
 
-    writeIntPoint(c1.x, c1.y);
-    writeIntPoint(c2.x, c2.y);
-    writeIntPoint(c3.x, c3.y);
-    writeSignedInt(nx);
-    writeSignedInt(ny);
-    writeSignedInt(colorPrecision);
+void ClearTextMetafileWriter::validateRasterGrid(const ColorGrid &grid) const
+{
+    if (gridCellCount(grid.columns, grid.rows) != grid.cells.size())
+        throw std::invalid_argument("Invalid raster dimensions or data");
+    for (const ColorValue &color : grid.cells)
+        validateRasterColor(color, rasterColorLimit(grid.localPrecision));
+}
 
-    for (int iy = 0; iy < ny; iy++)
+void ClearTextMetafileWriter::validateRasterRows(const ColorRowGrid &grid) const
+{
+    if (!gridCellCount(grid.columns, grid.rows) || grid.rowCells.size() != static_cast<std::size_t>(grid.rows))
+        throw std::invalid_argument("Invalid grouped cell array dimensions");
+    for (const std::vector<ColorValue> &row : grid.rowCells)
     {
-        finishLine();
-
-        for (int ix = 0; ix < nx; ix++)
-        {
-            const int c = colors[nx * iy + ix];
-            writeSignedInt(c);
-
-            if (ix < nx - 1)
-                appendBufferByte(',');
-        }
+        if (row.empty() || row.size() > static_cast<std::size_t>(grid.columns))
+            throw std::invalid_argument("Invalid grouped cell row length");
+        for (const ColorValue &color : row)
+            validateRasterColor(color, rasterColorLimit(grid.localPrecision));
     }
+}
 
+void ClearTextMetafileWriter::writeRasterDimensions(int columns, int rows, std::uint32_t localPrecision)
+{
+    writeSignedInt(columns);
+    writeSignedInt(rows);
+    writeUnsignedColorValue(localPrecision);
+}
+
+void ClearTextMetafileWriter::writeRasterRow(const ColorValue *cells, std::size_t count, bool grouped)
+{
+    finishLine();
+    if (grouped)
+        writeString(" (");
+    for (std::size_t column = 0; column < count; ++column)
+    {
+        if (column != 0)
+            appendBufferByte(',');
+        if (const ColorIndex *index = std::get_if<ColorIndex>(&cells[column]))
+            writeUnsignedColorValue(index->value);
+        else
+            writeDirectColor(std::get<DirectColor>(cells[column]));
+    }
+    if (grouped)
+        appendBufferByte(')');
+}
+
+void ClearTextMetafileWriter::writeIntegerCellOrigins(Point<int> p, Point<int> q, Point<int> r)
+{
+    requireVdcType(VdcType::Integer);
+    startElement(4, (int) Cell_Array);
+    for (Point<int> point : {p, q, r})
+        writeIntPoint(point.x, point.y);
+}
+
+void ClearTextMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid)
+{
+    validateRasterGrid(grid);
+    writeIntegerCellOrigins(p, q, r);
+    writeRasterDimensions(grid.columns, grid.rows, grid.localPrecision);
+    for (int row = 0; row < grid.rows; ++row)
+        writeRasterRow(grid.cells.data() + static_cast<std::size_t>(row) * grid.columns, grid.columns, false);
     flushElement();
+}
+
+void ClearTextMetafileWriter::cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid)
+{
+    validateRasterRows(grid);
+    writeIntegerCellOrigins(p, q, r);
+    writeRasterDimensions(grid.columns, grid.rows, grid.localPrecision);
+    for (const std::vector<ColorValue> &row : grid.rowCells)
+        writeRasterRow(row.data(), row.size(), true);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r,
+    int colorPrecision, int nx, int ny, const int *colors)
+{
+    const std::optional<std::size_t> count = gridCellCount(nx, ny);
+    if (!count || colors == nullptr || colorPrecision < 0)
+        throw std::invalid_argument("Invalid cell array dimensions or data");
+    ColorGrid grid{nx, ny, static_cast<std::uint32_t>(colorPrecision), {}};
+    grid.cells.reserve(*count);
+    for (std::size_t i = 0; i < *count; ++i)
+        grid.cells.emplace_back(ColorIndex{checkedColorValue(colors[i])});
+    cellArray(p, q, r, grid);
 }
 
 void ClearTextMetafileWriter::lineType(int value)
