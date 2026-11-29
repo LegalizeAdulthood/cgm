@@ -27,6 +27,7 @@ struct ClearToken
 {
     ClearKind kind;
     std::string text;
+    bool softSeparator;
 };
 
 class StreamReader final : public MetafileReader
@@ -45,7 +46,7 @@ private:
     Element nextClear();
     int readCharacter(bool consume);
     unsigned int peek();
-    void skipClearSpace();
+    bool skipClearSpace();
     ClearToken clearToken();
     std::string clearString(std::vector<ClearToken> &parameters) const;
     const ClearToken &clearOperand(const std::vector<ClearToken> &parameters,
@@ -54,12 +55,18 @@ private:
     ClearTextIntegerRange clearIntegerRange(const std::vector<ClearToken> &parameters) const;
     double clearReal(const ClearToken &token) const;
     ClearTextRealPrecision clearRealPrecision(const std::vector<ClearToken> &parameters) const;
+    VdcType clearVdcType(const std::vector<ClearToken> &parameters);
+    IntegerPolyline clearPolyline(const std::vector<ClearToken> &parameters) const;
+    std::int64_t clearVdcCoordinate(const ClearToken &token) const;
     MetafileElementList clearElementList(std::string_view names) const;
     std::int64_t binaryInteger(const std::vector<std::uint8_t> &data,
         std::size_t &position, int width) const;
     std::int64_t binarySingleInteger(const std::vector<std::uint8_t> &data, int width) const;
     BinaryIntegerPrecision binaryIntegerPrecision(const std::vector<std::uint8_t> &data) const;
     BinaryRealPrecision binaryRealPrecision(const std::vector<std::uint8_t> &data) const;
+    VdcType binaryVdcType(const std::vector<std::uint8_t> &data);
+    VdcIntegerPrecision binaryVdcIntegerPrecision(const std::vector<std::uint8_t> &data);
+    IntegerPolyline binaryPolyline(const std::vector<std::uint8_t> &data) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
     void validatePlacement() const;
     void requireDescriptor() const;
@@ -86,6 +93,9 @@ private:
     bool m_hasElementList = false;
     int m_integerWidth = 16;
     int m_indexWidth = 16;
+    VdcType m_vdcType = VdcType::Integer;
+    int m_vdcIntegerWidth = 16;
+    ClearTextIntegerRange m_vdcIntegerRange{-32767, 32767};
 };
 
 [[noreturn]] void StreamReader::fail(ReadErrorKind kind, const char *message) const
@@ -102,7 +112,7 @@ int StreamReader::readCharacter(bool consume)
     }
     catch (...)
     {
-        if (!m_stream.fail())
+        if (m_stream.good())
             throw;
     }
     if (m_stream.fail() || value == std::char_traits<char>::eof())
@@ -154,44 +164,51 @@ char upperAscii(unsigned int value)
     return static_cast<char>(value >= 'a' && value <= 'z' ? value - 'a' + 'A' : value);
 }
 
-void StreamReader::skipClearSpace()
+bool StreamReader::skipClearSpace()
 {
+    bool separated = false;
     for (;;)
     {
         const unsigned int value = peek();
-        if (isClearSpace(value) || isClearNull(value))
+        if (isClearNull(value))
             octet();
+        else if (isClearSpace(value))
+        {
+            octet();
+            separated = true;
+        }
         else if (value == '%')
         {
             octet();
             while (octet() != '%')
             {
             }
+            separated = true;
         }
         else
-            return;
+            return separated;
     }
 }
 
 ClearToken StreamReader::clearToken()
 {
-    skipClearSpace();
+    const bool separated = skipClearSpace();
     const unsigned int first = peek();
     switch (first)
     {
     case ';':
     case '/':
         octet();
-        return {ClearKind::Terminator, {}};
+        return {ClearKind::Terminator, {}, separated};
     case ',':
         octet();
-        return {ClearKind::Comma, {}};
+        return {ClearKind::Comma, {}, separated};
     case '(':
         octet();
-        return {ClearKind::LeftParen, {}};
+        return {ClearKind::LeftParen, {}, separated};
     case ')':
         octet();
-        return {ClearKind::RightParen, {}};
+        return {ClearKind::RightParen, {}, separated};
     case '\'':
     case '"':
     {
@@ -203,7 +220,7 @@ ClearToken StreamReader::clearToken()
             if (value == first)
             {
                 if (peek() != first)
-                    return {ClearKind::String, std::move(text)};
+                    return {ClearKind::String, std::move(text), separated};
                 octet();
             }
             text.push_back(static_cast<char>(value));
@@ -220,7 +237,7 @@ ClearToken StreamReader::clearToken()
             if (!isClearNull(value))
                 text.push_back(upperAscii(value));
         }
-        return {ClearKind::Word, std::move(text)};
+        return {ClearKind::Word, std::move(text), separated};
     }
     }
 }
@@ -262,6 +279,8 @@ Element StreamReader::nextClear()
             return metafileVersion(clearInteger(parameters.front()));
         case MfDescrip:
             return MetafileDescription{clearString(parameters)};
+        case vdcType:
+            return clearVdcType(parameters);
         case IntPrec:
             return IntegerPrecision{clearIntegerRange(parameters)};
         case IndexPrec:
@@ -272,6 +291,13 @@ Element StreamReader::nextClear()
             return metafileElementList(clearElementList(clearString(parameters)));
         }
     }
+    if (m_element->elementClass == 3 && id == vdcIntPrec)
+    {
+        m_vdcIntegerRange = clearIntegerRange(parameters);
+        return VdcIntegerPrecision{m_vdcIntegerRange};
+    }
+    if (m_element->elementClass == 4 && id == PolyLine)
+        return clearPolyline(parameters);
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 
@@ -343,6 +369,58 @@ ClearTextRealPrecision StreamReader::clearRealPrecision(const std::vector<ClearT
     if (position != parameters.size() || minimum > maximum || digits < 1)
         fail(ReadErrorKind::Malformed, "Invalid clear-text real precision");
     return {minimum, maximum, digits};
+}
+
+VdcType StreamReader::clearVdcType(const std::vector<ClearToken> &parameters)
+{
+    if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected one clear-text VDC type");
+    if (parameters.front().text == "INTEGER")
+        m_vdcType = VdcType::Integer;
+    else if (parameters.front().text == "REAL")
+        m_vdcType = VdcType::Real;
+    else
+        fail(ReadErrorKind::Malformed, "Invalid clear-text VDC type");
+    return m_vdcType;
+}
+
+std::int64_t StreamReader::clearVdcCoordinate(const ClearToken &token) const
+{
+    const std::int64_t value = clearInteger(token);
+    if (value < m_vdcIntegerRange.minimum || value > m_vdcIntegerRange.maximum)
+        fail(ReadErrorKind::Malformed, "VDC coordinate is outside the declared range");
+    return value;
+}
+
+IntegerPolyline StreamReader::clearPolyline(const std::vector<ClearToken> &parameters) const
+{
+    if (m_vdcType != VdcType::Integer)
+        fail(ReadErrorKind::Unsupported, "Unsupported real VDC polyline");
+    IntegerPolyline polyline;
+    std::size_t position = 0;
+    while (position < parameters.size())
+    {
+        const bool comma = position != 0 && parameters[position].kind == ClearKind::Comma;
+        if (comma)
+            ++position;
+        if (position == parameters.size() || (!comma && !parameters[position].softSeparator))
+            fail(ReadErrorKind::Malformed, "Missing separator before polyline point");
+        const bool parenthesized = parameters[position].kind == ClearKind::LeftParen;
+        if (parenthesized)
+            ++position;
+        const std::int64_t x = clearVdcCoordinate(clearOperand(parameters, position, false));
+        const std::int64_t y = clearVdcCoordinate(clearOperand(parameters, position, true));
+        if (parenthesized)
+        {
+            if (position == parameters.size() || parameters[position].kind != ClearKind::RightParen)
+                fail(ReadErrorKind::Malformed, "Expected closing parenthesis after polyline point");
+            ++position;
+        }
+        polyline.points.push_back({x, y});
+    }
+    if (polyline.points.size() < 2)
+        fail(ReadErrorKind::Malformed, "A polyline requires at least two points");
+    return polyline;
 }
 
 MetafileElementList StreamReader::clearElementList(std::string_view names) const
@@ -448,6 +526,8 @@ BeginPicture StreamReader::beginPicture(std::string identifier)
 {
     requireDescriptor();
     m_phase = Phase::PictureDescriptor;
+    m_vdcIntegerWidth = 16;
+    m_vdcIntegerRange = {-32767, 32767};
     return BeginPicture{std::move(identifier)};
 }
 
@@ -522,6 +602,44 @@ BinaryRealPrecision StreamReader::binaryRealPrecision(const std::vector<std::uin
     if (position != data.size() || !isSupportedBinaryRealPrecision(format, exponent, fraction))
         fail(ReadErrorKind::Malformed, "Invalid binary real precision");
     return {format, static_cast<int>(exponent), static_cast<int>(fraction)};
+}
+
+VdcType StreamReader::binaryVdcType(const std::vector<std::uint8_t> &data)
+{
+    const std::int64_t type = binarySingleInteger(data, 16);
+    if (type != 0 && type != 1)
+        fail(ReadErrorKind::Malformed, "Invalid binary VDC type");
+    m_vdcType = static_cast<VdcType>(type);
+    return m_vdcType;
+}
+
+VdcIntegerPrecision StreamReader::binaryVdcIntegerPrecision(const std::vector<std::uint8_t> &data)
+{
+    const BinaryIntegerPrecision precision = binaryIntegerPrecision(data);
+    if (precision.width == 8)
+        fail(ReadErrorKind::Malformed, "Invalid binary VDC integer precision");
+    m_vdcIntegerWidth = precision.width;
+    return VdcIntegerPrecision{precision};
+}
+
+IntegerPolyline StreamReader::binaryPolyline(const std::vector<std::uint8_t> &data) const
+{
+    if (m_vdcType != VdcType::Integer)
+        fail(ReadErrorKind::Unsupported, "Unsupported real VDC polyline");
+    const std::size_t pairSize = static_cast<std::size_t>(2 * (m_vdcIntegerWidth / 8));
+    if (data.size() < 2 * pairSize || data.size() % pairSize != 0)
+        fail(ReadErrorKind::Malformed, "Invalid binary polyline point count");
+
+    IntegerPolyline polyline;
+    polyline.points.reserve(data.size() / pairSize);
+    std::size_t position = 0;
+    while (position < data.size())
+    {
+        const std::int64_t x = binaryInteger(data, position, m_vdcIntegerWidth);
+        const std::int64_t y = binaryInteger(data, position, m_vdcIntegerWidth);
+        polyline.points.push_back({x, y});
+    }
+    return polyline;
 }
 
 MetafileElementList StreamReader::binaryElementList(const std::vector<std::uint8_t> &data) const
@@ -643,6 +761,8 @@ Element StreamReader::nextBinary()
             return metafileVersion(binarySingleInteger(data, m_integerWidth));
         case MfDescrip:
             return MetafileDescription{binaryString(data)};
+        case vdcType:
+            return binaryVdcType(data);
         case IntPrec:
         {
             const BinaryIntegerPrecision precision = binaryIntegerPrecision(data);
@@ -661,6 +781,10 @@ Element StreamReader::nextBinary()
             return metafileElementList(binaryElementList(data));
         }
     }
+    if (m_element->elementClass == 3 && id == vdcIntPrec)
+        return binaryVdcIntegerPrecision(data);
+    if (m_element->elementClass == 4 && id == PolyLine)
+        return binaryPolyline(data);
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 

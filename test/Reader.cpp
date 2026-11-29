@@ -622,4 +622,184 @@ TEST_CASE("The reader rejects invalid general real precision declarations", "[re
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
 
-// Reader tests
+namespace
+{
+
+void checkPoint(const cgm::Point<std::int64_t> &point, std::int64_t x, std::int64_t y)
+{
+    CHECK(point.x == x);
+    CHECK(point.y == y);
+}
+
+const std::string binaryPicturePrefix = binaryBegin + binaryVersion + binaryList + binaryPicture + binaryBody;
+const std::string clearPicturePrefix = clearBegin + clearVersion + clearList + clearPicture + clearBody;
+
+}
+
+TEST_CASE("Binary polyline uses VDC width independently of general integer width", "[reader]")
+{
+    const auto fixture = GENERATE(table<int, std::string, std::int64_t>({
+        {16, "\x80\x00\x7f\xff\xff\xff\x00\x00"s, -32768},
+        {24, "\x80\x00\x00\x7f\xff\xff\xff\xff\xff\x00\x00\x00"s, -8388608},
+        {32, "\x80\x00\x00\x00\x7f\xff\xff\xff\xff\xff\xff\xff\x00\x00\x00\x00"s, INT32_MIN}
+    }));
+    const int width = std::get<0>(fixture);
+    std::istringstream stream(binaryBegin + "\x10\x82\x00\x08\x10\x62\x00\x00"s
+        + shortBinaryCommand(1, 1, "\x01"s)
+        + shortBinaryCommand(1, 11, "\x01\x00\x04\x00\x01"s)
+        + binaryPicture + binaryBody
+        + shortBinaryCommand(3, 1, positiveBinaryInteger(width, 8))
+        + shortBinaryCommand(4, 1, std::get<1>(fixture)));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 2);
+
+    const cgm::Element type = reader->next().value();
+    readElements(*reader, 4);
+    const cgm::Element precision = reader->next().value();
+    const cgm::Element element = reader->next().value();
+
+    CHECK(std::get<cgm::VdcType>(type) == cgm::VdcType::Integer);
+    CHECK(std::get<cgm::BinaryIntegerPrecision>(std::get<cgm::VdcIntegerPrecision>(precision).value).width
+        == width);
+    const std::vector<cgm::Point<std::int64_t>> &points = std::get<cgm::IntegerPolyline>(element).points;
+    REQUIRE(points.size() == 2);
+    checkPoint(points[0], std::get<2>(fixture), -std::get<2>(fixture) - 1);
+    checkPoint(points[1], -1, 0);
+}
+
+TEST_CASE("Clear-text polyline uses its VDC range and case-insensitive type", "[reader]")
+{
+    const std::string line = GENERATE("LINE (-90000,90000) (2 3);", "LINE -90000 90000, 2,3;");
+    std::istringstream stream(clearBegin + "VDCTYPE inT_e$ger; INTEGERPREC -3 3;"
+        + clearVersion + clearList + clearPicture + clearBody + "VDCINTEGERPREC -90000 90000;" + line);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    readElements(*reader, 1);
+
+    const cgm::Element type = reader->next().value();
+    readElements(*reader, 5);
+    const cgm::Element precision = reader->next().value();
+    const cgm::Element element = reader->next().value();
+
+    CHECK(std::get<cgm::VdcType>(type) == cgm::VdcType::Integer);
+    const cgm::ClearTextIntegerRange &range =
+        std::get<cgm::ClearTextIntegerRange>(std::get<cgm::VdcIntegerPrecision>(precision).value);
+    CHECK(range.minimum == -90000);
+    CHECK(range.maximum == 90000);
+    const std::vector<cgm::Point<std::int64_t>> &points = std::get<cgm::IntegerPolyline>(element).points;
+    REQUIRE(points.size() == 2);
+    checkPoint(points[0], -90000, 90000);
+    checkPoint(points[1], 2, 3);
+}
+
+TEST_CASE("Integer polylines reject incomplete pairs, out-of-range points and short lists", "[reader]")
+{
+    const auto fixture = GENERATE(table<cgm::Encoding, std::string>({
+        {cgm::Encoding::Binary, shortBinaryCommand(4, 1, std::string(6, '\0'))},
+        {cgm::Encoding::Binary, shortBinaryCommand(4, 1, std::string(4, '\0'))},
+        {cgm::Encoding::ClearText, "LINE (0,0) (1);"},
+        {cgm::Encoding::ClearText, "LINE 0,0 1,;"},
+        {cgm::Encoding::ClearText, "LINE 0,0;"},
+        {cgm::Encoding::ClearText, "LINE (0,0)(1,2);"},
+        {cgm::Encoding::ClearText, "LINE 0,0 32768,1;"}
+    }));
+    const cgm::Encoding encoding = std::get<0>(fixture);
+    const std::string &prefix = encoding == cgm::Encoding::Binary ? binaryPicturePrefix : clearPicturePrefix;
+    std::istringstream stream(prefix + std::get<1>(fixture));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Binary VDC integer precision rejects the general integer width of eight bits", "[reader]")
+{
+    std::istringstream stream(binaryPicturePrefix + "\x30\x22\x00\x08"s);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 5);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Each picture starts with the encoding's default VDC integer precision", "[reader]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    const std::string bytes = binary ?
+        binaryPicturePrefix + "\x30\x22\x00\x18"s + binaryEndPicture + binaryPicture + binaryBody
+            + "\x40\x28\xff\xff\x00\x00\x00\x02\x00\x03"s :
+        clearPicturePrefix + "VDCINTEGERPREC 0 10;" + clearEndPicture + clearPicture + clearBody + "LINE -1,0 2,3;";
+    std::istringstream stream(bytes);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 9);
+
+    const cgm::Element element = reader->next().value();
+
+    const std::vector<cgm::Point<std::int64_t>> &points = std::get<cgm::IntegerPolyline>(element).points;
+    REQUIRE(points.size() == 2);
+    checkPoint(points.front(), -1, 0);
+}
+
+TEST_CASE("The Annex B partition layout delivers all fifty integer polyline points", "[reader]")
+{
+    // ISO 8632-3 Annex B.5 specifies thirty points, then twenty.
+    std::string partitions = "\x40\x3f\x80\x78"s;
+    for (int i = 1; i <= 50; ++i)
+    {
+        if (i == 31)
+            partitions += "\x00\x50"s;
+        partitions += positiveBinaryInteger(i, 16) + positiveBinaryInteger(i + 1, 16);
+    }
+    std::istringstream stream(binaryPicturePrefix + partitions);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 5);
+
+    const cgm::Element element = reader->next().value();
+
+    const std::vector<cgm::Point<std::int64_t>> &points = std::get<cgm::IntegerPolyline>(element).points;
+    REQUIRE(points.size() == 50);
+    for (std::size_t i = 0; i < points.size(); ++i)
+        checkPoint(points[i], i + 1, i + 2);
+}
+
+TEST_CASE("The reader interoperates with the writer's integer polyline baseline", "[reader]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream bytes;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(bytes, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->metafileElementList({{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 1}, {1, 11}, {4, 1}});
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    writer->polyline({{-5, 1}, {2, 3}});
+    writer->endPicture();
+    writer->endMetafile();
+    std::istringstream stream(bytes.str());
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::Element element = reader->next().value();
+
+    const std::vector<cgm::Point<std::int64_t>> &points = std::get<cgm::IntegerPolyline>(element).points;
+    REQUIRE(points.size() == 2);
+    checkPoint(points[0], -5, 1);
+    checkPoint(points[1], 2, 3);
+    readElements(*reader, 2);
+    CHECK_FALSE(reader->next());
+}
+
+TEST_CASE("Clear-text polyline truncation keeps its error kind with stream exceptions", "[reader]")
+{
+    std::istringstream stream(clearPicturePrefix + "LINE 0,0 1,2");
+    stream.exceptions(std::ios::eofbit);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    readElements(*reader, 5);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Truncated);
+}

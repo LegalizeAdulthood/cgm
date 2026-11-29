@@ -98,12 +98,23 @@ struct GeneralRealPrecision
     RealPrecisionValue value;
 };
 
+struct VdcIntegerPrecision
+{
+    IntegerPrecisionValue value;
+};
+
+struct IntegerPolyline
+{
+    std::vector<Point<std::int64_t>> points;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
-    GeneralRealPrecision>;
+    GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 
+// Byte offset from the input start. Clear-text line and column are one-based.
 struct ReadLocation
 {
     std::size_t offset = 0;
@@ -126,6 +137,7 @@ class MetafileReader
 {
 public:
     virtual ~MetafileReader() = default;
+    // Includes EndMetafile, then returns nullopt. Read errors are terminal.
     virtual std::optional<Element> next() = 0;
 };
 
