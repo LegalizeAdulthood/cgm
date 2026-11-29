@@ -196,6 +196,15 @@ struct DirectColor
 
 using ColorValue = std::variant<ColorIndex, DirectColor>;
 
+struct ColorGrid
+{
+    int columns;
+    int rows;
+    // Zero inherits the active precision. Otherwise a binary value is a bit width.
+    std::uint32_t localPrecision;
+    std::vector<ColorValue> cells;
+};
+
 struct Color
 {
     float red;
@@ -263,6 +272,7 @@ public:
     virtual void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text);
     virtual void polygon(const std::vector<Point<int>> &points) = 0;
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);
+    virtual void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid);
     virtual void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) = 0;
     virtual void lineType(int value) = 0;
     virtual void lineWidth(float value) = 0;

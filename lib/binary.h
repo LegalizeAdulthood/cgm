@@ -63,6 +63,7 @@ public:
     void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text) override;
     void polygon(const std::vector<Point<int>> &points) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
+    void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
     void lineType(int value) override;
     void lineWidth(float value) override;
@@ -106,6 +107,12 @@ public:
     void colorTable(int startIndex, std::vector<Color> const &colors) override;
 
 private:
+    int rasterWidth(std::uint32_t localPrecision) const;
+    void validateRasterInteger(int value) const;
+    void writeCellHeader(Point<int> p, Point<int> q, Point<int> r, int columns, int rows,
+        std::uint32_t localPrecision, int representation);
+    void writePackedCellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid,
+        bool padFinalRow);
     void writeColorAttribute(int elementCode, const ColorValue &color);
     void writeDirectColor(DirectColor color);
     enum class Flush

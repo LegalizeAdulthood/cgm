@@ -23,6 +23,7 @@
 #include "binary.h"
 #include "gkscore.h"
 #include "impl.h"
+#include "raster.h"
 
 namespace cgm
 {
@@ -953,74 +954,87 @@ void BinaryMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)
     writeRealPoints(4, C_Polygon, points.data(), points.size());
 }
 
-void BinaryMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int> c3,
-    int colorPrecision, int nx, int ny, const int *colors)
+int BinaryMetafileWriter::rasterWidth(std::uint32_t localPrecision) const
 {
-    const int width = colorPrecision == 0 ? m_colorIndexPrecision : colorPrecision;
-    if (width != 1 && width != 2 && width != 4 && !isSupportedBinaryIntegerWidth(width))
+    if (localPrecision != 0 && !isRasterWidth(localPrecision))
+        throw std::invalid_argument("Unsupported binary local colour precision");
+    if (localPrecision != 0)
+        return static_cast<int>(localPrecision);
+    return m_modes.color == ColorMode::Indexed ? m_colorIndexPrecision : m_colorPrecision;
+}
+
+void BinaryMetafileWriter::validateRasterInteger(int value) const
+{
+    if (value >= signedIntegerLimit(m_intPrecision))
+        throw std::out_of_range("Raster operand exceeds the active integer precision");
+}
+
+void BinaryMetafileWriter::writeCellHeader(Point<int> p, Point<int> q, Point<int> r,
+    int columns, int rows, std::uint32_t localPrecision, int representation)
+{
+    requireVdcType(VdcType::Integer);
+    for (Point<int> point : {p, q, r})
     {
-        throw std::invalid_argument("Unsupported binary local colour index precision");
+        validateIntegerVdc(point.x);
+        validateIntegerVdc(point.y);
     }
-    if (nx <= 0 || ny <= 0 || colors == nullptr
-        || static_cast<std::size_t>(nx) > std::numeric_limits<std::size_t>::max() / ny)
-    {
-        throw std::invalid_argument("Invalid cell array dimensions or data");
-    }
-    const std::size_t count = static_cast<std::size_t>(nx) * ny;
-    const std::uint64_t limit = std::uint64_t{1} << width;
-    for (std::size_t i = 0; i < count; ++i)
-    {
-        if (colors[i] < 0 || static_cast<std::uint64_t>(colors[i]) >= limit)
-        {
-            throw std::out_of_range("Cell colour index exceeds its binary precision");
-        }
-    }
+    validateRasterInteger(columns);
+    validateRasterInteger(rows);
 
     startElement(4, (int) Cell_Array);
-    for (Point<int> corner : {c1, c2, c3})
+    for (Point<int> point : {p, q, r})
     {
-        writeVDCSignedInt(corner.x);
-        writeVDCSignedInt(corner.y);
+        writeVDCSignedInt(point.x);
+        writeVDCSignedInt(point.y);
     }
-    writeSignedInt(nx);
-    writeSignedInt(ny);
-    writeSignedInt(colorPrecision);
-    writeEnumeration(1);
-
-    const std::uint64_t rowBytes = (std::uint64_t{8} - 1 + static_cast<std::uint64_t>(nx) * width) / 8;
+    writeSignedInt(columns);
+    writeSignedInt(rows);
+    writeSignedInt(static_cast<int>(localPrecision));
+    writeEnumeration(representation);
     if (m_cmdIndex % 2 != 0)
         writeByte(0);
-    for (int row = 0; row < ny; ++row)
+}
+
+void BinaryMetafileWriter::writePackedCellArray(Point<int> p, Point<int> q, Point<int> r,
+    const ColorGrid &grid, bool padFinalRow)
+{
+    const int width = rasterWidth(grid.localPrecision);
+    if (gridCellCount(grid.columns, grid.rows) != grid.cells.size())
+        throw std::invalid_argument("Invalid cell array dimensions or data");
+    for (const ColorValue &color : grid.cells)
+        validateRasterColor(color, rasterLimit(width));
+
+    writeCellHeader(p, q, r, grid.columns, grid.rows, grid.localPrecision, 1);
+    RasterBitWriter bits([this](unsigned int octet) { writeByte(octet); });
+    std::size_t position = 0;
+    for (int row = 0; row < grid.rows; ++row)
     {
-        unsigned int octet = 0;
-        int remaining = 8;
-        for (int column = 0; column < nx; ++column)
-        {
-            const int index = *colors++;
-            if (width >= 8)
-            {
-                writeUnsignedInt(index, width);
-                continue;
-            }
-
-            remaining -= width;
-            octet |= static_cast<unsigned int>(index) << remaining;
-            if (remaining == 0)
-            {
-                writeByte(octet);
-                octet = 0;
-                remaining = 8;
-            }
-        }
-        if (remaining != 8)
-            writeByte(octet);
-        // Part 3 also permits the last row to use the full word-aligned length.
-        if (rowBytes % 2 != 0)
-            writeByte(0);
+        for (int column = 0; column < grid.columns; ++column)
+            bits.writeColor(grid.cells[position++], width);
+        bits.finishRow(padFinalRow || row != grid.rows - 1);
     }
-
     flushElement(Flush::Final);
     flushBuffer();
+}
+
+void BinaryMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid)
+{
+    writePackedCellArray(p, q, r, grid, false);
+}
+
+void BinaryMetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r,
+    int colorPrecision, int nx, int ny, const int *colors)
+{
+    const std::optional<std::size_t> count = gridCellCount(nx, ny);
+    if (!count || colors == nullptr || colorPrecision < 0)
+        throw std::invalid_argument("Invalid cell array dimensions or data");
+    ColorGrid grid{nx, ny, static_cast<std::uint32_t>(colorPrecision), {}};
+    grid.cells.reserve(*count);
+    for (std::size_t i = 0; i < *count; ++i)
+        grid.cells.emplace_back(ColorIndex{checkedColorValue(colors[i])});
+
+    // Part 3 also permits the last row to use the full word-aligned length.
+    writePackedCellArray(p, q, r, grid, true);
 }
 
 void BinaryMetafileWriter::lineType(int value)

@@ -182,6 +182,11 @@ void MetafileWriter::backgroundColor(DirectColor color)
     throw std::logic_error("Typed colour operands are unsupported by this writer");
 }
 
+void MetafileWriter::cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid)
+{
+    throw std::logic_error("Counted cell arrays are unsupported by this writer");
+}
+
 void MetafileWriter::lineColor(ColorValue color)
 {
     throw std::logic_error("Typed colour operands are unsupported by this writer");

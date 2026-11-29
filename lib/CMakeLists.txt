@@ -3,6 +3,7 @@ add_library(cgm
     include/cgm/reader.h
     reader.cpp
   reader_numeric.h
+    raster.h
     include/cgm/builder.h
     include/cgm/mows.h
     binary.h
