@@ -564,4 +564,62 @@ TEST_CASE("The reader rejects invalid integer precision declarations", "[reader]
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
 
+TEST_CASE("Binary real precision reads a fixed-width enumeration and active-width integers", "[reader]")
+{
+    const auto fixture = GENERATE(table<cgm::RealPrecision, int, int>({
+        {cgm::RealPrecision::Floating, 9, 23}, {cgm::RealPrecision::Floating, 12, 52},
+        {cgm::RealPrecision::Fixed, 16, 16}, {cgm::RealPrecision::Fixed, 32, 32}
+    }));
+    const int integerWidth = GENERATE(8, 24);
+    const cgm::RealPrecision format = std::get<0>(fixture);
+    const std::string data = positiveBinaryInteger(static_cast<int>(format), 16)
+        + positiveBinaryInteger(std::get<1>(fixture), integerWidth)
+        + positiveBinaryInteger(std::get<2>(fixture), integerWidth);
+    std::istringstream stream(binaryBegin
+        + shortBinaryCommand(1, 4, positiveBinaryInteger(integerWidth, 16))
+        + shortBinaryCommand(1, 5, data));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 2);
+
+    const cgm::Element element = reader->next().value();
+
+    const cgm::BinaryRealPrecision &precision =
+        std::get<cgm::BinaryRealPrecision>(std::get<cgm::GeneralRealPrecision>(element).value);
+    CHECK(precision.representation == format);
+    CHECK(precision.exponentOrWholeWidth == std::get<1>(fixture));
+    CHECK(precision.fractionWidth == std::get<2>(fixture));
+}
+
+TEST_CASE("Clear-text real precision retains range and decimal accuracy", "[reader]")
+{
+    std::istringstream stream(clearBegin + "REALPREC -1.25E+2, 75.5 7;");
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    readElements(*reader, 1);
+
+    const cgm::Element element = reader->next().value();
+
+    const cgm::ClearTextRealPrecision &precision =
+        std::get<cgm::ClearTextRealPrecision>(std::get<cgm::GeneralRealPrecision>(element).value);
+    CHECK(precision.minimum == Approx(-125));
+    CHECK(precision.maximum == Approx(75.5));
+    CHECK(precision.digits == 7);
+}
+
+TEST_CASE("The reader rejects invalid general real precision declarations", "[reader]")
+{
+    const auto fixture = GENERATE(table<cgm::Encoding, std::string>({
+        {cgm::Encoding::Binary, binaryBegin + "\x10\xa6\xff\xff\x00\x09\x00\x17"s},
+        {cgm::Encoding::Binary, binaryBegin + "\x10\xa6\x00\x01\x00\x10\x00\x20"s},
+        {cgm::Encoding::ClearText, clearBegin + "REALPREC 2.5 1.0 4;"},
+        {cgm::Encoding::ClearText, clearBegin + "REALPREC -1 1 -1;"}
+    }));
+    std::istringstream stream(std::get<1>(fixture));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, std::get<0>(fixture));
+    readElements(*reader, 1);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
 // Reader tests

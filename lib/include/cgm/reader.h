@@ -77,8 +77,30 @@ struct IndexPrecision
     IntegerPrecisionValue value;
 };
 
+struct BinaryRealPrecision
+{
+    RealPrecision representation;
+    int exponentOrWholeWidth;
+    int fractionWidth;
+};
+
+struct ClearTextRealPrecision
+{
+    double minimum;
+    double maximum;
+    std::int64_t digits;
+};
+
+using RealPrecisionValue = std::variant<BinaryRealPrecision, ClearTextRealPrecision>;
+
+struct GeneralRealPrecision
+{
+    RealPrecisionValue value;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
-    MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision>;
+    MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
+    GeneralRealPrecision>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

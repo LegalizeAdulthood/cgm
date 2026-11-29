@@ -470,11 +470,7 @@ void BinaryMetafileWriter::realPrecisionClearText(float minReal, float maxReal, 
 
 void BinaryMetafileWriter::realPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
 {
-    const bool fixed = prec == RealPrecision::Fixed
-        && ((expWidth == 16 && mantWidth == 16) || (expWidth == 32 && mantWidth == 32));
-    const bool floating = prec == RealPrecision::Floating
-        && ((expWidth == 9 && mantWidth == 23) || (expWidth == 12 && mantWidth == 52));
-    if (!fixed && !floating)
+    if (!isSupportedBinaryRealPrecision(prec, expWidth, mantWidth))
     {
         throw std::invalid_argument("Unsupported binary real precision");
     }

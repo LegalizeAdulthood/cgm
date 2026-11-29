@@ -153,6 +153,19 @@ std::optional<cgm::ElementId> clearTextElementId(std::string_view uppercaseName)
     return std::nullopt;
 }
 
+bool isSupportedBinaryRealPrecision(cgm::RealPrecision representation,
+    std::int64_t exponentOrWholeWidth, std::int64_t fractionWidth)
+{
+    if (representation == cgm::RealPrecision::Floating)
+    {
+        return (exponentOrWholeWidth == 9 && fractionWidth == 23)
+            || (exponentOrWholeWidth == 12 && fractionWidth == 52);
+    }
+    return representation == cgm::RealPrecision::Fixed
+        && ((exponentOrWholeWidth == 16 && fractionWidth == 16)
+            || (exponentOrWholeWidth == 32 && fractionWidth == 32));
+}
+
 const char *clearTextElementName(cgm::ElementId element)
 {
     if (element.elementClass < 0 || element.elementClass >= 8 || element.elementId <= 0

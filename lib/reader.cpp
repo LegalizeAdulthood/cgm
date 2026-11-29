@@ -52,11 +52,14 @@ private:
         std::size_t &position, bool separator) const;
     std::int64_t clearInteger(const ClearToken &token) const;
     ClearTextIntegerRange clearIntegerRange(const std::vector<ClearToken> &parameters) const;
+    double clearReal(const ClearToken &token) const;
+    ClearTextRealPrecision clearRealPrecision(const std::vector<ClearToken> &parameters) const;
     MetafileElementList clearElementList(std::string_view names) const;
     std::int64_t binaryInteger(const std::vector<std::uint8_t> &data,
         std::size_t &position, int width) const;
     std::int64_t binarySingleInteger(const std::vector<std::uint8_t> &data, int width) const;
     BinaryIntegerPrecision binaryIntegerPrecision(const std::vector<std::uint8_t> &data) const;
+    BinaryRealPrecision binaryRealPrecision(const std::vector<std::uint8_t> &data) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
     void validatePlacement() const;
     void requireDescriptor() const;
@@ -263,6 +266,8 @@ Element StreamReader::nextClear()
             return IntegerPrecision{clearIntegerRange(parameters)};
         case IndexPrec:
             return IndexPrecision{clearIntegerRange(parameters)};
+        case RealPrec:
+            return GeneralRealPrecision{clearRealPrecision(parameters)};
         case MfElList:
             return metafileElementList(clearElementList(clearString(parameters)));
         }
@@ -315,6 +320,29 @@ ClearTextIntegerRange StreamReader::clearIntegerRange(const std::vector<ClearTok
     if (position != parameters.size() || minimum > maximum)
         fail(ReadErrorKind::Malformed, "Invalid clear-text integer range");
     return {minimum, maximum};
+}
+
+double StreamReader::clearReal(const ClearToken &token) const
+{
+    try
+    {
+        return detail::clearReal(token.text);
+    }
+    catch (const std::invalid_argument &)
+    {
+        fail(ReadErrorKind::Malformed, "Invalid clear-text real");
+    }
+}
+
+ClearTextRealPrecision StreamReader::clearRealPrecision(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const double minimum = clearReal(clearOperand(parameters, position, false));
+    const double maximum = clearReal(clearOperand(parameters, position, true));
+    const std::int64_t digits = clearInteger(clearOperand(parameters, position, true));
+    if (position != parameters.size() || minimum > maximum || digits < 1)
+        fail(ReadErrorKind::Malformed, "Invalid clear-text real precision");
+    return {minimum, maximum, digits};
 }
 
 MetafileElementList StreamReader::clearElementList(std::string_view names) const
@@ -484,6 +512,18 @@ BinaryIntegerPrecision StreamReader::binaryIntegerPrecision(const std::vector<st
     return {static_cast<int>(width)};
 }
 
+BinaryRealPrecision StreamReader::binaryRealPrecision(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t representation = binaryInteger(data, position, 16);
+    const std::int64_t exponent = binaryInteger(data, position, m_integerWidth);
+    const std::int64_t fraction = binaryInteger(data, position, m_integerWidth);
+    const RealPrecision format = static_cast<RealPrecision>(representation);
+    if (position != data.size() || !isSupportedBinaryRealPrecision(format, exponent, fraction))
+        fail(ReadErrorKind::Malformed, "Invalid binary real precision");
+    return {format, static_cast<int>(exponent), static_cast<int>(fraction)};
+}
+
 MetafileElementList StreamReader::binaryElementList(const std::vector<std::uint8_t> &data) const
 {
     std::size_t position = 0;
@@ -615,6 +655,8 @@ Element StreamReader::nextBinary()
             m_indexWidth = precision.width;
             return IndexPrecision{precision};
         }
+        case RealPrec:
+            return GeneralRealPrecision{binaryRealPrecision(data)};
         case MfElList:
             return metafileElementList(binaryElementList(data));
         }
