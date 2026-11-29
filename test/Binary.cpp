@@ -1484,6 +1484,51 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary VDC precision resets for a new pic
     requireOutput(expected);
 }
 
+
+TEST_CASE("Writers preserve the direction of real VDC rectangle corners", "[vdc]")
+{
+    using namespace std::string_literals;
+    const bool binary = GENERATE(false, true);
+    const bool extent = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(stream, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    writer->vdcType(cgm::VdcType::Real);
+    const std::string prefix = stream.str();
+
+    if (extent)
+        writer->vdcExtentReal({0.875, 0.75}, {0.25, 0.125});
+    else
+        writer->clipRectangleReal({0.875, 0.75}, {0.25, 0.125});
+
+    const std::string expected = binary
+        ? (extent ? "\x20\xd0"s : "\x30\xb0"s) + "\0\0\xe0\0\0\0\xc0\0\0\0\x40\0\0\0\x20\0"s
+        : (extent ? "VDCExt "s : "ClipRect "s) + "0.875,0.75 0.25,0.125;\n";
+    CHECK(stream.str() == prefix + expected);
+}
+
+TEST_CASE("Writers reject rectangle coordinate types that conflict with VDC TYPE", "[vdc]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool extent = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->vdcType(real ? cgm::VdcType::Real : cgm::VdcType::Integer);
+    const std::string before = stream.str();
+
+    if (extent && real)
+        CHECK_THROWS_AS(writer->vdcExtent(0, 0, 1, 1), std::logic_error);
+    else if (extent)
+        CHECK_THROWS_AS(writer->vdcExtentReal({0.0, 0.0}, {1.0, 1.0}), std::logic_error);
+    else if (real)
+        CHECK_THROWS_AS(writer->clipRectangle(0, 0, 1, 1), std::logic_error);
+    else
+        CHECK_THROWS_AS(writer->clipRectangleReal({0.0, 0.0}, {1.0, 1.0}), std::logic_error);
+
+    CHECK(stream.str() == before);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes clip rectangle", "[binary]")
 {
     writer->clipRectangle(10, 20, 32, 64);

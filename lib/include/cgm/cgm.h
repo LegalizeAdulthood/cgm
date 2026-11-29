@@ -206,12 +206,14 @@ public:
     virtual void lineWidthSpecificationMode(SpecificationMode mode) = 0;
     virtual void markerSizeSpecificationMode(SpecificationMode mode) = 0;
     virtual void vdcExtent(int llx, int lly, int urx, int ury) = 0;
+    virtual void vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void backgroundColor(int red, int green, int blue) = 0;
     virtual void vdcIntegerPrecisionClearText(int min, int max) = 0;
     virtual void vdcIntegerPrecisionBinary(int value) = 0;
     virtual void vdcRealPrecisionClearText(double minimum, double maximum, int digits);
     virtual void vdcRealPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth);
     virtual void clipRectangle(int llx, int lly, int urx, int ury) = 0;
+    virtual void clipRectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void clipIndicator(bool enabled) = 0;
     virtual void polyline(const std::vector<Point<int>> &points) = 0;
     virtual void polylineReal(const std::vector<RealVdcPoint> &points);

@@ -40,11 +40,13 @@ public:
     void lineWidthSpecificationMode(SpecificationMode mode) override;
     void markerSizeSpecificationMode(SpecificationMode mode) override;
     void vdcExtent(int llx, int lly, int urx, int ury) override;
+    void vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void backgroundColor(int red, int green, int blue) override;
     void vdcIntegerPrecisionClearText(int min, int max) override;
     void vdcRealPrecisionClearText(double minimum, double maximum, int digits) override;
     void vdcIntegerPrecisionBinary(int value) override;
     void clipRectangle(int llx, int lly, int urx, int ury) override;
+    void clipRectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void clipIndicator(bool enabled) override;
     void polyline(const std::vector<Point<int>> &points) override;
     void polylineReal(const std::vector<RealVdcPoint> &points) override;

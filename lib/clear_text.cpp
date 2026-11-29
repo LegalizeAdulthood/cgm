@@ -509,12 +509,14 @@ void ClearTextMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode
 
 void ClearTextMetafileWriter::vdcExtent(int llx, int lly, int urx, int ury)
 {
-    startElement(2, (int) cgm_class_2::vdcExtent);
+    const Point<int> corners[]{{llx, lly}, {urx, ury}};
+    writeIntegerPoints(2, cgm_class_2::vdcExtent, corners, 2);
+}
 
-    writeIntPoint(llx, lly);
-    writeIntPoint(urx, ury);
-
-    flushElement();
+void ClearTextMetafileWriter::vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    const RealVdcPoint corners[]{first, second};
+    writeRealPoints(2, cgm_class_2::vdcExtent, corners, 2);
 }
 
 void ClearTextMetafileWriter::backgroundColor(int red, int green, int blue)
@@ -561,12 +563,14 @@ void ClearTextMetafileWriter::vdcIntegerPrecisionBinary(int value)
 
 void ClearTextMetafileWriter::clipRectangle(int llx, int lly, int urx, int ury)
 {
-    startElement(3, (int) ClipRect);
+    const Point<int> corners[]{{llx, lly}, {urx, ury}};
+    writeIntegerPoints(3, ClipRect, corners, 2);
+}
 
-    writeIntPoint(llx, lly);
-    writeIntPoint(urx, ury);
-
-    flushElement();
+void ClearTextMetafileWriter::clipRectangleReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    const RealVdcPoint corners[]{first, second};
+    writeRealPoints(3, ClipRect, corners, 2);
 }
 
 void ClearTextMetafileWriter::clipIndicator(bool enabled)

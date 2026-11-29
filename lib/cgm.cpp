@@ -102,6 +102,16 @@ void MetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)
     throw std::logic_error("Real VDC polygon is unsupported by this writer");
 }
 
+void MetafileWriter::vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    throw std::logic_error("Real VDC rectangles are unsupported by this writer");
+}
+
+void MetafileWriter::clipRectangleReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    throw std::logic_error("Real VDC rectangles are unsupported by this writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

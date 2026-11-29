@@ -702,15 +702,14 @@ void BinaryMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode)
 
 void BinaryMetafileWriter::vdcExtent(int llx, int lly, int urx, int ury)
 {
-    startElement(2, (int) cgm_class_2::vdcExtent);
+    const Point<int> corners[]{{llx, lly}, {urx, ury}};
+    writeIntegerPoints(2, cgm_class_2::vdcExtent, corners, 2);
+}
 
-    writeVDCSignedInt(llx);
-    writeVDCSignedInt(lly);
-    writeVDCSignedInt(urx);
-    writeVDCSignedInt(ury);
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    const RealVdcPoint corners[]{first, second};
+    writeRealPoints(2, cgm_class_2::vdcExtent, corners, 2);
 }
 
 void BinaryMetafileWriter::backgroundColor(int red, int green, int blue)
@@ -755,15 +754,14 @@ void BinaryMetafileWriter::vdcRealPrecisionBinary(RealPrecision prec, int expWid
 
 void BinaryMetafileWriter::clipRectangle(int llx, int lly, int urx, int ury)
 {
-    startElement(3, (int) ClipRect);
+    const Point<int> corners[]{{llx, lly}, {urx, ury}};
+    writeIntegerPoints(3, ClipRect, corners, 2);
+}
 
-    writeVDCSignedInt(llx);
-    writeVDCSignedInt(lly);
-    writeVDCSignedInt(urx);
-    writeVDCSignedInt(ury);
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::clipRectangleReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    const RealVdcPoint corners[]{first, second};
+    writeRealPoints(3, ClipRect, corners, 2);
 }
 
 void BinaryMetafileWriter::clipIndicator(bool enabled)
