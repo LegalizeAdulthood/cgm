@@ -9,6 +9,7 @@ add_executable(test-cgm
     PictureReader.cpp
     PictureWriter.cpp
     StringWriter.cpp
+    TextReader.cpp
     ElementListReader.cpp
     ReaderFixture.h
     WriterFixture.h

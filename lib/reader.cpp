@@ -51,6 +51,12 @@ public:
 private:
     Element nextBinary();
     Element nextClear();
+    TextElement clearText(const std::vector<ClearToken> &parameters) const;
+    TextElement binaryText(const std::vector<std::uint8_t> &data) const;
+    void clearPointSeparator(const std::vector<ClearToken> &parameters, std::size_t &position) const;
+    template<typename Coordinate, typename ReadCoordinate>
+    Point<Coordinate> clearPoint(const std::vector<ClearToken> &parameters, std::size_t &position,
+        ReadCoordinate readCoordinate) const;
     int readCharacter(bool consume);
     unsigned int peek();
     bool skipClearSpace();
@@ -113,6 +119,7 @@ private:
     MetafileElementList metafileElementList(MetafileElementList list);
     unsigned int octet();
     std::string binaryString(const std::vector<std::uint8_t> &data) const;
+    std::string binaryString(const std::vector<std::uint8_t> &data, std::size_t &position) const;
     unsigned int binaryWord();
     [[noreturn]] void fail(ReadErrorKind kind, const char *message) const;
 
@@ -373,6 +380,8 @@ Element StreamReader::nextClear()
             return VdcRealPrecision{m_clearVdcRealPrecision};
         }
     }
+    if (m_element->elementClass == 4 && id == Text)
+        return clearText(parameters);
     if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
         return pointPrimitive(id, clearPointList(parameters, minimumPrimitivePoints(id)));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
@@ -484,26 +493,55 @@ std::vector<Point<Coordinate>> StreamReader::clearPoints(const std::vector<Clear
     std::vector<Point<Coordinate>> points;
     std::size_t position = 0;
     while (position < parameters.size())
-    {
-        const bool comma = position != 0 && parameters[position].kind == ClearKind::Comma;
-        if (comma)
-            ++position;
-        if (position == parameters.size() || (!comma && !parameters[position].softSeparator))
-            fail(ReadErrorKind::Malformed, "Missing separator before VDC point");
-        const bool parenthesized = parameters[position].kind == ClearKind::LeftParen;
-        if (parenthesized)
-            ++position;
-        const Coordinate x = readCoordinate(clearOperand(parameters, position, false));
-        const Coordinate y = readCoordinate(clearOperand(parameters, position, true));
-        if (parenthesized)
-        {
-            if (position == parameters.size() || parameters[position].kind != ClearKind::RightParen)
-                fail(ReadErrorKind::Malformed, "Expected closing parenthesis after VDC point");
-            ++position;
-        }
-        points.push_back({x, y});
-    }
+        points.push_back(clearPoint<Coordinate>(parameters, position, readCoordinate));
     return points;
+}
+
+void StreamReader::clearPointSeparator(const std::vector<ClearToken> &parameters, std::size_t &position) const
+{
+    const bool comma = position != 0 && position < parameters.size() && parameters[position].kind == ClearKind::Comma;
+    if (comma)
+        ++position;
+    if (position == parameters.size() || (!comma && !parameters[position].softSeparator))
+        fail(ReadErrorKind::Malformed, "Missing clear-text separator");
+}
+
+template<typename Coordinate, typename ReadCoordinate>
+Point<Coordinate> StreamReader::clearPoint(const std::vector<ClearToken> &parameters, std::size_t &position,
+    ReadCoordinate readCoordinate) const
+{
+    clearPointSeparator(parameters, position);
+    const bool parenthesized = parameters[position].kind == ClearKind::LeftParen;
+    if (parenthesized)
+        ++position;
+    const Coordinate x = readCoordinate(clearOperand(parameters, position, false));
+    const Coordinate y = readCoordinate(clearOperand(parameters, position, true));
+    if (parenthesized)
+    {
+        if (position == parameters.size() || parameters[position].kind != ClearKind::RightParen)
+            fail(ReadErrorKind::Malformed, "Expected closing parenthesis after VDC point");
+        ++position;
+    }
+    return {x, y};
+}
+
+TextElement StreamReader::clearText(const std::vector<ClearToken> &parameters) const
+{
+    if (m_vdcType != VdcType::Integer)
+        fail(ReadErrorKind::Unsupported, "Unsupported real VDC TEXT position");
+    std::size_t position = 0;
+    const Point<std::int64_t> point = clearPoint<std::int64_t>(parameters, position,
+        [this](const ClearToken &token) { return clearVdcCoordinate(token); });
+
+    clearPointSeparator(parameters, position);
+    const std::string &flag = clearOperand(parameters, position, false).text;
+    if (flag != "FINAL" && flag != "NOTFINAL")
+        fail(ReadErrorKind::Malformed, "Invalid TEXT finality");
+    if (position < parameters.size() && parameters[position].kind == ClearKind::Comma)
+        ++position;
+    if (parameters.size() - position != 1 || parameters[position].kind != ClearKind::String)
+        fail(ReadErrorKind::Malformed, "Expected a quoted TEXT string");
+    return {point, flag == "FINAL" ? TextFlag::Final : TextFlag::NotFinal, parameters[position].text};
 }
 
 VdcPointList StreamReader::clearPointList(const std::vector<ClearToken> &parameters,
@@ -1023,11 +1061,19 @@ MetafileElementList StreamReader::binaryElementList(const std::vector<std::uint8
 
 std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data) const
 {
-    if (data.empty())
+    std::size_t position = 0;
+    std::string value = binaryString(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected data after binary string");
+    return value;
+}
+
+std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data, std::size_t &position) const
+{
+    if (position == data.size())
         fail(ReadErrorKind::Malformed, "Missing binary string length");
 
-    std::size_t position = 1;
-    unsigned int count = data.front();
+    unsigned int count = data[position++];
     std::string value;
     bool continued = count == 255;
     do
@@ -1046,9 +1092,23 @@ std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data) co
         value.append(reinterpret_cast<const char *>(data.data() + position), count);
         position += count;
     } while (continued);
-    if (position != data.size())
-        fail(ReadErrorKind::Malformed, "Unexpected data after binary string");
     return value;
+}
+
+TextElement StreamReader::binaryText(const std::vector<std::uint8_t> &data) const
+{
+    if (m_vdcType != VdcType::Integer)
+        fail(ReadErrorKind::Unsupported, "Unsupported real VDC TEXT position");
+    std::size_t position = 0;
+    const Point<std::int64_t> point{binaryInteger(data, position, m_vdcIntegerWidth),
+        binaryInteger(data, position, m_vdcIntegerWidth)};
+    const std::int64_t flag = binaryInteger(data, position, 16);
+    if (flag != 0 && flag != 1)
+        fail(ReadErrorKind::Malformed, "Invalid binary TEXT finality");
+    std::string value = binaryString(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected data after TEXT string");
+    return {point, static_cast<TextFlag>(flag), std::move(value)};
 }
 
 std::optional<Element> StreamReader::next()
@@ -1174,6 +1234,8 @@ Element StreamReader::nextBinary()
             return VdcRealPrecision{m_vdcRealPrecision};
         }
     }
+    if (m_element->elementClass == 4 && id == Text)
+        return binaryText(data);
     if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
         return pointPrimitive(id, binaryPointList(data, minimumPrimitivePoints(id)));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");

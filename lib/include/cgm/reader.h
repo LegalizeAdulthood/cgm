@@ -177,10 +177,19 @@ struct AttributeSize
     NumericOperand value;
 };
 
+using VdcPoint = std::variant<Point<std::int64_t>, RealVdcPoint>;
+
+struct TextElement
+{
+    VdcPoint position;
+    TextFlag flag;
+    std::string text;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
-    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize>;
+    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 
