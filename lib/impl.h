@@ -18,7 +18,6 @@
 #define real_prec_exp	    16		    
 #define real_prec_fract	    16
 
-#define max_pwrs	    8
 #define cgmt_recl	    78
 #define max_buffer	    500
 

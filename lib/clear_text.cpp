@@ -1,4 +1,5 @@
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 
@@ -19,8 +20,6 @@
 #include "clear_text.h"
 #include "gkscore.h"
 #include "impl.h"
-
-static char digits[10] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' };
 
 static const char quoteChar = '"'; /* std. quote character: ' or " */
 static const int maxStrLen = 128;  /* max length of std. strings */
@@ -106,47 +105,11 @@ void ClearTextMetafileWriter::writeQuotedString(const char *cptr, int slen)
     appendBufferByte(quoteChar);
 }
 
-void ClearTextMetafileWriter::writeSignedInt(int xin)
+void ClearTextMetafileWriter::writeSignedInt(int value)
 {
-    static char buf[max_pwrs + 2];
-    int is_neg;
-
-    char* cptr = buf + max_pwrs + 1;
-    *cptr = '\0';
-
-    if (xin < 0)
-    {
-        is_neg = 1;
-        xin = -xin;
-    }
-    else
-        is_neg = 0;
-
-    if (xin == 0)
-    {
-        *--cptr = digits[0];
-
-        if ((int) (m_outputIndex + strlen(cptr)) < cgmt_recl)
-            appendBufferByte(' ');
-
-        writeString(cptr); /* all done */
-        return;
-    }
-
-    while (xin)
-    {
-        const int j = xin % 10;
-        *--cptr = digits[j];
-        xin /= 10;
-    }
-
-    if (is_neg)
-        *--cptr = '-';
-
-    if ((int) (m_outputIndex + strlen(cptr)) < cgmt_recl)
-        appendBufferByte(' ');
-
-    writeString(cptr);
+    char token[std::numeric_limits<int>::digits10 + 4];
+    snprintf(token, sizeof(token), " %d", value);
+    writeString(token);
 }
 
 /* Write a real variable */

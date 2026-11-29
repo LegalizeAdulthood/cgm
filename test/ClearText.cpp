@@ -3,6 +3,7 @@
 #include <catch2/catch.hpp>
 
 #include <array>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -120,6 +121,29 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes integer precision",
     writer->intPrecisionClearText(1, 32767);
 
     REQUIRE(stream.str() == "IntegerPrec 1 32767;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes integer precision across the signed range", "[clear-text][integer]")
+{
+    const int minimum = std::numeric_limits<int>::min();
+    const int maximum = std::numeric_limits<int>::max();
+
+    writer->intPrecisionClearText(minimum, maximum);
+
+    REQUIRE(stream.str() == "IntegerPrec -2147483648 2147483647;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text wraps an integer list between values", "[clear-text][integer]")
+{
+    const std::vector<int> cells(10, 1234567);
+    const std::string expected =
+        "CellArray 0,0 10,1 10,0 10 1 9999999\n"
+        " 1234567, 1234567, 1234567, 1234567, 1234567, 1234567, 1234567, 1234567,\n"
+        "    1234567, 1234567;\n";
+
+    writer->cellArray({0, 0}, {10, 1}, {10, 0}, 9999999, 10, 1, cells.data());
+
+    REQUIRE(stream.str() == expected);
 }
 
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes real precision", "[clear-text]")
