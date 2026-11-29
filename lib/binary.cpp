@@ -27,11 +27,6 @@
 namespace cgm
 {
 
-static bool isSupportedIntegerWidth(int width)
-{
-    return width == 8 || width == 16 || width == 24 || width == 32;
-}
-
 static std::int64_t signedIntegerLimit(int width)
 {
     return std::int64_t{1} << (width - 1);
@@ -449,7 +444,7 @@ void BinaryMetafileWriter::intPrecisionClearText(int min, int max)
 
 void BinaryMetafileWriter::intPrecisionBinary(int value)
 {
-    if (!isSupportedIntegerWidth(value))
+    if (!isSupportedBinaryIntegerWidth(value))
     {
         throw std::invalid_argument("Integer precision can only be 8, 16, 24, or 32.");
     }
@@ -498,7 +493,7 @@ void BinaryMetafileWriter::indexPrecisionClearText(int min, int max)
 
 void BinaryMetafileWriter::indexPrecisionBinary(int value)
 {
-    if (!isSupportedIntegerWidth(value))
+    if (!isSupportedBinaryIntegerWidth(value))
     {
         throw std::invalid_argument("Index precision can only be 8, 16, 24, or 32.");
     }
@@ -519,7 +514,7 @@ void BinaryMetafileWriter::colorPrecisionClearText(int max)
 
 void BinaryMetafileWriter::colorPrecisionBinary(int value)
 {
-    if (!isSupportedIntegerWidth(value))
+    if (!isSupportedBinaryIntegerWidth(value))
     {
         throw std::invalid_argument("Unsupported binary colour precision");
     }
@@ -540,7 +535,7 @@ void BinaryMetafileWriter::colorIndexPrecisionClearText(int max)
 
 void BinaryMetafileWriter::colorIndexPrecisionBinary(int value)
 {
-    if (!isSupportedIntegerWidth(value))
+    if (!isSupportedBinaryIntegerWidth(value))
     {
         throw std::invalid_argument("Color index precision must be 8, 16, 24, or 32");
     }
@@ -711,7 +706,7 @@ void BinaryMetafileWriter::vdcIntegerPrecisionClearText(int min, int max)
 
 void BinaryMetafileWriter::vdcIntegerPrecisionBinary(int value)
 {
-    if (!isSupportedIntegerWidth(value))
+    if (!isSupportedBinaryVdcIntegerWidth(value))
     {
         throw std::invalid_argument("Unsupported binary VDC integer precision");
     }
@@ -808,7 +803,7 @@ void BinaryMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int> c3
     int colorPrecision, int nx, int ny, const int *colors)
 {
     const int width = colorPrecision == 0 ? m_colorIndexPrecision : colorPrecision;
-    if (width != 1 && width != 2 && width != 4 && !isSupportedIntegerWidth(width))
+    if (width != 1 && width != 2 && width != 4 && !isSupportedBinaryIntegerWidth(width))
     {
         throw std::invalid_argument("Unsupported binary local colour index precision");
     }

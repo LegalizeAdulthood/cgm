@@ -147,5 +147,7 @@ extern const char *const *const cgmt_cptr[8];
 extern const std::vector<cgm::ElementId> element_list;
 const char *clearTextElementName(cgm::ElementId element);
 std::optional<cgm::ElementId> clearTextElementId(std::string_view uppercaseName);
+bool isSupportedBinaryIntegerWidth(std::int64_t width);
+bool isSupportedBinaryVdcIntegerWidth(std::int64_t width);
 bool isSupportedBinaryRealPrecision(cgm::RealPrecision representation,
     std::int64_t exponentOrWholeWidth, std::int64_t fractionWidth);

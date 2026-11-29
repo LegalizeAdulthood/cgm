@@ -153,6 +153,16 @@ std::optional<cgm::ElementId> clearTextElementId(std::string_view uppercaseName)
     return std::nullopt;
 }
 
+bool isSupportedBinaryVdcIntegerWidth(std::int64_t width)
+{
+    return width == 16 || width == 24 || width == 32;
+}
+
+bool isSupportedBinaryIntegerWidth(std::int64_t width)
+{
+    return width == 8 || isSupportedBinaryVdcIntegerWidth(width);
+}
+
 bool isSupportedBinaryRealPrecision(cgm::RealPrecision representation,
     std::int64_t exponentOrWholeWidth, std::int64_t fractionWidth)
 {

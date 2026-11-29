@@ -1442,6 +1442,15 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes vdc integer precision", "[
     REQUIRE(i16(str, 2) == 16);
 }
 
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects 8-bit VDC integer precision without writing", "[binary][vdc]")
+{
+    const std::string before = stream.str();
+
+    CHECK_THROWS_AS(writer->vdcIntegerPrecisionBinary(8), std::invalid_argument);
+
+    requireOutput(before);
+}
+
 // vdc real precision
 // auxiliary color
 // transparency
@@ -1465,7 +1474,7 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary VDC precision resets for a new pic
 {
     using namespace std::string_literals;
     writer->beginPicture("first");
-    writer->vdcIntegerPrecisionBinary(8);
+    writer->vdcIntegerPrecisionBinary(24);
     writer->endPicture();
     writer->beginPicture("second");
     const std::string expected = stream.str() + "\x51\xe2\x01\x00"s;

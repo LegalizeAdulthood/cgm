@@ -587,7 +587,7 @@ std::int64_t StreamReader::binarySingleInteger(const std::vector<std::uint8_t> &
 BinaryIntegerPrecision StreamReader::binaryIntegerPrecision(const std::vector<std::uint8_t> &data) const
 {
     const std::int64_t width = binarySingleInteger(data, m_integerWidth);
-    if (width != 8 && width != 16 && width != 24 && width != 32)
+    if (!isSupportedBinaryIntegerWidth(width))
         fail(ReadErrorKind::Malformed, "Unsupported binary integer precision");
     return {static_cast<int>(width)};
 }
@@ -616,7 +616,7 @@ VdcType StreamReader::binaryVdcType(const std::vector<std::uint8_t> &data)
 VdcIntegerPrecision StreamReader::binaryVdcIntegerPrecision(const std::vector<std::uint8_t> &data)
 {
     const BinaryIntegerPrecision precision = binaryIntegerPrecision(data);
-    if (precision.width == 8)
+    if (!isSupportedBinaryVdcIntegerWidth(precision.width))
         fail(ReadErrorKind::Malformed, "Invalid binary VDC integer precision");
     m_vdcIntegerWidth = precision.width;
     return VdcIntegerPrecision{precision};
