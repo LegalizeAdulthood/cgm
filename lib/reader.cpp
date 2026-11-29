@@ -119,6 +119,9 @@ private:
     std::int64_t clearSingleInteger(const std::vector<ClearToken> &parameters) const;
     int clearEnumeration(const ClearToken &token, std::initializer_list<std::string_view> names) const;
     int binaryEnumeration(std::int64_t value, int maximum) const;
+    const ClearToken &clearSingleOperand(const std::vector<ClearToken> &parameters) const;
+    AspectSourceFlags clearAspectSourceFlags(const std::vector<ClearToken> &parameters) const;
+    AspectSourceFlags binaryAspectSourceFlags(const std::vector<std::uint8_t> &data) const;
     std::int64_t attributeIndex(std::int64_t value, bool positive) const;
     ClearTextIntegerRange clearIntegerRange(const std::vector<ClearToken> &parameters) const;
     double clearReal(const ClearToken &token) const;
@@ -490,11 +493,16 @@ std::optional<Element> StreamReader::nextClear()
         if (const std::optional<TypeAttributeKind> kind = typeAttributeKind(id))
             return TypeAttribute{*kind, attributeIndex(clearSingleInteger(parameters), false)};
         if (id == EdVis)
-        {
-            if (parameters.size() != 1)
-                fail(ReadErrorKind::Malformed, "Expected one edge visibility operand");
-            return EdgeVisibility{clearEnumeration(parameters.front(), {"OFF", "ON"}) != 0};
-        }
+            return EdgeVisibility{clearEnumeration(clearSingleOperand(parameters), {"OFF", "ON"}) != 0};
+        if (id == IntStyle)
+            return static_cast<InteriorStyle>(clearEnumeration(clearSingleOperand(parameters),
+                {"HOLLOW", "SOLID", "PAT", "HATCH", "EMPTY"}));
+        if (id == HatchIndex)
+            return HatchIndexAttribute{attributeIndex(clearSingleInteger(parameters), false)};
+        if (id == PatIndex)
+            return PatternIndexAttribute{attributeIndex(clearSingleInteger(parameters), true)};
+        if (id == AspsFlags)
+            return clearAspectSourceFlags(parameters);
         if (id == CHeight)
             return clearCharacterHeight(parameters);
         if (id == COrient)
@@ -580,11 +588,16 @@ std::int64_t StreamReader::clearInteger(const ClearToken &token) const
     }
 }
 
+const ClearToken &StreamReader::clearSingleOperand(const std::vector<ClearToken> &parameters) const
+{
+    if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected one clear-text operand");
+    return parameters.front();
+}
+
 std::int64_t StreamReader::clearSingleInteger(const std::vector<ClearToken> &parameters) const
 {
-    if (parameters.size() != 1)
-        fail(ReadErrorKind::Malformed, "Expected one integer operand");
-    return clearInteger(parameters.front());
+    return clearInteger(clearSingleOperand(parameters));
 }
 
 int StreamReader::clearEnumeration(const ClearToken &token, std::initializer_list<std::string_view> names) const
@@ -600,6 +613,66 @@ int StreamReader::binaryEnumeration(std::int64_t value, int maximum) const
     if (value < 0 || value > maximum)
         fail(ReadErrorKind::Malformed, "Invalid binary enumeration");
     return static_cast<int>(value);
+}
+
+AspectSourceFlags StreamReader::clearAspectSourceFlags(const std::vector<ClearToken> &parameters) const
+{
+    struct Group
+    {
+        std::string_view name;
+        Aspect first;
+        int count;
+    };
+    constexpr Group groups[] = {
+        {"ALL", Aspect::LineType, 18}, {"ALLLINE", Aspect::LineType, 3},
+        {"ALLMARKER", Aspect::MarkerType, 3}, {"ALLTEXT", Aspect::TextFontIndex, 5},
+        {"ALLFILL", Aspect::InteriorStyle, 4}, {"ALLEDGE", Aspect::EdgeType, 3}};
+    if (parameters.empty())
+        fail(ReadErrorKind::Malformed, "Expected an aspect source flag");
+    AspectSourceFlags values{};
+    std::size_t position = 0;
+    while (position < parameters.size())
+    {
+        clearPointSeparator(parameters, position);
+        const std::string &name = clearOperand(parameters, position, false).text;
+        clearPointSeparator(parameters, position);
+        const AspectSource source = static_cast<AspectSource>(
+            clearEnumeration(clearOperand(parameters, position, false), {"INDIV", "BUNDLED"}));
+        const auto group = std::find_if(std::begin(groups), std::end(groups),
+            [&name](const Group &entry) { return entry.name == name; });
+        if (group != std::end(groups))
+        {
+            const int first = static_cast<int>(group->first);
+            for (int offset = 0; offset < group->count; ++offset)
+                values.flags.push_back({static_cast<Aspect>(first + offset), source});
+            continue;
+        }
+        const std::optional<ElementId> id = clearTextElementId(name);
+        if (!id || id->elementClass != 5)
+            fail(ReadErrorKind::Malformed, "Invalid aspect source flag name");
+        const int *aspect = std::find(std::begin(aspectAttributeIds), std::end(aspectAttributeIds), id->elementId);
+        if (aspect == std::end(aspectAttributeIds))
+            fail(ReadErrorKind::Malformed, "Invalid aspect source flag name");
+        values.flags.push_back({static_cast<Aspect>(aspect - std::begin(aspectAttributeIds)), source});
+    }
+    return values;
+}
+
+AspectSourceFlags StreamReader::binaryAspectSourceFlags(const std::vector<std::uint8_t> &data) const
+{
+    constexpr std::size_t pairSize = 4;
+    if (data.empty() || data.size() % pairSize != 0 || data.size() / pairSize > std::size(aspectAttributeIds))
+        fail(ReadErrorKind::Malformed, "Invalid number of binary aspect source flag operands");
+    AspectSourceFlags values{};
+    std::size_t position = 0;
+    while (position < data.size())
+    {
+        const int aspect = binaryEnumeration(binaryInteger(data, position, 16),
+            static_cast<int>(std::size(aspectAttributeIds)) - 1);
+        const int source = binaryEnumeration(binaryInteger(data, position, 16), 1);
+        values.flags.push_back({static_cast<Aspect>(aspect), static_cast<AspectSource>(source)});
+    }
+    return values;
 }
 
 std::int64_t StreamReader::attributeIndex(std::int64_t value, bool positive) const
@@ -1978,6 +2051,14 @@ Element StreamReader::nextBinary()
             return TypeAttribute{*kind, attributeIndex(binarySingleInteger(data, m_indexWidth), false)};
         if (id == EdVis)
             return EdgeVisibility{binaryEnumeration(binarySingleInteger(data, 16), 1) != 0};
+        if (id == IntStyle)
+            return static_cast<InteriorStyle>(binaryEnumeration(binarySingleInteger(data, 16), 4));
+        if (id == HatchIndex)
+            return HatchIndexAttribute{attributeIndex(binarySingleInteger(data, m_indexWidth), false)};
+        if (id == PatIndex)
+            return PatternIndexAttribute{attributeIndex(binarySingleInteger(data, m_indexWidth), true)};
+        if (id == AspsFlags)
+            return binaryAspectSourceFlags(data);
         if (id == CHeight)
             return binaryCharacterHeight(data);
         if (id == COrient)

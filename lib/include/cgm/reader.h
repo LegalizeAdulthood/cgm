@@ -229,6 +229,10 @@ struct TypeAttribute { TypeAttributeKind kind; std::int64_t value; };
 
 struct EdgeVisibility { bool enabled; };
 
+struct AspectSourceFlags { std::vector<AspectSourceFlag> flags; };
+struct HatchIndexAttribute { std::int64_t index; };
+struct PatternIndexAttribute { std::int64_t index; };
+
 enum class ColorAttributeKind { Line, Marker, Text, Fill, Edge };
 struct ColorAttribute
 {
@@ -259,7 +263,8 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation,
-    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, MetafileDefaultsReplacement>;
+    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
+    AspectSourceFlags, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {

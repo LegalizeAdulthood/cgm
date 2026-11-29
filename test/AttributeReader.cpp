@@ -164,3 +164,74 @@ TEST_CASE("Edge visibility round trips in both encodings", "[attributes]")
 
     CHECK(visibility.enabled == enabled);
 }
+
+TEST_CASE("Aspect source flags read ordered aspect and source pairs", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    AttributeInput input(encoding, encoding == cgm::Encoding::Binary
+        ? "\x54\x68\x00\x11\x00\x01\x00\x00\x00\x00"s : "ASF EDGECOLR BUNDLED, LINETYPE INDIV;");
+
+    const cgm::AspectSourceFlags values = std::get<cgm::AspectSourceFlags>(*input.reader->next());
+
+    REQUIRE(values.flags.size() == 2);
+    CHECK(values.flags[0].aspect == cgm::Aspect::EdgeColor);
+    CHECK(values.flags[0].source == cgm::AspectSource::Bundled);
+    CHECK(values.flags[1].aspect == cgm::Aspect::LineType);
+    CHECK(values.flags[1].source == cgm::AspectSource::Individual);
+}
+
+TEST_CASE("Clear-text pseudo-aspects expand in order", "[attributes]")
+{
+    AttributeInput input(cgm::Encoding::ClearText, "ASF ALLLINE BUNDLED LINETYPE INDIV;");
+
+    const cgm::AspectSourceFlags values = std::get<cgm::AspectSourceFlags>(*input.reader->next());
+
+    REQUIRE(values.flags.size() == 4);
+    CHECK(values.flags[0].aspect == cgm::Aspect::LineType);
+    CHECK(values.flags[1].aspect == cgm::Aspect::LineWidth);
+    CHECK(values.flags[2].aspect == cgm::Aspect::LineColor);
+    CHECK(values.flags[2].source == cgm::AspectSource::Bundled);
+    CHECK(values.flags[3].aspect == cgm::Aspect::LineType);
+    CHECK(values.flags[3].source == cgm::AspectSource::Individual);
+}
+
+TEST_CASE("Aspect source flags reject an incomplete pair", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    AttributeInput input(encoding, encoding == cgm::Encoding::Binary ? "\x54\x62\x00\x11"s : "ASF EDGECOLR;");
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Basic fill attributes decode their style and index operands", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    AttributeInput input(encoding, encoding == cgm::Encoding::Binary
+        ? "\x52\xc2\x00\x02\x53\x02\xff\xfd\x53\x22\x00\x05"s
+        : "INTSTYLE PAT; HATCHINDEX -3; PATINDEX 5;");
+
+    const cgm::InteriorStyle style = std::get<cgm::InteriorStyle>(*input.reader->next());
+    const cgm::HatchIndexAttribute hatch = std::get<cgm::HatchIndexAttribute>(*input.reader->next());
+    const cgm::PatternIndexAttribute pattern = std::get<cgm::PatternIndexAttribute>(*input.reader->next());
+
+    CHECK(style == cgm::InteriorStyle::Pattern);
+    CHECK(hatch.index == -3);
+    CHECK(pattern.index == 5);
+}
+
+TEST_CASE("Aspect source flags round trip a bundle choice", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->aspectSourceFlags({{cgm::Aspect::FillColor, cgm::AspectSource::Bundled}});
+    AttributeInput input(encoding, output.str());
+
+    const cgm::AspectSourceFlags values = std::get<cgm::AspectSourceFlags>(*input.reader->next());
+
+    REQUIRE(values.flags.size() == 1);
+    CHECK(values.flags.front().aspect == cgm::Aspect::FillColor);
+    CHECK(values.flags.front().source == cgm::AspectSource::Bundled);
+}
