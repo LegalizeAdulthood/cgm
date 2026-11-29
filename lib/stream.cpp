@@ -5,6 +5,9 @@
 
 #include <iostream>
 #include <cstdlib>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
 
 namespace cgm
 {
@@ -20,6 +23,22 @@ MetafileStreamWriter::MetafileStreamWriter(int fd)
     m_fd(fd),
     m_useStream(false)
 {
+}
+
+void MetafileStreamWriter::resetSizeModes()
+{
+    m_lineWidthMode = SpecificationMode::Scaled;
+    m_markerSizeMode = SpecificationMode::Scaled;
+}
+
+int MetafileStreamWriter::integerVdcSize(double value)
+{
+    if (!(value >= std::numeric_limits<int>::min() && value <= std::numeric_limits<int>::max())
+        || std::trunc(value) != value)
+    {
+        throw std::out_of_range("Absolute size requires an integer VDC operand");
+    }
+    return static_cast<int>(value);
 }
 
 void MetafileStreamWriter::flushBuffer()

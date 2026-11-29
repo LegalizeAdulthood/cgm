@@ -324,7 +324,7 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line width specific
 {
     using Case = ClearTextCase<cgm::SpecificationMode>;
     const Case test = GENERATE(
-        Case{cgm::SpecificationMode::Absolute, "LineWidthMode Absolute;\n"},
+        Case{cgm::SpecificationMode::Absolute, "LineWidthMode Abs;\n"},
         Case{cgm::SpecificationMode::Scaled, "LineWidthMode Scaled;\n"});
 
     writer->lineWidthSpecificationMode(test.value);
@@ -336,7 +336,7 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes marker size specifi
 {
     using Case = ClearTextCase<cgm::SpecificationMode>;
     const Case test = GENERATE(
-        Case{cgm::SpecificationMode::Absolute, "MarkerSizeMode Absolute;\n"},
+        Case{cgm::SpecificationMode::Absolute, "MarkerSizeMode Abs;\n"},
         Case{cgm::SpecificationMode::Scaled, "MarkerSizeMode Scaled;\n"});
 
     writer->markerSizeSpecificationMode(test.value);
@@ -473,6 +473,17 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line width", "[clea
     writer->lineWidth(1.0f);
 
     REQUIRE(stream.str() == "LineWidth 1;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text writes absolute integer VDC sizes as integers", "[clear-text]")
+{
+    writer->lineWidthSpecificationMode(cgm::SpecificationMode::Absolute);
+    writer->markerSizeSpecificationMode(cgm::SpecificationMode::Absolute);
+
+    writer->lineWidth(100000000.0f);
+    writer->markerSize(100000000.0f);
+
+    REQUIRE(stream.str() == "LineWidthMode Abs;\nMarkerSizeMode Abs;\nLineWidth 100000000;\nMarkerSize 100000000;\n");
 }
 
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line color", "[clear-text]")

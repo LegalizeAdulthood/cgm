@@ -80,6 +80,7 @@ private:
     void writeQuotedString(const char *cptr, int slen);
     void writeSignedInt(int value);
     void writeRealAttribute(int elementCode, float value);
+    void writeSizeAttribute(int elementCode, SpecificationMode mode, float value);
     void writeIntPoint(int x, int y);
 };
 

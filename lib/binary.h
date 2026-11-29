@@ -102,6 +102,9 @@ private:
     std::uint64_t encodeFixedPoint(double value) const;
     std::uint64_t encodeFixedPoint(FixedPointReal value) const;
     void writeRealAttribute(int elementCode, std::uint64_t bits);
+    void writeAttribute(int elementCode, std::uint64_t bits, int width);
+    void writeSizeAttribute(int elementCode, SpecificationMode mode, double value);
+    void writeSizeAttribute(int elementCode, SpecificationMode mode, FixedPointReal value);
     void writeRealTextAlignment(
         HorizAlign horiz, VertAlign vert, std::uint64_t horizontal, std::uint64_t vertical);
     void writeDirectColor(int xin);

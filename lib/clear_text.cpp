@@ -140,6 +140,20 @@ void ClearTextMetafileWriter::writeRealAttribute(int elementCode, float value)
     flushElement();
 }
 
+void ClearTextMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, float value)
+{
+    if (mode == SpecificationMode::Scaled || m_vdcType == VdcType::Real)
+    {
+        writeRealAttribute(elementCode, value);
+        return;
+    }
+
+    const int coordinate = integerVdcSize(value);
+    startElement(5, elementCode);
+    writeSignedInt(coordinate);
+    flushElement();
+}
+
 /* Write an integer point */
 void ClearTextMetafileWriter::writeIntPoint(int x, int y)
 {
@@ -170,6 +184,7 @@ void ClearTextMetafileWriter::endMetafile()
 
 void ClearTextMetafileWriter::beginPicture(char const *identifier)
 {
+    resetSizeModes();
     startElement(0, (int) B_Pic);
 
     if (*identifier)
@@ -214,6 +229,7 @@ void ClearTextMetafileWriter::metafileDescription(char const *value)
 
 void ClearTextMetafileWriter::vdcType(VdcType type)
 {
+    m_vdcType = type;
     startElement(1, (int) cgm_class_1::vdcType);
 
     if (type == VdcType::Integer)
@@ -415,18 +431,20 @@ void ClearTextMetafileWriter::lineWidthSpecificationMode(SpecificationMode mode)
 {
     startElement(2, (int) LWidSpecMode);
 
-    writeString(mode == SpecificationMode::Absolute ? " Absolute" : " Scaled");
+    writeString(mode == SpecificationMode::Absolute ? " Abs" : " Scaled");
 
     flushElement();
+    m_lineWidthMode = mode;
 }
 
 void ClearTextMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode)
 {
     startElement(2, (int) MarkSizSpecMode);
 
-    writeString(mode == SpecificationMode::Absolute ? " Absolute" : " Scaled");
+    writeString(mode == SpecificationMode::Absolute ? " Abs" : " Scaled");
 
     flushElement();
+    m_markerSizeMode = mode;
 }
 
 void ClearTextMetafileWriter::vdcExtent(int llx, int lly, int urx, int ury)
@@ -572,7 +590,7 @@ void ClearTextMetafileWriter::lineType(int value)
 
 void ClearTextMetafileWriter::lineWidth(float value)
 {
-    writeRealAttribute(LWidth, value);
+    writeSizeAttribute(LWidth, m_lineWidthMode, value);
 }
 
 void ClearTextMetafileWriter::lineColor(int value)
@@ -595,7 +613,7 @@ void ClearTextMetafileWriter::markerType(int value)
 
 void ClearTextMetafileWriter::markerSize(float value)
 {
-    writeRealAttribute(MSize, value);
+    writeSizeAttribute(MSize, m_markerSizeMode, value);
 }
 
 void ClearTextMetafileWriter::markerColor(int value)

@@ -1349,6 +1349,43 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes line width", "[binary]")
     // TODO: validate 16p16 width
 }
 
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary uses VDC for absolute sizes and real for scaled sizes", "[binary]")
+{
+    using namespace std::string_literals;
+    const bool marker = GENERATE(false, true);
+    using WriteSize = void (cgm::MetafileWriter::*)(float);
+    const WriteSize write = marker ? static_cast<WriteSize>(&cgm::MetafileWriter::markerSize)
+                                  : static_cast<WriteSize>(&cgm::MetafileWriter::lineWidth);
+    if (marker)
+        writer->markerSizeSpecificationMode(cgm::SpecificationMode::Absolute);
+    else
+        writer->lineWidthSpecificationMode(cgm::SpecificationMode::Absolute);
+    writer->vdcIntegerPrecisionBinary(24);
+    setFixedPrecision(32);
+    const std::string expected = stream.str()
+        + (marker ? "\x50\xe3\x00\x01\x00\x00"s : "\x50\x63\x00\x01\x00\x00"s);
+
+    ((*writer).*write)(256.0f);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary size modes reset for each picture", "[binary]")
+{
+    using namespace std::string_literals;
+    writer->beginPicture("first");
+    writer->lineWidthSpecificationMode(cgm::SpecificationMode::Absolute);
+    writer->markerSizeSpecificationMode(cgm::SpecificationMode::Absolute);
+    writer->endPicture();
+    writer->beginPicture("second");
+    const std::string expected = stream.str() + "\x50\x64\x00\x01\x80\x00\x50\xe4\x00\x01\x80\x00"s;
+
+    writer->lineWidth(1.5f);
+    writer->markerSize(1.5f);
+
+    requireOutput(expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes line color", "[binary]")
 {
     writer->lineColor(6);

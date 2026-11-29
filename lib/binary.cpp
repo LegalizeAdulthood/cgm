@@ -263,8 +263,48 @@ std::uint64_t BinaryMetafileWriter::encodeFixedPoint(FixedPointReal value) const
 
 void BinaryMetafileWriter::writeRealAttribute(int elementCode, std::uint64_t bits)
 {
+    writeAttribute(elementCode, bits, m_realWidth);
+}
+
+void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, double value)
+{
+    if (mode == SpecificationMode::Scaled)
+    {
+        writeRealAttribute(elementCode, encodeReal(value));
+        return;
+    }
+    if (m_vdcType != VdcType::Integer)
+    {
+        throw std::logic_error("Absolute sizes with binary real VDC are unsupported");
+    }
+
+    const int coordinate = integerVdcSize(value);
+    const std::int64_t limit = signedIntegerLimit(m_vdcIntegerWidth);
+    if (coordinate < -limit || coordinate >= limit)
+    {
+        throw std::out_of_range("Absolute size exceeds binary VDC precision");
+    }
+    writeAttribute(elementCode, static_cast<std::uint64_t>(coordinate), m_vdcIntegerWidth);
+}
+
+void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, FixedPointReal value)
+{
+    if (mode == SpecificationMode::Scaled)
+    {
+        writeRealAttribute(elementCode, encodeFixedPoint(value));
+        return;
+    }
+    if (value.fraction != 0)
+    {
+        throw std::out_of_range("Absolute size requires an integer VDC operand");
+    }
+    writeSizeAttribute(elementCode, mode, static_cast<double>(value.whole));
+}
+
+void BinaryMetafileWriter::writeAttribute(int elementCode, std::uint64_t bits, int width)
+{
     startElement(5, elementCode);
-    writeUnsignedInt(bits, m_realWidth);
+    writeUnsignedInt(bits, width);
     flushElement(Flush::Final);
     flushBuffer();
 }
@@ -331,6 +371,7 @@ void BinaryMetafileWriter::endMetafile()
 
 void BinaryMetafileWriter::beginPicture(char const *identifier)
 {
+    resetSizeModes();
     m_vdcIntegerWidth = 16;
     startElement(0, (int) B_Pic);
 
@@ -385,6 +426,7 @@ void BinaryMetafileWriter::metafileDescription(char const *value)
 
 void BinaryMetafileWriter::vdcType(VdcType type)
 {
+    m_vdcType = type;
     startElement(1, (int) cgm_class_1::vdcType);
 
     writeEnumeration((int) type);
@@ -613,6 +655,7 @@ void BinaryMetafileWriter::lineWidthSpecificationMode(SpecificationMode mode)
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_lineWidthMode = mode;
 }
 
 void BinaryMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode)
@@ -623,6 +666,7 @@ void BinaryMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode)
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_markerSizeMode = mode;
 }
 
 void BinaryMetafileWriter::vdcExtent(int llx, int lly, int urx, int ury)
@@ -799,12 +843,12 @@ void BinaryMetafileWriter::lineWidth(float value)
 
 void BinaryMetafileWriter::lineWidth(FloatingPointReal value)
 {
-    writeRealAttribute(LWidth, encodeReal(value.value));
+    writeSizeAttribute(LWidth, m_lineWidthMode, value.value);
 }
 
 void BinaryMetafileWriter::lineWidth(FixedPointReal value)
 {
-    writeRealAttribute(LWidth, encodeFixedPoint(value));
+    writeSizeAttribute(LWidth, m_lineWidthMode, value);
 }
 
 void BinaryMetafileWriter::lineColor(int value)
@@ -834,12 +878,12 @@ void BinaryMetafileWriter::markerSize(float value)
 
 void BinaryMetafileWriter::markerSize(FloatingPointReal value)
 {
-    writeRealAttribute(MSize, encodeReal(value.value));
+    writeSizeAttribute(MSize, m_markerSizeMode, value.value);
 }
 
 void BinaryMetafileWriter::markerSize(FixedPointReal value)
 {
-    writeRealAttribute(MSize, encodeFixedPoint(value));
+    writeSizeAttribute(MSize, m_markerSizeMode, value);
 }
 
 void BinaryMetafileWriter::markerColor(int value)

@@ -17,6 +17,12 @@ public:
 
 protected:
     virtual void flushBuffer();
+    void resetSizeModes();
+    static int integerVdcSize(double value);
+
+    VdcType m_vdcType = VdcType::Integer;
+    SpecificationMode m_lineWidthMode = SpecificationMode::Scaled;
+    SpecificationMode m_markerSizeMode = SpecificationMode::Scaled;
 
     std::ostream &m_stream;
     std::ostringstream m_buffer;
