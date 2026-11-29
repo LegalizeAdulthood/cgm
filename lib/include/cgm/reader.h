@@ -217,11 +217,17 @@ struct ColorAttribute
     ColorValue value;
 };
 
+struct ColorTable
+{
+    ColorIndex startIndex;
+    std::vector<DirectColor> colors;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation,
-    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute>;
+    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

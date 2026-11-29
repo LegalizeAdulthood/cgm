@@ -52,6 +52,9 @@ public:
 private:
     Element nextBinary();
     Element nextClear();
+    ColorTable clearColorTable(const std::vector<ClearToken> &parameters) const;
+    ColorTable binaryColorTable(const std::vector<std::uint8_t> &data) const;
+    void validateColorTableSize(ColorIndex startIndex, std::size_t count, std::uint32_t limit) const;
     Element clearColorDescriptor(int id, const std::vector<ClearToken> &parameters);
     Element binaryColorDescriptor(int id, const std::vector<std::uint8_t> &data);
     DirectColor clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position) const;
@@ -416,6 +419,8 @@ Element StreamReader::nextClear()
             return clearSize(*attribute, parameters);
         if (const std::optional<ColorAttributeKind> kind = colorAttributeKind(id))
             return clearColorAttribute(*kind, parameters);
+        if (id == ColTab)
+            return clearColorTable(parameters);
     }
     if (m_element->elementClass == 2 && id == vdcExtent)
         return VdcExtent{rectangle(clearPointList(parameters, 2))};
@@ -942,6 +947,42 @@ ColorAttribute StreamReader::binaryColorAttribute(ColorAttributeKind kind, const
     if (position != data.size())
         fail(ReadErrorKind::Malformed, "Unexpected colour attribute parameters");
     return {kind, color};
+}
+
+void StreamReader::validateColorTableSize(ColorIndex startIndex, std::size_t count, std::uint32_t limit) const
+{
+    limit = std::min(limit, m_maxColorIndex.value_or(limit));
+    if (count == 0 || startIndex.value > limit || count - 1 > limit - startIndex.value)
+        fail(ReadErrorKind::Malformed, "Invalid colour table index range");
+}
+
+ColorTable StreamReader::clearColorTable(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const ColorIndex start = clearColorIndex(clearOperand(parameters, position, false));
+    std::vector<DirectColor> colors;
+    while (position < parameters.size())
+        colors.push_back(clearDirectColor(parameters, position));
+    validateColorTableSize(start, colors.size(), m_colorIndexLimit);
+    return {start, std::move(colors)};
+}
+
+ColorTable StreamReader::binaryColorTable(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const ColorIndex start = binaryColorIndex(data, position);
+    const std::size_t entrySize = 3 * static_cast<std::size_t>(m_colorWidth / 8);
+    if ((data.size() - position) % entrySize != 0)
+        fail(ReadErrorKind::Malformed, "Incomplete binary colour table entry");
+    const std::size_t count = (data.size() - position) / entrySize;
+    const std::uint32_t limit = static_cast<std::uint32_t>((std::uint64_t{1} << m_colorIndexWidth) - 1);
+    validateColorTableSize(start, count, limit);
+
+    std::vector<DirectColor> colors;
+    colors.reserve(count);
+    while (position < data.size())
+        colors.push_back(binaryDirectColor(data, position));
+    return {start, std::move(colors)};
 }
 
 PictureScaling StreamReader::clearScaling(const std::vector<ClearToken> &parameters) const
@@ -1502,6 +1543,8 @@ Element StreamReader::nextBinary()
             return binarySize(*attribute, data);
         if (const std::optional<ColorAttributeKind> kind = colorAttributeKind(id))
             return binaryColorAttribute(*kind, data);
+        if (id == ColTab)
+            return binaryColorTable(data);
     }
     if (m_element->elementClass == 2 && id == vdcExtent)
         return VdcExtent{rectangle(binaryPointList(data, 2))};

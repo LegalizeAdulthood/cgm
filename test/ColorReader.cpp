@@ -103,4 +103,75 @@ TEST_CASE("Colour mode and attributes round trip in both encodings", "[reader][c
     CHECK(std::get<cgm::ColorIndex>(std::get<cgm::ColorAttribute>(second).value).value == 27);
 }
 
-// Colour reader tests
+TEST_CASE("Colour tables decode unequal raw entries at the active precision", "[reader][color]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    const std::string command = binary
+        ? binaryBegin + "\x10\x22\x00\x01\x11\x62\x00\x00\x10\xe2\x00\x10\x11\x02\x00\x20"
+          "\x00\x62\x01p\x00\x80\x54\x50\xff\xff\xff\xfe\x00\x64\x01\x2c\x01\xf4\x02\x58\x04\x00\xff\xff"s
+        : clearBegin + "MFVERSION 1; MFELEMLIST ''; COLRPREC 65535; COLRINDEXPREC 4294967295;"
+          "BEGPIC 'p'; BEGPICBODY; COLRTABLE 4294967294 100 300 500 600 1024 65535;";
+    std::istringstream stream(command);
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 7);
+
+    const cgm::Element element = reader->next().value();
+
+    const cgm::ColorTable &table = std::get<cgm::ColorTable>(element);
+    CHECK(table.startIndex.value == 0xfffffffe);
+    REQUIRE(table.colors.size() == 2);
+    CHECK(table.colors[0].red == 100);
+    CHECK(table.colors[0].green == 300);
+    CHECK(table.colors[0].blue == 500);
+    CHECK(table.colors[1].red == 600);
+    CHECK(table.colors[1].green == 1024);
+    CHECK(table.colors[1].blue == 65535);
+}
+
+TEST_CASE("Readers reject incomplete colour table entries and overflowing indices", "[reader][color]")
+{
+    const auto fixture = GENERATE(table<cgm::Encoding, std::string>({
+        {cgm::Encoding::Binary, "\x54\x43\x00\x01\x02\x00"s},
+        {cgm::Encoding::Binary, "\x54\x47\xff\x00\x00\x00\x01\x02\x03\x00"s},
+        {cgm::Encoding::ClearText, "COLRTABLE 0, 1,2;"},
+        {cgm::Encoding::ClearText, "COLRTABLE 127 1 2 3 4 5 6;"}
+    }));
+    const cgm::Encoding encoding = std::get<0>(fixture);
+    const std::string prefix = encoding == cgm::Encoding::Binary
+        ? cgm_test::binaryMinimalDescriptor() + cgm_test::binaryFirstPictureBody()
+        : cgm_test::clearMinimalDescriptor() + cgm_test::clearFirstPictureBody();
+    std::istringstream stream(prefix + std::get<1>(fixture));
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Raw colour tables round trip in indexed pictures", "[reader][color]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream bytes;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(bytes, encoding);
+    writer->beginMetafile("table");
+    writer->metafileVersion(1);
+    writer->metafileElementList({{5, 34}});
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    writer->colorTable(cgm::ColorIndex{12}, {{1, 48, 201}, {2, 64, 202}});
+    writer->endPicture();
+    writer->endMetafile();
+    std::istringstream stream(bytes.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::Element element = reader->next().value();
+
+    const cgm::ColorTable &table = std::get<cgm::ColorTable>(element);
+    CHECK(table.startIndex.value == 12);
+    REQUIRE(table.colors.size() == 2);
+    CHECK(table.colors[0].green == 48);
+    CHECK(table.colors[1].blue == 202);
+}
