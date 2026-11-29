@@ -1088,4 +1088,141 @@ TEST_CASE("Marker and polygon decoders reject too few or incomplete points", "[r
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
 
+
+TEST_CASE("Readers retain VDC extent and clip rectangle corner order", "[reader][vdc]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    const std::string prefix = binary
+        ? (real ? binaryRealDescriptor : binaryBegin + binaryVersion + binaryList) + binaryPicture
+        : (real ? clearBegin + clearVersion + "VDCTYPE REAL;" + clearList
+                : clearBegin + clearVersion + clearList) + clearPicture;
+    const std::string coordinates = real ? "\0\0\xe0\0\0\0\xc0\0\0\0\x40\0\0\0\x20\0"s
+        : "\x00\x07\x00\x06\x00\x02\x00\x01"s;
+    const std::string clearCoordinates = real ? " (0.875,0.75) (0.25,0.125);" : " (7,6) (2,1);";
+    const std::string commands = binary
+        ? shortBinaryCommand(2, 6, coordinates) + binaryBody + shortBinaryCommand(3, 5, coordinates)
+        : "VDCEXT" + clearCoordinates + clearBody + "CLIPRECT" + clearCoordinates;
+    std::istringstream stream(prefix + commands);
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, real ? 5 : 4);
+
+    const cgm::Element extent = reader->next().value();
+    readElements(*reader, 1);
+    const cgm::Element clip = reader->next().value();
+
+    for (const cgm::VdcRectangle *rectangle : {&std::get<cgm::VdcExtent>(extent).corners,
+        &std::get<cgm::ClipRectangle>(clip).corners})
+    {
+        if (real)
+        {
+            const cgm::RealVdcRectangle &corners = std::get<cgm::RealVdcRectangle>(*rectangle);
+            checkRealCoordinate(corners[0].x, binary ? cgm::RealVdcCoordinate{cgm::FixedPointReal{0, 0xe0000000}}
+                                                     : cgm::RealVdcCoordinate{0.875});
+            checkRealCoordinate(corners[1].y, binary ? cgm::RealVdcCoordinate{cgm::FixedPointReal{0, 0x20000000}}
+                                                     : cgm::RealVdcCoordinate{0.125});
+        }
+        else
+        {
+            const cgm::IntegerVdcRectangle &corners = std::get<cgm::IntegerVdcRectangle>(*rectangle);
+            checkPoint(corners[0], 7, 6);
+            checkPoint(corners[1], 2, 1);
+        }
+    }
+}
+
+TEST_CASE("Each picture body starts with the standard clipping defaults", "[reader][vdc]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    const std::string commands = binary
+        ? binaryPicturePrefix + "\x30\xa8\x00\x01\x00\x01\x00\x02\x00\x02\x30\xc2\x00\x00"s
+            + binaryEndPicture + binaryPicture + binaryBody
+        : clearPicturePrefix + "CLIPRECT 1,1 2,2; CLIP OFF;" + clearEndPicture + clearPicture + clearBody;
+    std::istringstream stream(commands);
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 4);
+
+    const cgm::Element first = reader->next().value();
+    readElements(*reader, 1);
+    const cgm::Element off = reader->next().value();
+    readElements(*reader, 2);
+    const cgm::Element second = reader->next().value();
+
+    CHECK_FALSE(std::get<cgm::ClipIndicator>(off).enabled);
+    for (const cgm::Element *element : {&first, &second})
+    {
+        const cgm::BeginPictureBody &body = std::get<cgm::BeginPictureBody>(*element);
+        CHECK(body.clippingEnabled);
+        const cgm::IntegerVdcRectangle &corners = std::get<cgm::IntegerVdcRectangle>(body.clipRectangle);
+        checkPoint(corners[0], 0, 0);
+        checkPoint(corners[1], 32767, 32767);
+    }
+}
+
+TEST_CASE("Readers reject malformed rectangle and clip indicator operands", "[reader][vdc]")
+{
+    const auto fixture = GENERATE(table<cgm::Encoding, std::string>({
+        {cgm::Encoding::Binary, "\x30\xa4\x00\x00\x00\x00"s},
+        {cgm::Encoding::Binary, "\x30\xc2\x00\x02"s},
+        {cgm::Encoding::ClearText, "CLIPRECT (0,0) (1,1) (2,2);"},
+        {cgm::Encoding::ClearText, "CLIP MAYBE;"}
+    }));
+    const cgm::Encoding encoding = std::get<0>(fixture);
+    const std::string &prefix = encoding == cgm::Encoding::Binary ? binaryPicturePrefix : clearPicturePrefix;
+    std::istringstream stream(prefix + std::get<1>(fixture));
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+
+TEST_CASE("Real VDC rectangles, markers and polygons round trip in both encodings", "[reader][vdc]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const std::vector<cgm::RealVdcPoint> vertices{{0.25, 0.75}, {0.125, 0.25}, {0.75, 0.125}};
+    std::ostringstream bytes;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(bytes, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->vdcType(cgm::VdcType::Real);
+    writer->metafileElementList({{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 1}, {1, 3}, {1, 11},
+        {2, 6}, {3, 5}, {4, 3}, {4, 7}});
+    writer->beginPicture("p");
+    writer->vdcExtentReal(vertices[0], vertices[1]);
+    writer->beginPictureBody();
+    writer->clipRectangleReal(vertices[0], vertices[1]);
+    writer->polymarkerReal({vertices[2]});
+    writer->polygonReal(vertices);
+    writer->endPicture();
+    writer->endMetafile();
+
+    std::istringstream stream(bytes.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+    const cgm::Element extent = reader->next().value();
+    readElements(*reader, 1);
+    const cgm::Element clip = reader->next().value();
+    const cgm::Element marker = reader->next().value();
+    const cgm::Element polygon = reader->next().value();
+
+    const cgm::RealVdcRectangle &extentCorners = std::get<cgm::RealVdcRectangle>(std::get<cgm::VdcExtent>(extent).corners);
+    const cgm::RealVdcRectangle &clipCorners = std::get<cgm::RealVdcRectangle>(std::get<cgm::ClipRectangle>(clip).corners);
+    const std::vector<cgm::RealVdcPoint> &markerPoints =
+        std::get<std::vector<cgm::RealVdcPoint>>(std::get<cgm::Polymarker>(marker).points);
+    const std::vector<cgm::RealVdcPoint> &polygonPoints =
+        std::get<std::vector<cgm::RealVdcPoint>>(std::get<cgm::Polygon>(polygon).points);
+    REQUIRE(markerPoints.size() == 1);
+    REQUIRE(polygonPoints.size() == vertices.size());
+    checkRealCoordinate(extentCorners[0].x, polygonPoints[0].x);
+    checkRealCoordinate(clipCorners[1].y, polygonPoints[1].y);
+    checkRealCoordinate(markerPoints[0].x, polygonPoints[2].x);
+    readElements(*reader, 2);
+    CHECK_FALSE(reader->next());
+}
+
 // VDC reader tests

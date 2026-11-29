@@ -2,6 +2,7 @@
 
 #include <cgm/cgm.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -46,8 +47,14 @@ struct BeginPicture
     std::string identifier;
 };
 
+using IntegerVdcRectangle = std::array<Point<std::int64_t>, 2>;
+using RealVdcRectangle = std::array<RealVdcPoint, 2>;
+using VdcRectangle = std::variant<IntegerVdcRectangle, RealVdcRectangle>;
+
 struct BeginPictureBody
 {
+    bool clippingEnabled = true;
+    VdcRectangle clipRectangle = IntegerVdcRectangle{{{0, 0}, {32767, 32767}}};
 };
 
 struct EndPicture
@@ -130,10 +137,25 @@ struct Polygon
     VdcPointList points;
 };
 
+struct VdcExtent
+{
+    VdcRectangle corners;
+};
+
+struct ClipRectangle
+{
+    VdcRectangle corners;
+};
+
+struct ClipIndicator
+{
+    bool enabled;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
-    Polymarker, Polygon>;
+    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

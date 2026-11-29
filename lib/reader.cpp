@@ -9,6 +9,7 @@
 #include <istream>
 #include <limits>
 #include <string_view>
+#include <type_traits>
 
 namespace cgm
 {
@@ -65,6 +66,10 @@ private:
     VdcPointList clearPointList(const std::vector<ClearToken> &parameters, std::size_t minimum) const;
     static std::size_t minimumPrimitivePoints(int id);
     Element pointPrimitive(int id, VdcPointList points) const;
+    VdcRectangle rectangle(VdcPointList points) const;
+    VdcRectangle defaultClipRectangle() const;
+    ClipIndicator clearClipIndicator(const std::vector<ClearToken> &parameters) const;
+    ClipIndicator binaryClipIndicator(const std::vector<std::uint8_t> &data) const;
     template<typename Coordinate, typename ReadCoordinate>
     std::vector<Point<Coordinate>> clearPoints(const std::vector<ClearToken> &parameters,
         ReadCoordinate readCoordinate) const;
@@ -312,8 +317,14 @@ Element StreamReader::nextClear()
             return metafileElementList(clearElementList(clearString(parameters)));
         }
     }
+    if (m_element->elementClass == 2 && id == vdcExtent)
+        return VdcExtent{rectangle(clearPointList(parameters, 2))};
     if (m_element->elementClass == 3)
     {
+        if (id == ClipRect)
+            return ClipRectangle{rectangle(clearPointList(parameters, 2))};
+        if (id == ClipIndic)
+            return clearClipIndicator(parameters);
         if (id == vdcIntPrec)
         {
             m_vdcIntegerRange = clearIntegerRange(parameters);
@@ -493,6 +504,47 @@ Element StreamReader::pointPrimitive(int id, VdcPointList points) const
     return IntegerPolyline{std::get<std::vector<Point<std::int64_t>>>(std::move(points))};
 }
 
+VdcRectangle StreamReader::rectangle(VdcPointList points) const
+{
+    return std::visit([this](auto &values) -> VdcRectangle {
+        if (values.size() != 2)
+            fail(ReadErrorKind::Malformed, "A VDC rectangle requires exactly two corners");
+        using PointType = typename std::decay_t<decltype(values)>::value_type;
+        return std::array<PointType, 2>{std::move(values[0]), std::move(values[1])};
+    }, points);
+}
+
+VdcRectangle StreamReader::defaultClipRectangle() const
+{
+    if (m_vdcType == VdcType::Integer)
+        return IntegerVdcRectangle{{{0, 0}, {32767, 32767}}};
+    if (m_encoding == Encoding::Binary)
+    {
+        const FixedPointReal zero{0, 0};
+        const FixedPointReal one{1, 0};
+        return RealVdcRectangle{{{zero, zero}, {one, one}}};
+    }
+    return RealVdcRectangle{{{0.0, 0.0}, {1.0, 1.0}}};
+}
+
+ClipIndicator StreamReader::clearClipIndicator(const std::vector<ClearToken> &parameters) const
+{
+    if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected a clear-text CLIP INDICATOR");
+    const std::string &value = parameters.front().text;
+    if (value != "ON" && value != "OFF")
+        fail(ReadErrorKind::Malformed, "Invalid clear-text CLIP INDICATOR");
+    return ClipIndicator{value == "ON"};
+}
+
+ClipIndicator StreamReader::binaryClipIndicator(const std::vector<std::uint8_t> &data) const
+{
+    const std::int64_t value = binarySingleInteger(data, 16);
+    if (value != 0 && value != 1)
+        fail(ReadErrorKind::Malformed, "Invalid binary CLIP INDICATOR");
+    return ClipIndicator{value == 1};
+}
+
 MetafileElementList StreamReader::clearElementList(std::string_view names) const
 {
     MetafileElementList list;
@@ -608,7 +660,7 @@ BeginPictureBody StreamReader::beginPictureBody(bool hasParameters)
     if (hasParameters)
         fail(ReadErrorKind::Malformed, "Unexpected BEGIN PICTURE BODY parameters");
     m_phase = Phase::PictureBody;
-    return BeginPictureBody{};
+    return BeginPictureBody{true, defaultClipRectangle()};
 }
 
 EndPicture StreamReader::endPicture(bool hasParameters)
@@ -899,8 +951,14 @@ Element StreamReader::nextBinary()
             return metafileElementList(binaryElementList(data));
         }
     }
+    if (m_element->elementClass == 2 && id == vdcExtent)
+        return VdcExtent{rectangle(binaryPointList(data, 2))};
     if (m_element->elementClass == 3)
     {
+        if (id == ClipRect)
+            return ClipRectangle{rectangle(binaryPointList(data, 2))};
+        if (id == ClipIndic)
+            return binaryClipIndicator(data);
         if (id == vdcIntPrec)
             return binaryVdcIntegerPrecision(data);
         if (id == vdcRPrec)
