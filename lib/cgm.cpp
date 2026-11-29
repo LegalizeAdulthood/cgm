@@ -77,6 +77,11 @@ void MetafileWriter::metafileElementList(const std::vector<ElementId> &elements)
     throw std::logic_error("Explicit element lists are unsupported by this writer");
 }
 
+void MetafileWriter::vdcRealPrecisionClearText(double minimum, double maximum, int digits)
+{
+    throw std::logic_error("Clear-text VDC real precision is unsupported by this writer");
+}
+
 void MetafileWriter::vdcRealPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
 {
     throw std::logic_error("Binary VDC real precision is unsupported by this writer");

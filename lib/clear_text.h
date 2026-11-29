@@ -42,10 +42,12 @@ public:
     void vdcExtent(int llx, int lly, int urx, int ury) override;
     void backgroundColor(int red, int green, int blue) override;
     void vdcIntegerPrecisionClearText(int min, int max) override;
+    void vdcRealPrecisionClearText(double minimum, double maximum, int digits) override;
     void vdcIntegerPrecisionBinary(int value) override;
     void clipRectangle(int llx, int lly, int urx, int ury) override;
     void clipIndicator(bool enabled) override;
     void polyline(const std::vector<Point<int>> &points) override;
+    void polylineReal(const std::vector<RealVdcPoint> &points) override;
     void polymarker(const std::vector<Point<int>> &points) override;
     void text(Point<int> point, TextFlag flag, const char *text) override;
     void polygon(const std::vector<Point<int>> &points) override;
@@ -73,6 +75,8 @@ public:
 
 private:
     int m_colorComponentLimit = 255;
+    double m_vdcRealMinimum = 0;
+    double m_vdcRealMaximum = 1;
 
     void finishLine();
     void appendBufferByte(char value);
@@ -84,6 +88,9 @@ private:
     void writeRealAttribute(int elementCode, float value);
     void writeSizeAttribute(int elementCode, SpecificationMode mode, float value);
     void writeIntPoint(int x, int y);
+    void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count);
+    std::string formatVdcCoordinate(const RealVdcCoordinate &coordinate) const;
+    void resetVdcRealRange();
 };
 
 }        // namespace cgm

@@ -115,7 +115,8 @@ void ClearTextMetafileWriter::writeSignedInt(int value)
     writeString(token);
 }
 
-static std::string formatReal(float value)
+template<typename Real>
+static std::string formatReal(Real value)
 {
     if (!std::isfinite(value))
     {
@@ -165,11 +166,56 @@ void ClearTextMetafileWriter::writeIntPoint(int x, int y)
     writeString(buffer);
 }
 
+static std::string formatFixedPoint(FixedPointReal value)
+{
+    constexpr std::uint64_t unit = std::uint64_t{1} << 32;
+    const std::int64_t scaled = value.whole * static_cast<std::int64_t>(unit) + value.fraction;
+    const std::uint64_t bits = static_cast<std::uint64_t>(scaled);
+    const std::uint64_t magnitude = scaled < 0 ? std::uint64_t{0} - bits : bits;
+    std::string token = (scaled < 0 ? "-" : "") + std::to_string(magnitude / unit);
+    std::uint64_t remainder = magnitude % unit;
+    if (remainder != 0)
+    {
+        token.push_back('.');
+        while (remainder != 0)
+        {
+            remainder *= 10;
+            token.push_back(static_cast<char>('0' + remainder / unit));
+            remainder %= unit;
+        }
+    }
+    return token;
+}
+
+std::string ClearTextMetafileWriter::formatVdcCoordinate(const RealVdcCoordinate &coordinate) const
+{
+    const double *decimal = std::get_if<double>(&coordinate);
+    if (decimal)
+    {
+        if (!(*decimal >= m_vdcRealMinimum && *decimal <= m_vdcRealMaximum))
+            throw std::out_of_range("Real VDC coordinate is outside the declared range");
+        return formatReal(*decimal).substr(1);
+    }
+
+    const FixedPointReal fixed = std::get<FixedPointReal>(coordinate);
+    const double value = fixed.whole + std::ldexp(static_cast<double>(fixed.fraction), -32);
+    if (value < m_vdcRealMinimum || value > m_vdcRealMaximum)
+        throw std::out_of_range("Real VDC coordinate is outside the declared range");
+    return formatFixedPoint(fixed);
+}
+
+void ClearTextMetafileWriter::resetVdcRealRange()
+{
+    m_vdcRealMinimum = 0;
+    m_vdcRealMaximum = 1;
+}
+
 void ClearTextMetafileWriter::beginMetafile(const char *identifier)
 {
     startElement(0, (int) B_Mf);
     m_colorComponentLimit = 255;
     resetMetafileDefaults();
+    resetVdcRealRange();
 
     if (*identifier)
         writeQuotedString(identifier, static_cast<int>(strlen(identifier)));
@@ -190,6 +236,7 @@ void ClearTextMetafileWriter::beginPicture(char const *identifier)
 {
     startElement(0, (int) B_Pic);
     resetSizeModes();
+    resetVdcRealRange();
 
     if (*identifier)
         writeQuotedString(identifier, strlen(identifier));
@@ -491,6 +538,22 @@ void ClearTextMetafileWriter::vdcIntegerPrecisionClearText(int min, int max)
     flushElement();
 }
 
+void ClearTextMetafileWriter::vdcRealPrecisionClearText(double minimum, double maximum, int digits)
+{
+    if (minimum > maximum || digits < 1)
+        throw std::invalid_argument("Invalid clear-text VDC real precision");
+
+    const std::string minimumToken = formatReal(minimum);
+    const std::string maximumToken = formatReal(maximum);
+    startElement(3, vdcRPrec);
+    writeString(minimumToken.c_str());
+    writeString(maximumToken.c_str());
+    writeSignedInt(digits);
+    flushElement();
+    m_vdcRealMinimum = minimum;
+    m_vdcRealMaximum = maximum;
+}
+
 void ClearTextMetafileWriter::vdcIntegerPrecisionBinary(int value)
 {
     throw std::runtime_error("Unsupported method");
@@ -517,6 +580,8 @@ void ClearTextMetafileWriter::clipIndicator(bool enabled)
 
 void ClearTextMetafileWriter::polyline(const std::vector<Point<int>> &points)
 {
+    if (m_vdcType != VdcType::Integer)
+        throw std::logic_error("Integer polyline coordinates require integer VDC TYPE");
     startElement(4, (int) PolyLine);
 
     for (const Point<int> &point : points)
@@ -525,6 +590,30 @@ void ClearTextMetafileWriter::polyline(const std::vector<Point<int>> &points)
     }
 
     flushElement();
+}
+
+void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
+    const RealVdcPoint *points, std::size_t count)
+{
+    if (m_vdcType != VdcType::Real)
+        throw std::logic_error("Real coordinates require real VDC TYPE");
+
+    std::vector<std::string> tokens;
+    tokens.reserve(count);
+    for (std::size_t i = 0; i < count; ++i)
+        tokens.push_back(" " + formatVdcCoordinate(points[i].x) + "," + formatVdcCoordinate(points[i].y));
+
+    startElement(elementClass, elementCode);
+    for (const std::string &token : tokens)
+        writeString(token.c_str());
+    flushElement();
+}
+
+void ClearTextMetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
+{
+    if (points.size() < 2)
+        throw std::invalid_argument("A polyline requires at least two points");
+    writeRealPoints(4, PolyLine, points.data(), points.size());
 }
 
 void ClearTextMetafileWriter::polymarker(const std::vector<Point<int>> &points)

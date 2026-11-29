@@ -209,6 +209,7 @@ public:
     virtual void backgroundColor(int red, int green, int blue) = 0;
     virtual void vdcIntegerPrecisionClearText(int min, int max) = 0;
     virtual void vdcIntegerPrecisionBinary(int value) = 0;
+    virtual void vdcRealPrecisionClearText(double minimum, double maximum, int digits);
     virtual void vdcRealPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth);
     virtual void clipRectangle(int llx, int lly, int urx, int ury) = 0;
     virtual void clipIndicator(bool enabled) = 0;

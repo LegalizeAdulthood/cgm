@@ -426,6 +426,44 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes clip indicator", "[
     REQUIRE(stream.str() == "Clip On;\n");
 }
 
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text writes fractional VDC points", "[clear-text][vdc]")
+{
+    writer->vdcType(cgm::VdcType::Real);
+    writer->vdcRealPrecisionClearText(-3.5, 4.25, 12);
+    const std::string prefix = stream.str();
+
+    writer->polylineReal({{1.125, -2.25}, {cgm::FixedPointReal{0, 1}, 3.5}});
+
+    CHECK(prefix == "VDCType Real;\nVDCRealPrec -3.5 4.25 12;\n");
+    CHECK(stream.str() == prefix + "Line 1.125,-2.25 0.00000000023283064365386962890625,3.5;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text rejects conflicting polyline coordinate types", "[clear-text][vdc]")
+{
+    const bool real = GENERATE(false, true);
+    writer->vdcType(real ? cgm::VdcType::Real : cgm::VdcType::Integer);
+    const std::string before = stream.str();
+
+    if (real)
+        CHECK_THROWS_AS(writer->polyline({{0, 0}, {1, 1}}), std::logic_error);
+    else
+        CHECK_THROWS_AS(writer->polylineReal({{0.0, 0.0}, {1.0, 1.0}}), std::logic_error);
+
+    CHECK(stream.str() == before);
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text validates real VDC precision before writing", "[clear-text][vdc]")
+{
+    const auto values = GENERATE(table<double, double, int>({{1, 0, 4}, {-1, 1, 0}}));
+    const std::string before = stream.str();
+
+    CHECK_THROWS_AS(writer->vdcRealPrecisionClearText(std::get<0>(values),
+        std::get<1>(values), std::get<2>(values)), std::invalid_argument);
+
+    CHECK(stream.str() == before);
+}
+
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes polyline", "[clear-text]")
 {
     const std::vector<cgm::Point<int>> points{{10, 10}, {20, 20}};
