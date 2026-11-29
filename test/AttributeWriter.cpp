@@ -155,3 +155,70 @@ TEST_CASE("Aspect source flags validate every pair before emitting", "[attribute
 
     CHECK(output.str().empty());
 }
+
+TEST_CASE("Character set declarations encode typed string-fixed pairs", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    const std::vector<cgm::CharacterSetDesignator> sets{
+        {cgm::CharacterSetType::Standard94, "B"}, {cgm::CharacterSetType::Standard96, "A"}};
+
+    writer->characterSetList(sets);
+
+    CHECK(output.str() == (encoding == cgm::Encoding::Binary
+        ? "\x11\xc8\x00\x00\x01" "B" "\x00\x01\x01" "A"s
+        : "CharSetList Std94 \"B\", Std96 \"A\";\n"));
+}
+
+TEST_CASE("Character set selections use the declared index precision", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool alternate = GENERATE(false, true);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    if (encoding == cgm::Encoding::Binary)
+        writer->indexPrecisionBinary(24);
+    output.str("");
+
+    if (alternate)
+        writer->alternateCharacterSetIndex(2);
+    else
+        writer->characterSetIndex(2);
+
+    if (encoding == cgm::Encoding::Binary)
+        CHECK(output.str() == (alternate ? "\x52\x83\x00\x00\x02\x00"s : "\x52\x63\x00\x00\x02\x00"s));
+    else
+        CHECK(output.str() == (alternate ? "AltCharSetIndex 2;\n" : "CharSetIndex 2;\n"));
+}
+
+TEST_CASE("Font lists retain the full lengths and quoting of font names", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    const std::string longName = std::string(80, 'F') + "\"Q";
+
+    writer->fontList({longName, "R"});
+
+    if (encoding == cgm::Encoding::Binary)
+        CHECK(output.str() == "\x11\xbf\x00\x55\x52"s + longName + "\x01R\x00"s);
+    else
+        CHECK(output.str() == "FontList \"" + std::string(80, 'F') + "\"\"Q\", \"R\";\n");
+}
+
+TEST_CASE("Character coding announces each supported technique", "[attributes]")
+{
+    using Coding = cgm::CharCodeAnnouncer;
+    const std::tuple<Coding, std::string, std::string> sample = GENERATE(table<Coding, std::string, std::string>({
+        {Coding::Basic7Bit, "\x00\x00"s, "Basic7Bit"}, {Coding::Basic8Bit, "\x00\x01"s, "Basic8Bit"},
+        {Coding::Extended7Bit, "\x00\x02"s, "Extd7Bit"}, {Coding::Extended8Bit, "\x00\x03"s, "Extd8Bit"}}));
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+
+    writer->characterCodingAnnouncer(std::get<0>(sample));
+
+    CHECK(output.str() == (encoding == cgm::Encoding::Binary
+        ? "\x11\xe2"s + std::get<1>(sample) : "CharCoding " + std::get<2>(sample) + ";\n"));
+}

@@ -33,6 +33,17 @@ enum class CharCodeAnnouncer
     Extended8Bit
 };
 
+enum class CharacterSetType
+{
+    Standard94, Standard96, Standard94Multibyte, Standard96Multibyte, CompleteCode
+};
+
+struct CharacterSetDesignator
+{
+    CharacterSetType type;
+    std::string designation;
+};
+
 enum class ScalingMode
 {
     Abstract,
@@ -285,6 +296,9 @@ public:
     virtual void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries);
     virtual void metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write);
     virtual void fontList(std::vector<std::string> const & fonts) = 0;
+    virtual void characterSetList(const std::vector<CharacterSetDesignator> &sets);
+    virtual void characterSetIndex(int index);
+    virtual void alternateCharacterSetIndex(int index);
     virtual void characterCodingAnnouncer(CharCodeAnnouncer value) = 0;
     virtual void scalingMode(ScalingMode mode, float value) = 0;
     virtual void colorSelectionMode(ColorMode mode) = 0;

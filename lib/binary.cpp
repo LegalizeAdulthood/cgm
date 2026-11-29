@@ -693,8 +693,36 @@ void BinaryMetafileWriter::fontList(std::vector<std::string> const &fonts)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::characterSetList(const std::vector<CharacterSetDesignator> &sets)
+{
+    validateCharacterSetList(sets);
+    startElement(1, CharList);
+    for (const CharacterSetDesignator &set : sets)
+    {
+        writeEnumeration(static_cast<int>(set.type));
+        writeString(set.designation);
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::characterSetIndex(int index)
+{
+    if (index <= 0)
+        throw std::invalid_argument("A character set index must be positive");
+    writeIndexAttribute(CSetIndex, index);
+}
+
+void BinaryMetafileWriter::alternateCharacterSetIndex(int index)
+{
+    if (index <= 0)
+        throw std::invalid_argument("A character set index must be positive");
+    writeIndexAttribute(AltCSetIndex, index);
+}
+
 void BinaryMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
 {
+    validateCharacterCoding(value);
     startElement(1, (int) CharAnnounce);
 
     writeEnumeration(static_cast<int>(value));

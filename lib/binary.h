@@ -39,6 +39,9 @@ public:
     void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries) override;
     void metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write) override;
     void fontList(std::vector<std::string> const &fonts) override;
+    void characterSetList(const std::vector<CharacterSetDesignator> &sets) override;
+    void characterSetIndex(int index) override;
+    void alternateCharacterSetIndex(int index) override;
     void characterCodingAnnouncer(CharCodeAnnouncer value) override;
     void scalingMode(ScalingMode mode, float value) override;
     void colorSelectionMode(ColorMode mode) override;

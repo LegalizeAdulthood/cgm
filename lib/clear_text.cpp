@@ -488,8 +488,38 @@ void ClearTextMetafileWriter::fontList(std::vector<std::string> const &fonts)
     flushElement();
 }
 
+void ClearTextMetafileWriter::characterSetList(const std::vector<CharacterSetDesignator> &sets)
+{
+    validateCharacterSetList(sets);
+    startElement(1, CharList);
+    for (std::size_t index = 0; index < sets.size(); ++index)
+    {
+        if (index != 0)
+            appendBufferByte(',');
+        appendBufferByte(' ');
+        writeString(characterSetTypeNames[static_cast<std::size_t>(sets[index].type)]);
+        writeQuotedString(sets[index].designation);
+    }
+    flushElement();
+}
+
+void ClearTextMetafileWriter::characterSetIndex(int index)
+{
+    if (index <= 0)
+        throw std::invalid_argument("A character set index must be positive");
+    writeIndexAttribute(CSetIndex, index);
+}
+
+void ClearTextMetafileWriter::alternateCharacterSetIndex(int index)
+{
+    if (index <= 0)
+        throw std::invalid_argument("A character set index must be positive");
+    writeIndexAttribute(AltCSetIndex, index);
+}
+
 void ClearTextMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
 {
+    validateCharacterCoding(value);
     static const char *const announcerNames[] = {
         "Basic7Bit",
         "Basic8Bit",

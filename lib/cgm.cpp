@@ -275,6 +275,21 @@ void MetafileWriter::patternSizeReal(const RealVdcPoint &height, const RealVdcPo
     throw std::logic_error("Fill geometry is unsupported by this writer");
 }
 
+void MetafileWriter::characterSetList(const std::vector<CharacterSetDesignator> &sets)
+{
+    throw std::logic_error("Character sets are unsupported by this writer");
+}
+
+void MetafileWriter::characterSetIndex(int index)
+{
+    throw std::logic_error("Character sets are unsupported by this writer");
+}
+
+void MetafileWriter::alternateCharacterSetIndex(int index)
+{
+    throw std::logic_error("Character sets are unsupported by this writer");
+}
+
 void MetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag> &flags)
 {
     throw std::logic_error("Aspect source flags are unsupported by this writer");

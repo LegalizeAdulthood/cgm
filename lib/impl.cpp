@@ -275,6 +275,27 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
         || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags);
 }
 
+const char *const characterSetTypeNames[] = {
+    "Std94", "Std96", "Std94Multibyte", "Std96Multibyte", "CompleteCode"
+};
+
+void validateCharacterSetList(const std::vector<cgm::CharacterSetDesignator> &sets)
+{
+    if (sets.empty())
+        throw std::invalid_argument("Expected a character set declaration");
+    for (const cgm::CharacterSetDesignator &set : sets)
+    {
+        if (static_cast<std::size_t>(set.type) >= std::size(characterSetTypeNames) || set.designation.empty())
+            throw std::invalid_argument("Invalid character set declaration");
+    }
+}
+
+void validateCharacterCoding(cgm::CharCodeAnnouncer value)
+{
+    if (value < cgm::CharCodeAnnouncer::Basic7Bit || value > cgm::CharCodeAnnouncer::Extended8Bit)
+        throw std::invalid_argument("Invalid character coding announcer");
+}
+
 const int aspectAttributeIds[] = {
     LType, LWidth, LColour, MType, MSize, MColour,
     TFIndex, TPrec, CExpFac, CSpace, TColour, IntStyle, FillColour, HatchIndex, PatIndex,
