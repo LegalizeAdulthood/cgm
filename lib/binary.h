@@ -103,7 +103,6 @@ private:
     void writeRealAttribute(int elementCode, std::uint64_t bits);
     void writeRealTextAlignment(
         HorizAlign horiz, VertAlign vert, std::uint64_t horizontal, std::uint64_t vertical);
-    void writeFloatingPoint(double xin);
     void writeDirectColor(int xin);
     void writeVDCSignedInt(int xin);
     void writeSignedInt(int xin);
@@ -117,6 +116,7 @@ private:
     int m_colorIndexPrecision = 8;
     RealPrecision m_realRepresentation = RealPrecision::Fixed;
     int m_realWidth = 32;
+    int m_scalingWidth = 32;
 
     char m_cmdBuffer[hdr_long + max_long]{}; /* where we buffer output */
     char *m_cmdHdr{};                        /* the command header */

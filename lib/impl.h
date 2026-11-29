@@ -15,8 +15,6 @@
 
 #define n_melements         54		    /* number of metafile elements */
 
-#define real_prec_exp	    16		    
-#define real_prec_fract	    16
 
 #define cgmt_recl	    78
 #define max_buffer	    500

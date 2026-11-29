@@ -269,106 +269,6 @@ void BinaryMetafileWriter::writeRealAttribute(int elementCode, std::uint64_t bit
     flushBuffer();
 }
 
-void BinaryMetafileWriter::writeFloatingPoint(double xin)
-{
-    unsigned char arry[8];
-    int sign_bit, i;
-    unsigned int exponent;
-    unsigned long fract;
-    double dfract;
-
-    if (xin < 0.0)
-    {
-        sign_bit = 1;
-        xin = -xin;
-    }
-    else
-    {
-        sign_bit = 0;
-    }
-
-    /* first calculate the exponent and fraction */
-
-    if (xin == 0.0)
-    {
-        exponent = 0;
-        fract = 0;
-    }
-    else
-    {
-        switch (real_prec_exp + real_prec_fract)
-        {
-            /* first 32 bit precision */
-
-        case 32:
-        {
-            if (xin < 1.0)
-            {
-                for (i = 0; (xin < 1.0) && (i < 128); ++i)
-                {
-                    xin *= 2.0;
-                }
-
-                exponent = 127 - i;
-            }
-            else
-            {
-                if (xin >= 2.0)
-                {
-                    for (i = 0; (xin >= 2.0) && (i < 127); ++i)
-                    {
-                        xin /= 2.0;
-                    }
-                    exponent = 127 + i;
-                }
-                else
-                {
-                    exponent = 127;
-                }
-            }
-            dfract = xin - 1.0;
-
-            for (i = 0; i < 23; ++i)
-            {
-                dfract *= 2.0;
-            }
-
-            fract = (unsigned long) dfract;
-            break;
-        }
-
-        /* now 64 bit precision */
-
-        case 64:
-        {
-            break;
-        }
-        }
-    }
-
-    switch (real_prec_exp + real_prec_fract)
-    {
-        /* first 32 bit precision */
-
-    case 32:
-    {
-        arry[0] = ((sign_bit & 1) << 7) | ((exponent >> 1) & 127);
-        arry[1] = ((exponent & 1) << 7) | ((fract >> 16) & 127);
-        arry[2] = (fract >> 8) & 255;
-        arry[3] = fract & 255;
-        writeByteRange((char *) arry, 4);
-        break;
-    }
-
-    /* now 64 bit precision */
-
-    case 64:
-    {
-        break;
-    }
-    }
-}
-
 void BinaryMetafileWriter::writeDirectColor(int xin)
 {
     writeUnsignedInt(xin, m_colorPrecision);
@@ -539,6 +439,10 @@ void BinaryMetafileWriter::realPrecisionBinary(RealPrecision prec, int expWidth,
     flushBuffer();
     m_realRepresentation = prec;
     m_realWidth = expWidth + mantWidth;
+    if (prec == RealPrecision::Floating)
+    {
+        m_scalingWidth = m_realWidth;
+    }
 }
 
 void BinaryMetafileWriter::indexPrecisionClearText(int min, int max)
@@ -663,10 +567,11 @@ void BinaryMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
 
 void BinaryMetafileWriter::scalingMode(ScalingMode mode, float value)
 {
+    const std::uint64_t factor = encodeFloatingPoint(value, m_scalingWidth);
     startElement(2, (int) ScalMode);
 
     writeEnumeration(static_cast<int>(mode));
-    writeFloatingPoint(static_cast<double>(value));
+    writeUnsignedInt(factor, m_scalingWidth);
 
     flushElement(Flush::Final);
     flushBuffer();

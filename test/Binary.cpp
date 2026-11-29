@@ -1062,6 +1062,27 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes scaling mode", "[binary]")
     // TODO: verify the scale factor encoded as 16.16 fixed-point.
 }
 
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary writes the scaling factor at the last floating precision", "[binary][scaling]")
+{
+    using namespace std::string_literals;
+    const cgm::ScalingMode mode = GENERATE(cgm::ScalingMode::Abstract, cgm::ScalingMode::Metric);
+    const int floatingWidth = GENERATE(0, 32, 64);
+    if (floatingWidth != 0)
+    {
+        const int exponent = floatingWidth == 32 ? 9 : 12;
+        writer->realPrecisionBinary(cgm::RealPrecision::Floating, exponent, floatingWidth - exponent);
+    }
+    setFixedPrecision(32);
+    const std::string factor = floatingWidth == 64
+        ? "\x3f\xf4\x00\x00\x00\x00\x00\x00"s : "\x3f\xa0\x00\x00"s;
+    const std::string expected = stream.str() + '\x20' + (floatingWidth == 64 ? '\x2a' : '\x26')
+        + '\0' + static_cast<char>(mode) + factor;
+
+    writer->scalingMode(mode, 1.25f);
+
+    requireOutput(expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes color selection mode", "[binary]")
 {
     const cgm::ColorMode value = GENERATE(
