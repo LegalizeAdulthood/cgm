@@ -82,7 +82,7 @@ private:
     void flushElement(Flush flag);
     void writeByte(int value);
     void writeByteRange(const char *bytes, int count);
-    void writeString(const char *cptr, int slen);
+    void writeString(const char *bytes, int length);
     void writeSignedIntPrecision(int xin, int precision);
     void writeUnsignedInt(unsigned xin, int precision);
     void writeFixedPoint(double xin);

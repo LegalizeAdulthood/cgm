@@ -14,6 +14,12 @@ namespace
 
 struct BinaryWriterFixture : WriterFixture<cgm::Encoding::Binary>
 {
+    void writeDescriptionAndEndMetafile(const std::string &description)
+    {
+        writer->metafileDescription(description.c_str());
+        writer->endMetafile();
+    }
+
     void requireOutput(const std::string &expected) const
     {
         const std::string actual = stream.str();
@@ -362,8 +368,7 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary selects the command form by parame
     const std::string padding((1 + test.textLength) % 2, '\0');
     const std::string expected = test.header + length + text + padding + "\x00\x40"s;
 
-    writer->metafileDescription(text.c_str());
-    writer->endMetafile();
+    writeDescriptionAndEndMetafile(text);
 
     requireOutput(expected);
 }
@@ -380,8 +385,7 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary continues a command while writing 
     const std::string tail = continued ? "\x00\x01y\x00"s : ""s;
     const std::string expected = command + firstChunk + tail + "\x00\x40"s;
 
-    writer->metafileDescription(text.c_str());
-    writer->endMetafile();
+    writeDescriptionAndEndMetafile(text);
 
     requireOutput(expected);
 }
@@ -490,6 +494,64 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes metafile description", "[b
     REQUIRE(str.size() == headerLen + arraySize(ident) + pad1);
     REQUIRE(header(str) == OpCode{MetafileDescriptor, MetafileDescription, numOf(ident)});
     REQUIRE(unpack(str, 2) == ident);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary selects the string length form at 255 octets", "[binary][string]")
+{
+    using namespace std::string_literals;
+
+    struct Case
+    {
+        int length;
+        std::string prefix;
+        std::string padding;
+    };
+
+    const Case test = GENERATE(
+        Case{254, "\x10\x5f\x00\xff\xfe"s, "\x00"s},
+        Case{255, "\x10\x5f\x01\x02\xff\x00\xff"s, ""s});
+    const std::string description(test.length, 'x');
+    const std::string expected = test.prefix + description + test.padding + "\x00\x40"s;
+
+    writeDescriptionAndEndMetafile(description);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary terminates a full final string chunk", "[binary][string]")
+{
+    using namespace std::string_literals;
+
+    const bool twoChunks = GENERATE(false, true);
+    CAPTURE(twoChunks);
+    const std::string description(twoChunks ? 20480 : 10240, 'x');
+    const std::string firstHeader = twoChunks ? "\x10\x5f\xa8\x00\xff\xa8\x00"s
+                                              : "\x10\x5f\xa8\x00\xff\x28\x00"s;
+    const std::string middlePartition = twoChunks
+        ? "\xa8\x00"s + std::string(3, 'x') + "\x28\x00"s + std::string(10235, 'x')
+        : ""s;
+    const std::string finalPartition = twoChunks ? "\x00\x05xxxxx"s : "\x00\x03xxx"s;
+    const std::string expected = firstHeader + std::string(10237, 'x')
+        + middlePartition + finalPartition + "\x00\x00\x40"s;
+
+    writeDescriptionAndEndMetafile(description);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary writes consecutive string chunks from their own data", "[binary][string]")
+{
+    using namespace std::string_literals;
+
+    const std::string description = std::string(10240, 'a') + std::string(10240, 'b') + 'c';
+    const std::string firstPartition = "\x10\x5f\xa8\x00\xff\xa8\x00"s + std::string(10237, 'a');
+    const std::string middlePartition = "\xa8\x00"s + "aaa\xa8\x00"s + std::string(10235, 'b');
+    const std::string finalPartition = "\x00\x08"s + "bbbbb\x00\x01"s + 'c';
+    const std::string expected = firstPartition + middlePartition + finalPartition + "\x00\x40"s;
+
+    writeDescriptionAndEndMetafile(description);
+
+    requireOutput(expected);
 }
 
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes the VDC type", "[binary]")

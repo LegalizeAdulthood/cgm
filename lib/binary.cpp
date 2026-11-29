@@ -136,60 +136,26 @@ void BinaryMetafileWriter::writeByteRange(const char *bytes, int count)
     }
 }
 
-void BinaryMetafileWriter::writeString(const char *cptr, int slen)
+void BinaryMetafileWriter::writeString(const char *bytes, int length)
 {
-    int to_do;
-    unsigned char byte1, byte2;
-
-    /* put out null strings, however */
-
-    if (slen == 0)
+    if (length < 255)
     {
-        writeByte(0);
+        writeByte(length);
+        writeByteRange(bytes, length);
         return;
     }
 
-    /* now non-trivial stuff */
-
-    if (slen < 255)
+    writeByte(255);
+    while (length > 0)
     {
-        /* simple case */
+        const int chunkLength = std::min(length, max_long);
+        const int continuationFlag = length > chunkLength ? 0x80 : 0;
+        writeByte((chunkLength >> 8) | continuationFlag);
+        writeByte(chunkLength & 0xff);
+        writeByteRange(bytes, chunkLength);
 
-        writeByte(slen);
-        writeByteRange(cptr, slen);
-    }
-    else
-    {
-        writeByte(255);
-        to_do = slen;
-
-        while (to_do > 0)
-        {
-            if (to_do < max_long)
-            {
-                /* last one */
-
-                byte1 = to_do >> 8;
-                byte2 = to_do & 255;
-
-                writeByte(byte1);
-                writeByte(byte2);
-                writeByteRange(cptr, to_do);
-
-                to_do = 0;
-            }
-            else
-            {
-                byte1 = (max_long >> 8) | (1 << 7);
-                byte2 = max_long & 255;
-
-                writeByte(byte1);
-                writeByte(byte2);
-                writeByteRange(cptr, max_long);
-
-                to_do -= max_long;
-            }
-        }
+        bytes += chunkLength;
+        length -= chunkLength;
     }
 }
 
