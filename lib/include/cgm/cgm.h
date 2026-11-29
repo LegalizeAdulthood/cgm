@@ -191,6 +191,7 @@ class MetafileWriter
 {
 public:
     virtual ~MetafileWriter() = default;
+    virtual void noOp(const std::vector<std::uint8_t> &padding);
 
     virtual void beginMetafile(const char *id) = 0;
     virtual void endMetafile() = 0;

@@ -77,4 +77,31 @@ TEST_CASE("Edge widths return to scaled mode at the next picture", "[sizes]")
     CHECK(stream.str() == before + (binary ? "\x53\x84\x00\x00\x80\x00"s : "EdgeWidth 0.5;\n"s));
 }
 
-// Picture writer tests
+TEST_CASE("Binary NO-OP writes raw padding and preserves the next command boundary", "[binary][no-op]")
+{
+    const auto fixture = GENERATE(table<std::string, std::string>({
+        {""s, "\x00\x00"s},
+        {"\xff\x00\x7f"s, "\x00\x03\xff\x00\x7f\x00"s},
+        {std::string(31, 'x'), "\x00\x1f\x00\x1f"s + std::string(31, 'x') + '\0'},
+        {std::string(10240, 'a') + 'b', "\x00\x1f\xa8\x00"s + std::string(10240, 'a') + "\x00\x01" "b\0"s}
+    }));
+    const std::string &bytes = std::get<0>(fixture);
+    const std::vector<std::uint8_t> payload(bytes.begin(), bytes.end());
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, cgm::Encoding::Binary);
+
+    writer->noOp(payload);
+    writer->beginMetafile("n");
+
+    CHECK(stream.str() == std::get<1>(fixture) + "\x00\x22\x01n"s);
+}
+
+TEST_CASE("The clear-text writer rejects binary NO-OP padding", "[clear-text][no-op]")
+{
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, cgm::Encoding::ClearText);
+
+    CHECK_THROWS_AS(writer->noOp({1, 2}), std::logic_error);
+
+    CHECK(stream.str().empty());
+}

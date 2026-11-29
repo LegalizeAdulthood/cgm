@@ -126,7 +126,7 @@ void BinaryMetafileWriter::writeByte(int value)
     writeByteRange(&byte, 1);
 }
 
-void BinaryMetafileWriter::writeByteRange(const char *bytes, int count)
+void BinaryMetafileWriter::writeByteRange(const char *bytes, std::size_t count)
 {
     while (count > 0)
     {
@@ -135,7 +135,7 @@ void BinaryMetafileWriter::writeByteRange(const char *bytes, int count)
             flushElement(Flush::Intermediate);
         }
 
-        const int chunkLength = std::min(count, max_long - m_cmdIndex);
+        const int chunkLength = static_cast<int>(std::min(count, static_cast<std::size_t>(max_long - m_cmdIndex)));
         std::copy_n(bytes, chunkLength, m_cmdData + m_cmdIndex);
         m_cmdIndex += chunkLength;
         bytes += chunkLength;
@@ -366,6 +366,14 @@ void BinaryMetafileWriter::resetVdcPrecision()
     m_vdcIntegerWidth = 16;
     m_vdcRealRepresentation = RealPrecision::Fixed;
     m_vdcRealWidth = 32;
+}
+
+void BinaryMetafileWriter::noOp(const std::vector<std::uint8_t> &padding)
+{
+    startElement(0, No_Op);
+    writeByteRange(reinterpret_cast<const char *>(padding.data()), padding.size());
+    flushElement(Flush::Final);
+    flushBuffer();
 }
 
 void BinaryMetafileWriter::beginMetafile(const char *identifier)

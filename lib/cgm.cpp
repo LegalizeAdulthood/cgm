@@ -137,6 +137,11 @@ void MetafileWriter::edgeWidth(FloatingPointReal value)
     rejectDoublePrecision();
 }
 
+void MetafileWriter::noOp(const std::vector<std::uint8_t> &padding)
+{
+    throw std::logic_error("NO-OP padding requires a binary writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

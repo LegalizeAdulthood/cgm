@@ -11,6 +11,7 @@ public:
     explicit BinaryMetafileWriter(std::ostream &stream);
     explicit BinaryMetafileWriter(int fd);
 
+    void noOp(const std::vector<std::uint8_t> &padding) override;
     void beginMetafile(const char *identifier) override;
     void endMetafile() override;
     void beginPicture(char const *identifier) override;
@@ -103,7 +104,7 @@ private:
     void startElement(int elemClass, int elemCode);
     void flushElement(Flush flag);
     void writeByte(int value);
-    void writeByteRange(const char *bytes, int count);
+    void writeByteRange(const char *bytes, std::size_t count);
     void writeString(const char *bytes, int length);
     void writeSignedIntPrecision(int value, int precision);
     void writeUnsignedInt(std::uint64_t value, int precision);
