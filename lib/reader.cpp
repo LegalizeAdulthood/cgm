@@ -25,6 +25,7 @@ public:
 
 private:
     unsigned int octet();
+    unsigned int binaryWord();
     [[noreturn]] void fail(ReadErrorKind kind, const char *message) const;
 
     std::istream &m_stream;
@@ -60,19 +61,31 @@ unsigned int StreamReader::octet()
     return static_cast<unsigned char>(value);
 }
 
+unsigned int StreamReader::binaryWord()
+{
+    const unsigned int high = octet();
+    return (high << 8) | octet();
+}
+
 std::optional<Element> StreamReader::next()
 {
     m_element.reset();
-    const unsigned int high = octet();
-    const unsigned int header = (high << 8) | octet();
+    const unsigned int header = binaryWord();
     m_element = ElementId{static_cast<int>(header >> 12), static_cast<int>((header >> 5) & 127)};
-    const unsigned int length = header & 31;
-    if (length == 31)
-        fail(ReadErrorKind::Unsupported, "Unsupported long CGM command");
+    unsigned int partition = header & 31;
+    if (partition == 31)
+        partition = binaryWord();
     std::vector<std::uint8_t> data;
-    for (unsigned int i = 0; i < length; ++i)
-        data.push_back(static_cast<std::uint8_t>(octet()));
-    if (length % 2 != 0 && octet() != 0)
+    for (;;)
+    {
+        const unsigned int length = partition & 32767;
+        for (unsigned int i = 0; i < length; ++i)
+            data.push_back(static_cast<std::uint8_t>(octet()));
+        if ((partition & 32768) == 0)
+            break;
+        partition = binaryWord();
+    }
+    if (data.size() % 2 != 0 && octet() != 0)
         fail(ReadErrorKind::Malformed, "Nonzero CGM alignment octet");
 
     if (m_element->elementClass == 0 && m_element->elementId == 0)

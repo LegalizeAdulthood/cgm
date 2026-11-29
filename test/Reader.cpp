@@ -97,4 +97,39 @@ TEST_CASE("Binary reads distinguish stream failures from EOF", "[reader]")
     CHECK(error.location.offset == 0);
 }
 
+TEST_CASE("Long binary commands join partitions and align once", "[reader]")
+{
+    // ISO 8632-3 Annex B.5 uses 120 and 80 octets for a partitioned LINE.
+    // Use NO-OP here to expose the same raw partition boundaries.
+    const auto fixture = GENERATE(table<std::string, std::string>({
+        {"\x00\x00"s, ""s},
+        {"\x00\x1f"s + std::string(31, 'a') + '\0', std::string(31, 'a')},
+        {"\x80\x01" "a" "\x80\x00\x00\x02" "bc\0"s, "abc"s},
+        {"\x80\x78"s + std::string(120, 'a') + "\x00\x50"s + std::string(80, 'b'),
+            std::string(120, 'a') + std::string(80, 'b')}
+    }));
+    const std::string &expected = std::get<1>(fixture);
+    std::istringstream stream("\x00\x1f"s + std::get<0>(fixture) + "\x00\x22\x01z"s);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+
+    const cgm::Element first = reader->next().value();
+    const cgm::Element second = reader->next().value();
+
+    CHECK(std::get<cgm::NoOp>(first).data == std::vector<std::uint8_t>(expected.begin(), expected.end()));
+    CHECK(std::get<cgm::BeginMetafile>(second).identifier == "z");
+}
+
+TEST_CASE("Long binary commands report incomplete partitions", "[reader]")
+{
+    const std::string bytes = GENERATE("\x00\x1f\x80"s, "\x00\x1f\x80\x01x"s,
+        "\x00\x1f\x00\x02x"s);
+    std::istringstream stream(bytes);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Truncated);
+    CHECK(error.location.offset == bytes.size());
+}
+
 // Reader tests
