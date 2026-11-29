@@ -1,0 +1,50 @@
+#pragma once
+
+#include <cgm/cgm.h>
+
+#include <cstddef>
+#include <optional>
+#include <stdexcept>
+#include <variant>
+
+namespace cgm
+{
+
+struct BeginMetafile
+{
+    std::string identifier;
+};
+
+using Element = std::variant<BeginMetafile>;
+
+enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
+
+struct ReadLocation
+{
+    std::size_t offset = 0;
+    std::size_t line = 0;
+    std::size_t column = 0;
+};
+
+class ReadError : public std::runtime_error
+{
+public:
+    ReadError(ReadErrorKind kind, ReadLocation location, std::optional<ElementId> element,
+        const char *message);
+
+    const ReadErrorKind kind;
+    const ReadLocation location;
+    const std::optional<ElementId> element;
+};
+
+class MetafileReader
+{
+public:
+    virtual ~MetafileReader() = default;
+    virtual std::optional<Element> next() = 0;
+};
+
+// The caller owns the stream and keeps it alive for the reader.
+std::unique_ptr<MetafileReader> createReader(std::istream &stream, Encoding encoding);
+
+}

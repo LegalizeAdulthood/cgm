@@ -5,6 +5,7 @@ add_executable(test-cgm
     main.cpp
     Binary.cpp
     ClearText.cpp
+    Reader.cpp
     WriterFixture.h
     )
 target_link_libraries(test-cgm PUBLIC cgm Catch2::Catch2)

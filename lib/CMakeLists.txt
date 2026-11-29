@@ -1,5 +1,7 @@
 add_library(cgm
     include/cgm/cgm.h
+    include/cgm/reader.h
+    reader.cpp
     include/cgm/builder.h
     include/cgm/mows.h
     binary.h
@@ -20,5 +22,5 @@ add_library(cgm
     )
 target_include_directories(cgm PUBLIC include)
 target_include_directories(cgm PRIVATE .)
-target_compile_features(cgm PRIVATE cxx_std_17)
+target_compile_features(cgm PUBLIC cxx_std_17)
 source_group("Public Headers" FILES include/cgm/cgm.h include/cgm/builder.h)
