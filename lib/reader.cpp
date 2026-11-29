@@ -70,6 +70,9 @@ private:
     VdcRectangle defaultClipRectangle() const;
     ClipIndicator clearClipIndicator(const std::vector<ClearToken> &parameters) const;
     ClipIndicator binaryClipIndicator(const std::vector<std::uint8_t> &data) const;
+    PictureScaling clearScaling(const std::vector<ClearToken> &parameters) const;
+    PictureScaling binaryScaling(const std::vector<std::uint8_t> &data) const;
+    double binaryFloating(const std::vector<std::uint8_t> &data, std::size_t &position, int width) const;
     template<typename Coordinate, typename ReadCoordinate>
     std::vector<Point<Coordinate>> clearPoints(const std::vector<ClearToken> &parameters,
         ReadCoordinate readCoordinate) const;
@@ -118,6 +121,7 @@ private:
     int m_metafileVersion = 0;
     int m_requiredElementListVersion = 1;
     int m_integerWidth = 16;
+    int m_scalingWidth = 32;
     int m_indexWidth = 16;
     VdcType m_vdcType = VdcType::Integer;
     int m_vdcIntegerWidth = 16;
@@ -319,6 +323,8 @@ Element StreamReader::nextClear()
             return metafileElementList(clearElementList(clearString(parameters)));
         }
     }
+    if (m_element->elementClass == 2 && id == ScalMode)
+        return clearScaling(parameters);
     if (m_element->elementClass == 2 && id == vdcExtent)
         return VdcExtent{rectangle(clearPointList(parameters, 2))};
     if (m_element->elementClass == 3)
@@ -527,6 +533,30 @@ VdcRectangle StreamReader::defaultClipRectangle() const
         return RealVdcRectangle{{{zero, zero}, {one, one}}};
     }
     return RealVdcRectangle{{{0.0, 0.0}, {1.0, 1.0}}};
+}
+
+PictureScaling StreamReader::clearScaling(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::string &name = clearOperand(parameters, position, false).text;
+    if (name != "METRIC" && name != "ABSTRACT")
+        fail(ReadErrorKind::Malformed, "Invalid clear-text SCALING MODE");
+    const double factor = clearReal(clearOperand(parameters, position, true));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected SCALING MODE parameters");
+    return {name == "METRIC" ? ScalingMode::Metric : ScalingMode::Abstract, factor};
+}
+
+PictureScaling StreamReader::binaryScaling(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t mode = binaryInteger(data, position, 16);
+    if (mode != 0 && mode != 1)
+        fail(ReadErrorKind::Malformed, "Invalid binary SCALING MODE");
+    const double factor = binaryFloating(data, position, m_scalingWidth);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected SCALING MODE parameters");
+    return {static_cast<ScalingMode>(mode), factor};
 }
 
 ClipIndicator StreamReader::clearClipIndicator(const std::vector<ClearToken> &parameters) const
@@ -832,9 +862,14 @@ RealVdcCoordinate StreamReader::binaryRealVdcCoordinate(const std::vector<std::u
         return FixedPointReal{whole, fraction << (32 - secondWidth)};
     }
 
+    return binaryFloating(data, position, firstWidth + secondWidth);
+}
+
+double StreamReader::binaryFloating(const std::vector<std::uint8_t> &data,
+    std::size_t &position, int width) const
+{
     static_assert(sizeof(float) == sizeof(std::uint32_t) && std::numeric_limits<float>::is_iec559);
     static_assert(sizeof(double) == sizeof(std::uint64_t) && std::numeric_limits<double>::is_iec559);
-    const int width = firstWidth + secondWidth;
     const std::uint64_t bits = binaryBits(data, position, width);
     double value;
     if (width == 32)
@@ -847,7 +882,7 @@ RealVdcCoordinate StreamReader::binaryRealVdcCoordinate(const std::vector<std::u
     else
         std::memcpy(&value, &bits, sizeof(value));
     if (!std::isfinite(value))
-        fail(ReadErrorKind::Malformed, "Nonfinite binary VDC coordinate");
+        fail(ReadErrorKind::Malformed, "Nonfinite binary real operand");
     return value;
 }
 
@@ -994,11 +1029,18 @@ Element StreamReader::nextBinary()
             return IndexPrecision{precision};
         }
         case RealPrec:
-            return GeneralRealPrecision{binaryRealPrecision(data)};
+        {
+            const BinaryRealPrecision precision = binaryRealPrecision(data);
+            if (precision.representation == RealPrecision::Floating)
+                m_scalingWidth = precision.exponentOrWholeWidth + precision.fractionWidth;
+            return GeneralRealPrecision{precision};
+        }
         case MfElList:
             return metafileElementList(binaryElementList(data));
         }
     }
+    if (m_element->elementClass == 2 && id == ScalMode)
+        return binaryScaling(data);
     if (m_element->elementClass == 2 && id == vdcExtent)
         return VdcExtent{rectangle(binaryPointList(data, 2))};
     if (m_element->elementClass == 3)

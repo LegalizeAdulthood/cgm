@@ -154,10 +154,16 @@ struct ClipIndicator
     bool enabled;
 };
 
+struct PictureScaling
+{
+    ScalingMode mode;
+    double factor;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
-    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator>;
+    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 
