@@ -1,10 +1,11 @@
+#include <charconv>
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <stdexcept>
 
 #include <ctype.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -112,13 +113,31 @@ void ClearTextMetafileWriter::writeSignedInt(int value)
     writeString(token);
 }
 
-/* Write a real variable */
-void ClearTextMetafileWriter::writeReal(double xin)
+static std::string formatReal(float value)
 {
-    char buffer[maxStrLen];
+    if (!std::isfinite(value))
+    {
+        throw std::invalid_argument("Clear-text real operands must be finite");
+    }
 
-    sprintf(buffer, " %.6f", xin);
-    writeString(buffer);
+    char token[32];
+    token[0] = ' ';
+    const std::to_chars_result result = std::to_chars(token + 1, token + sizeof(token), value);
+    if (result.ec != std::errc{})
+    {
+        throw std::range_error("Unable to format clear-text real operand");
+    }
+
+    return std::string(token, result.ptr);
+}
+
+void ClearTextMetafileWriter::writeRealAttribute(int elementCode, float value)
+{
+    const std::string operand = formatReal(value);
+
+    startElement(5, elementCode);
+    writeString(operand.c_str());
+    flushElement();
 }
 
 /* Write an integer point */
@@ -226,10 +245,13 @@ void ClearTextMetafileWriter::intPrecisionBinary(int value)
 
 void ClearTextMetafileWriter::realPrecisionClearText(float minReal, float maxReal, int digits)
 {
+    const std::string minimum = formatReal(minReal);
+    const std::string maximum = formatReal(maxReal);
+
     startElement(1, (int) RealPrec);
 
-    writeReal(static_cast<double>(minReal));
-    writeReal(static_cast<double>(maxReal));
+    writeString(minimum.c_str());
+    writeString(maximum.c_str());
     writeSignedInt(digits);
 
     flushElement();
@@ -363,10 +385,12 @@ void ClearTextMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
 
 void ClearTextMetafileWriter::scalingMode(ScalingMode mode, float value)
 {
+    const std::string scale = formatReal(value);
+
     startElement(2, (int) ScalMode);
 
     writeString(mode == ScalingMode::Metric ? " Metric" : " Abstract");
-    writeReal(static_cast<double>(value));
+    writeString(scale.c_str());
 
     flushElement();
 }
@@ -541,11 +565,7 @@ void ClearTextMetafileWriter::lineType(int value)
 
 void ClearTextMetafileWriter::lineWidth(float value)
 {
-    startElement(5, (int) LWidth);
-
-    writeReal(static_cast<double>(value));
-
-    flushElement();
+    writeRealAttribute(LWidth, value);
 }
 
 void ClearTextMetafileWriter::lineColor(int value)
@@ -568,11 +588,7 @@ void ClearTextMetafileWriter::markerType(int value)
 
 void ClearTextMetafileWriter::markerSize(float value)
 {
-    startElement(5, (int) MSize);
-
-    writeReal(static_cast<double>(value));
-
-    flushElement();
+    writeRealAttribute(MSize, value);
 }
 
 void ClearTextMetafileWriter::markerColor(int value)
@@ -617,20 +633,12 @@ void ClearTextMetafileWriter::textPrecision(TextPrecision value)
 
 void ClearTextMetafileWriter::charExpansion(float value)
 {
-    startElement(5, (int) CExpFac);
-
-    writeReal(static_cast<double>(value));
-
-    flushElement();
+    writeRealAttribute(CExpFac, value);
 }
 
 void ClearTextMetafileWriter::charSpacing(float value)
 {
-    startElement(5, (int) CSpace);
-
-    writeReal(static_cast<double>(value));
-
-    flushElement();
+    writeRealAttribute(CSpace, value);
 }
 
 void ClearTextMetafileWriter::textColor(int index)
@@ -691,6 +699,9 @@ void ClearTextMetafileWriter::textPath(TextPath value)
 
 void ClearTextMetafileWriter::textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert)
 {
+    const std::string horizontal = formatReal(contHoriz);
+    const std::string vertical = formatReal(contVert);
+
     startElement(5, (int) TAlign);
 
     switch (static_cast<int>(horiz))
@@ -747,8 +758,8 @@ void ClearTextMetafileWriter::textAlignment(HorizAlign horiz, VertAlign vert, fl
         break;
     }
 
-    writeReal(static_cast<double>(contHoriz));
-    writeReal(static_cast<double>(contVert));
+    writeString(horizontal.c_str());
+    writeString(vertical.c_str());
 
     flushElement();
 }

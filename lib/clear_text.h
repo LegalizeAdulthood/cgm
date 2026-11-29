@@ -78,7 +78,7 @@ private:
     void flushElement();
     void writeQuotedString(const char *cptr, int slen);
     void writeSignedInt(int value);
-    void writeReal(double xin);
+    void writeRealAttribute(int elementCode, float value);
     void writeIntPoint(int x, int y);
 };
 

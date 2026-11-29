@@ -3,7 +3,9 @@
 #include <catch2/catch.hpp>
 
 #include <array>
+#include <clocale>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -11,6 +13,16 @@ namespace
 {
 
 using ClearTextWriterFixture = WriterFixture<cgm::Encoding::ClearText>;
+
+struct NumericLocaleWriterFixture : ClearTextWriterFixture
+{
+    std::string previousLocale = std::setlocale(LC_NUMERIC, nullptr);
+
+    ~NumericLocaleWriterFixture()
+    {
+        std::setlocale(LC_NUMERIC, previousLocale.c_str());
+    }
+};
 
 template <typename T>
 struct ClearTextCase
@@ -150,7 +162,55 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes real precision", "[
 {
     writer->realPrecisionClearText(-32767.f, 32767.f, 4);
 
-    REQUIRE(stream.str() == "RealPrec -32767.000000 32767.000000 4;\n");
+    REQUIRE(stream.str() == "RealPrec -32767 32767 4;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text preserves the precision of finite real operands", "[clear-text][real]")
+{
+    using Case = ClearTextCase<float>;
+    const Case test = GENERATE(
+        Case{1.2345678f, "CharSpace 1.2345678;\n"},
+        Case{1e-8f, "CharSpace 1e-08;\n"},
+        Case{std::numeric_limits<float>::lowest(), "CharSpace -3.4028235e+38;\n"},
+        Case{std::numeric_limits<float>::max(), "CharSpace 3.4028235e+38;\n"},
+        Case{std::numeric_limits<float>::denorm_min(), "CharSpace 1e-45;\n"},
+        Case{-0.0f, "CharSpace -0;\n"});
+
+    writer->charSpacing(test.value);
+
+    REQUIRE(stream.str() == test.expected);
+}
+
+TEST_CASE_METHOD(NumericLocaleWriterFixture, "Clear text writes a dot in a comma numeric locale", "[clear-text][real]")
+{
+    const char *locale = std::setlocale(LC_NUMERIC, "de-DE");
+    if (!locale)
+    {
+        locale = std::setlocale(LC_NUMERIC, "de_DE.UTF-8");
+    }
+    if (!locale)
+    {
+        WARN("German numeric locale is unavailable");
+        return;
+    }
+    REQUIRE(std::string(std::localeconv()->decimal_point) == ",");
+
+    writer->charSpacing(1.5f);
+
+    REQUIRE(stream.str() == "CharSpace 1.5;\n");
+}
+
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text rejects non-finite real operands before emitting an element", "[clear-text][real]")
+{
+    const float value = GENERATE(
+        std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::quiet_NaN());
+
+    REQUIRE_THROWS_AS(writer->realPrecisionClearText(-1.0f, value, 6), std::invalid_argument);
+    writer->endMetafile();
+
+    REQUIRE(stream.str() == "EndMF;\n");
 }
 
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes index precision", "[clear-text]")
@@ -233,8 +293,8 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes scaling mode", "[cl
 {
     using Case = ClearTextCase<cgm::ScalingMode>;
     const Case test = GENERATE(
-        Case{cgm::ScalingMode::Abstract, "ScaleMode Abstract 1.000000;\n"},
-        Case{cgm::ScalingMode::Metric, "ScaleMode Metric 1.000000;\n"});
+        Case{cgm::ScalingMode::Abstract, "ScaleMode Abstract 1;\n"},
+        Case{cgm::ScalingMode::Metric, "ScaleMode Metric 1;\n"});
 
     writer->scalingMode(test.value, 1.0f);
 
@@ -405,7 +465,7 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line width", "[clea
 {
     writer->lineWidth(1.0f);
 
-    REQUIRE(stream.str() == "LineWidth 1.000000;\n");
+    REQUIRE(stream.str() == "LineWidth 1;\n");
 }
 
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes line color", "[clear-text]")
@@ -427,7 +487,7 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes marker size", "[cle
 {
     writer->markerSize(0.1f);
 
-    REQUIRE(stream.str() == "MarkerSize 0.100000;\n");
+    REQUIRE(stream.str() == "MarkerSize 0.1;\n");
 }
 
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes marker color", "[clear-text]")
@@ -462,14 +522,14 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes character expansion
 {
     writer->charExpansion(0.1f);
 
-    REQUIRE(stream.str() == "CharExpan 0.100000;\n");
+    REQUIRE(stream.str() == "CharExpan 0.1;\n");
 }
 
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes character spacing", "[clear-text]")
 {
     writer->charSpacing(0.1f);
 
-    REQUIRE(stream.str() == "CharSpace 0.100000;\n");
+    REQUIRE(stream.str() == "CharSpace 0.1;\n");
 }
 
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes text color", "[clear-text]")
@@ -520,19 +580,19 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes text alignment", "[
 
     const Case test = GENERATE(
         Case{cgm::HorizAlign::Normal, cgm::VertAlign::Normal, 0.1f, 0.2f,
-            "TextAlign NormHoriz NormVert 0.100000 0.200000;\n"},
+            "TextAlign NormHoriz NormVert 0.1 0.2;\n"},
         Case{cgm::HorizAlign::Left, cgm::VertAlign::Top, 0.0f, 0.0f,
-            "TextAlign Left Top 0.000000 0.000000;\n"},
+            "TextAlign Left Top 0 0;\n"},
         Case{cgm::HorizAlign::Center, cgm::VertAlign::Cap, 0.0f, 0.0f,
-            "TextAlign Ctr Cap 0.000000 0.000000;\n"},
+            "TextAlign Ctr Cap 0 0;\n"},
         Case{cgm::HorizAlign::Right, cgm::VertAlign::Half, 0.0f, 0.0f,
-            "TextAlign Right Half 0.000000 0.000000;\n"},
+            "TextAlign Right Half 0 0;\n"},
         Case{cgm::HorizAlign::Continuous, cgm::VertAlign::Base, 0.0f, 0.0f,
-            "TextAlign ContHoriz Base 0.000000 0.000000;\n"},
+            "TextAlign ContHoriz Base 0 0;\n"},
         Case{cgm::HorizAlign::Normal, cgm::VertAlign::Bottom, 0.0f, 0.0f,
-            "TextAlign NormHoriz Bottom 0.000000 0.000000;\n"},
+            "TextAlign NormHoriz Bottom 0 0;\n"},
         Case{cgm::HorizAlign::Normal, cgm::VertAlign::Continuous, 0.0f, 0.0f,
-            "TextAlign NormHoriz ContVert 0.000000 0.000000;\n"});
+            "TextAlign NormHoriz ContVert 0 0;\n"});
 
     writer->textAlignment(test.horizontal, test.vertical, test.horizontalOffset, test.verticalOffset);
 
