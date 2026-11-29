@@ -3,9 +3,11 @@
 #include <cgm/cgm.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <variant>
+#include <vector>
 
 namespace cgm
 {
@@ -15,7 +17,12 @@ struct BeginMetafile
     std::string identifier;
 };
 
-using Element = std::variant<BeginMetafile>;
+struct NoOp
+{
+    std::vector<std::uint8_t> data;
+};
+
+using Element = std::variant<BeginMetafile, NoOp>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

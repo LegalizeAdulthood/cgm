@@ -39,9 +39,22 @@ private:
 
 unsigned int StreamReader::octet()
 {
-    const int value = m_stream.get();
-    if (value == std::char_traits<char>::eof())
-        fail(ReadErrorKind::Truncated, "Incomplete CGM command");
+    int value = std::char_traits<char>::eof();
+    try
+    {
+        value = m_stream.get();
+    }
+    catch (...)
+    {
+        if (!m_stream.fail())
+            throw;
+    }
+    if (m_stream.fail() || value == std::char_traits<char>::eof())
+    {
+        if (!m_stream.bad() && m_stream.eof())
+            fail(ReadErrorKind::Truncated, "Incomplete CGM command");
+        fail(ReadErrorKind::IoFailure, "CGM stream read failed");
+    }
 
     ++m_location.offset;
     return static_cast<unsigned char>(value);
@@ -49,19 +62,26 @@ unsigned int StreamReader::octet()
 
 std::optional<Element> StreamReader::next()
 {
+    m_element.reset();
     const unsigned int high = octet();
     const unsigned int header = (high << 8) | octet();
     m_element = ElementId{static_cast<int>(header >> 12), static_cast<int>((header >> 5) & 127)};
     const unsigned int length = header & 31;
-    if (m_element->elementClass != 0 || m_element->elementId != 1 || length == 31)
-        fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
-    if (length == 0 || octet() != length - 1)
-        fail(ReadErrorKind::Malformed, "Invalid BEGIN METAFILE string length");
+    if (length == 31)
+        fail(ReadErrorKind::Unsupported, "Unsupported long CGM command");
+    std::vector<std::uint8_t> data;
+    for (unsigned int i = 0; i < length; ++i)
+        data.push_back(static_cast<std::uint8_t>(octet()));
+    if (length % 2 != 0 && octet() != 0)
+        fail(ReadErrorKind::Malformed, "Nonzero CGM alignment octet");
 
-    std::string identifier;
-    for (unsigned int i = 1; i < length; ++i)
-        identifier.push_back(static_cast<char>(octet()));
-    return BeginMetafile{std::move(identifier)};
+    if (m_element->elementClass == 0 && m_element->elementId == 0)
+        return NoOp{std::move(data)};
+    if (m_element->elementClass != 0 || m_element->elementId != 1)
+        fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
+    if (data.empty() || data.front() != data.size() - 1)
+        fail(ReadErrorKind::Malformed, "Invalid BEGIN METAFILE string length");
+    return BeginMetafile{std::string(data.begin() + 1, data.end())};
 }
 
 }

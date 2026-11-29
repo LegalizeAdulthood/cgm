@@ -28,4 +28,73 @@ TEST_CASE("The reader factory rejects an unsupported encoding without consuming 
     REQUIRE(stream.peek() == 'u');
 }
 
+TEST_CASE("Short binary commands preserve their payload and alignment", "[reader]")
+{
+    const std::string payload = GENERATE(""s, "x"s, "xy"s);
+    const std::string padding(payload.size() % 2, '\0');
+    std::istringstream stream("\x00"s + static_cast<char>(payload.size()) + payload + padding
+        + "\x00\x22\x01z"s);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+
+    const cgm::Element first = reader->next().value();
+    const cgm::Element second = reader->next().value();
+
+    CHECK(std::get<cgm::NoOp>(first).data == std::vector<std::uint8_t>(payload.begin(), payload.end()));
+    CHECK(std::get<cgm::BeginMetafile>(second).identifier == "z");
+}
+
+namespace
+{
+
+cgm::ReadError readFailure(cgm::MetafileReader &reader)
+{
+    try
+    {
+        reader.next();
+    }
+    catch (const cgm::ReadError &error)
+    {
+        return error;
+    }
+    FAIL("Expected a CGM read error");
+    throw std::logic_error("Expected a CGM read error");
+}
+
+class FailingBuffer : public std::streambuf
+{
+    int_type underflow() override
+    {
+        throw std::runtime_error("Read failed");
+    }
+};
+
+}
+
+TEST_CASE("Short binary commands identify the location of physical truncation", "[reader]")
+{
+    const std::string bytes = GENERATE("\x00"s, "\x00\x02x"s, "\x00\x01x"s);
+    std::istringstream stream(bytes);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Truncated);
+    CHECK(error.location.offset == bytes.size());
+    CHECK(error.element.has_value() == (bytes.size() > 1));
+}
+
+TEST_CASE("Binary reads distinguish stream failures from EOF", "[reader]")
+{
+    FailingBuffer buffer;
+    std::istream stream(&buffer);
+    if (GENERATE(false, true))
+        stream.exceptions(std::ios::badbit);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::IoFailure);
+    CHECK(error.location.offset == 0);
+}
+
 // Reader tests
