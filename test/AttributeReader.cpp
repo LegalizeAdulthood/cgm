@@ -2,6 +2,7 @@
 #include "WriterFixture.h"
 
 #include <sstream>
+#include <tuple>
 
 using namespace cgm_test;
 
@@ -90,4 +91,76 @@ TEST_CASE("Real fill geometry round trips with real VDC operands", "[attributes]
     checkCoordinate(std::get<cgm::RealVdcPoint>(size.height).y, 0.5);
     checkCoordinate(std::get<cgm::RealVdcPoint>(size.width).x, 0.75);
     checkCoordinate(std::get<cgm::RealVdcPoint>(size.width).y, 1.0);
+}
+
+TEST_CASE("Bundle indices read the declared index width", "[attributes]")
+{
+    using Kind = cgm::BundleKind;
+    const std::tuple<Kind, std::string, std::string> sample = GENERATE(table<Kind, std::string, std::string>({
+        {Kind::Line, "\x50\x23"s, "LINEINDEX"}, {Kind::Marker, "\x50\xa3"s, "MARKERINDEX"},
+        {Kind::Text, "\x51\x23"s, "TEXTINDEX"}, {Kind::Fill, "\x52\xa3"s, "FILLINDEX"},
+        {Kind::Edge, "\x53\x43"s, "EDGEINDEX"}}));
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    AttributeInput input(encoding, binary ? std::get<1>(sample) + "\x00\x02\x01\x00"s
+        : std::get<2>(sample) + " 513;", binary ? "\x10\xc2\x00\x18"s : "", {}, binary ? 1 : 0);
+
+    const cgm::BundleIndex bundle = std::get<cgm::BundleIndex>(*input.reader->next());
+
+    CHECK(bundle.kind == std::get<0>(sample));
+    CHECK(bundle.index == 513);
+}
+
+TEST_CASE("Primitive type indices retain negative private values", "[attributes]")
+{
+    using Kind = cgm::TypeAttributeKind;
+    const std::tuple<Kind, std::string, std::string> sample = GENERATE(table<Kind, std::string, std::string>({
+        {Kind::Line, "\x50\x42"s, "LINETYPE"}, {Kind::Marker, "\x50\xc2"s, "MARKERTYPE"},
+        {Kind::Edge, "\x53\x62"s, "EDGETYPE"}}));
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    AttributeInput input(encoding, binary ? std::get<1>(sample) + "\xff\xfd"s : std::get<2>(sample) + " -3;");
+
+    const cgm::TypeAttribute type = std::get<cgm::TypeAttribute>(*input.reader->next());
+
+    CHECK(type.kind == std::get<0>(sample));
+    CHECK(type.value == -3);
+}
+
+TEST_CASE("Edge colour reads the selected colour mode", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool direct = GENERATE(false, true);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    const std::string command = binary ? (direct ? "\x53\xa3\x0a\x14\x1e\x00"s : "\x53\xa1\x06\x00"s)
+        : (direct ? "EDGECOLR 10 20 30;" : "EDGECOLR 6;");
+    const std::string mode = direct ? (binary ? "\x20\x42\x00\x01"s : "COLRMODE DIRECT;") : "";
+    AttributeInput input(encoding, command, {}, mode, 0, direct ? 1 : 0);
+
+    const cgm::ColorAttribute attribute = std::get<cgm::ColorAttribute>(*input.reader->next());
+
+    CHECK(attribute.kind == cgm::ColorAttributeKind::Edge);
+    if (direct)
+    {
+        const cgm::DirectColor rgb = std::get<cgm::DirectColor>(attribute.value);
+        CHECK(rgb.red == 10);
+        CHECK(rgb.green == 20);
+        CHECK(rgb.blue == 30);
+    }
+    else
+        CHECK(std::get<cgm::ColorIndex>(attribute.value).value == 6);
+}
+
+TEST_CASE("Edge visibility round trips in both encodings", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool enabled = GENERATE(false, true);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->edgeVisibility(enabled);
+    AttributeInput input(encoding, output.str());
+
+    const cgm::EdgeVisibility visibility = std::get<cgm::EdgeVisibility>(*input.reader->next());
+
+    CHECK(visibility.enabled == enabled);
 }

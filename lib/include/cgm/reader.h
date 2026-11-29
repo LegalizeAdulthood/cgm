@@ -221,7 +221,15 @@ struct MaximumColorIndex { ColorIndex index; };
 struct ColorValueExtent { DirectColor minimum; DirectColor maximum; };
 struct BackgroundColor { DirectColor value; };
 
-enum class ColorAttributeKind { Line, Marker, Text, Fill };
+enum class BundleKind { Line, Marker, Text, Fill, Edge };
+struct BundleIndex { BundleKind kind; std::int64_t index; };
+
+enum class TypeAttributeKind { Line, Marker, Edge };
+struct TypeAttribute { TypeAttributeKind kind; std::int64_t value; };
+
+struct EdgeVisibility { bool enabled; };
+
+enum class ColorAttributeKind { Line, Marker, Text, Fill, Edge };
 struct ColorAttribute
 {
     ColorAttributeKind kind;
@@ -251,7 +259,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation,
-    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, MetafileDefaultsReplacement>;
+    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {

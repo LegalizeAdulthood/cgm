@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
+#include <initializer_list>
 #include <istream>
 #include <limits>
 #include <sstream>
@@ -115,6 +116,10 @@ private:
     const ClearToken &clearOperand(const std::vector<ClearToken> &parameters,
         std::size_t &position, bool separator) const;
     std::int64_t clearInteger(const ClearToken &token) const;
+    std::int64_t clearSingleInteger(const std::vector<ClearToken> &parameters) const;
+    int clearEnumeration(const ClearToken &token, std::initializer_list<std::string_view> names) const;
+    int binaryEnumeration(std::int64_t value, int maximum) const;
+    std::int64_t attributeIndex(std::int64_t value, bool positive) const;
     ClearTextIntegerRange clearIntegerRange(const std::vector<ClearToken> &parameters) const;
     double clearReal(const ClearToken &token) const;
     ClearTextRealPrecision clearRealPrecision(const std::vector<ClearToken> &parameters) const;
@@ -368,6 +373,30 @@ std::optional<SizeAttribute> sizeAttribute(int id)
     return std::nullopt;
 }
 
+std::optional<BundleKind> bundleKind(int id)
+{
+    switch (id)
+    {
+    case LBIndex: return BundleKind::Line;
+    case MBIndex: return BundleKind::Marker;
+    case TBIndex: return BundleKind::Text;
+    case FillBIndex: return BundleKind::Fill;
+    case EdBIndex: return BundleKind::Edge;
+    default: return std::nullopt;
+    }
+}
+
+std::optional<TypeAttributeKind> typeAttributeKind(int id)
+{
+    switch (id)
+    {
+    case LType: return TypeAttributeKind::Line;
+    case MType: return TypeAttributeKind::Marker;
+    case EType: return TypeAttributeKind::Edge;
+    default: return std::nullopt;
+    }
+}
+
 std::optional<ColorAttributeKind> colorAttributeKind(int id)
 {
     switch (id)
@@ -376,6 +405,7 @@ std::optional<ColorAttributeKind> colorAttributeKind(int id)
     case MColour: return ColorAttributeKind::Marker;
     case TColour: return ColorAttributeKind::Text;
     case FillColour: return ColorAttributeKind::Fill;
+    case EdColour: return ColorAttributeKind::Edge;
     default: return std::nullopt;
     }
 }
@@ -455,6 +485,16 @@ std::optional<Element> StreamReader::nextClear()
         return clearSizeMode(id, parameters);
     if (m_element->elementClass == 5)
     {
+        if (const std::optional<BundleKind> kind = bundleKind(id))
+            return BundleIndex{*kind, attributeIndex(clearSingleInteger(parameters), true)};
+        if (const std::optional<TypeAttributeKind> kind = typeAttributeKind(id))
+            return TypeAttribute{*kind, attributeIndex(clearSingleInteger(parameters), false)};
+        if (id == EdVis)
+        {
+            if (parameters.size() != 1)
+                fail(ReadErrorKind::Malformed, "Expected one edge visibility operand");
+            return EdgeVisibility{clearEnumeration(parameters.front(), {"OFF", "ON"}) != 0};
+        }
         if (id == CHeight)
             return clearCharacterHeight(parameters);
         if (id == COrient)
@@ -538,6 +578,35 @@ std::int64_t StreamReader::clearInteger(const ClearToken &token) const
     {
         fail(ReadErrorKind::Malformed, "Invalid clear-text integer");
     }
+}
+
+std::int64_t StreamReader::clearSingleInteger(const std::vector<ClearToken> &parameters) const
+{
+    if (parameters.size() != 1)
+        fail(ReadErrorKind::Malformed, "Expected one integer operand");
+    return clearInteger(parameters.front());
+}
+
+int StreamReader::clearEnumeration(const ClearToken &token, std::initializer_list<std::string_view> names) const
+{
+    const auto name = std::find(names.begin(), names.end(), token.text);
+    if (token.kind != ClearKind::Word || name == names.end())
+        fail(ReadErrorKind::Malformed, "Invalid clear-text enumeration");
+    return static_cast<int>(name - names.begin());
+}
+
+int StreamReader::binaryEnumeration(std::int64_t value, int maximum) const
+{
+    if (value < 0 || value > maximum)
+        fail(ReadErrorKind::Malformed, "Invalid binary enumeration");
+    return static_cast<int>(value);
+}
+
+std::int64_t StreamReader::attributeIndex(std::int64_t value, bool positive) const
+{
+    if (value == 0 || (positive && value < 0))
+        fail(ReadErrorKind::Malformed, "Invalid attribute index");
+    return value;
 }
 
 ClearTextIntegerRange StreamReader::clearIntegerRange(const std::vector<ClearToken> &parameters) const
@@ -1903,6 +1972,12 @@ Element StreamReader::nextBinary()
     }
     if (m_element->elementClass == 5)
     {
+        if (const std::optional<BundleKind> kind = bundleKind(id))
+            return BundleIndex{*kind, attributeIndex(binarySingleInteger(data, m_indexWidth), true)};
+        if (const std::optional<TypeAttributeKind> kind = typeAttributeKind(id))
+            return TypeAttribute{*kind, attributeIndex(binarySingleInteger(data, m_indexWidth), false)};
+        if (id == EdVis)
+            return EdgeVisibility{binaryEnumeration(binarySingleInteger(data, 16), 1) != 0};
         if (id == CHeight)
             return binaryCharacterHeight(data);
         if (id == COrient)
