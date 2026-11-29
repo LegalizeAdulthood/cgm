@@ -186,10 +186,21 @@ struct TextElement
     std::string text;
 };
 
+struct CharacterHeight
+{
+    NumericOperand value;
+};
+
+struct CharacterOrientation
+{
+    VdcPoint up;
+    VdcPoint base;
+};
+
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
-    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement>;
+    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

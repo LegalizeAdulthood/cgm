@@ -53,10 +53,17 @@ private:
     Element nextClear();
     TextElement clearText(const std::vector<ClearToken> &parameters) const;
     TextElement binaryText(const std::vector<std::uint8_t> &data) const;
+    VdcPoint clearVdcPoint(const std::vector<ClearToken> &parameters, std::size_t &position,
+        bool allowGrouped) const;
+    VdcPoint binaryVdcPoint(const std::vector<std::uint8_t> &data, std::size_t &position) const;
+    CharacterHeight clearCharacterHeight(const std::vector<ClearToken> &parameters) const;
+    CharacterHeight binaryCharacterHeight(const std::vector<std::uint8_t> &data) const;
+    CharacterOrientation clearCharacterOrientation(const std::vector<ClearToken> &parameters) const;
+    CharacterOrientation binaryCharacterOrientation(const std::vector<std::uint8_t> &data) const;
     void clearPointSeparator(const std::vector<ClearToken> &parameters, std::size_t &position) const;
     template<typename Coordinate, typename ReadCoordinate>
     Point<Coordinate> clearPoint(const std::vector<ClearToken> &parameters, std::size_t &position,
-        ReadCoordinate readCoordinate) const;
+        ReadCoordinate readCoordinate, bool allowGrouped = true) const;
     int readCharacter(bool consume);
     unsigned int peek();
     bool skipClearSpace();
@@ -358,6 +365,10 @@ Element StreamReader::nextClear()
         return clearSizeMode(id, parameters);
     if (m_element->elementClass == 5)
     {
+        if (id == CHeight)
+            return clearCharacterHeight(parameters);
+        if (id == COrient)
+            return clearCharacterOrientation(parameters);
         if (const std::optional<SizeAttribute> attribute = sizeAttribute(id))
             return clearSize(*attribute, parameters);
     }
@@ -508,10 +519,12 @@ void StreamReader::clearPointSeparator(const std::vector<ClearToken> &parameters
 
 template<typename Coordinate, typename ReadCoordinate>
 Point<Coordinate> StreamReader::clearPoint(const std::vector<ClearToken> &parameters, std::size_t &position,
-    ReadCoordinate readCoordinate) const
+    ReadCoordinate readCoordinate, bool allowGrouped) const
 {
     clearPointSeparator(parameters, position);
     const bool parenthesized = parameters[position].kind == ClearKind::LeftParen;
+    if (parenthesized && !allowGrouped)
+        fail(ReadErrorKind::Malformed, "Unexpected parenthesis in character orientation");
     if (parenthesized)
         ++position;
     const Coordinate x = readCoordinate(clearOperand(parameters, position, false));
@@ -525,13 +538,50 @@ Point<Coordinate> StreamReader::clearPoint(const std::vector<ClearToken> &parame
     return {x, y};
 }
 
+VdcPoint StreamReader::clearVdcPoint(const std::vector<ClearToken> &parameters, std::size_t &position,
+    bool allowGrouped) const
+{
+    if (m_vdcType == VdcType::Real)
+    {
+        return clearPoint<RealVdcCoordinate>(parameters, position,
+            [this](const ClearToken &token) { return clearRealVdcCoordinate(token); }, allowGrouped);
+    }
+    return clearPoint<std::int64_t>(parameters, position,
+        [this](const ClearToken &token) { return clearVdcCoordinate(token); }, allowGrouped);
+}
+
+VdcPoint StreamReader::binaryVdcPoint(const std::vector<std::uint8_t> &data, std::size_t &position) const
+{
+    if (m_vdcType == VdcType::Real)
+        return RealVdcPoint{binaryRealVdcCoordinate(data, position), binaryRealVdcCoordinate(data, position)};
+    return Point<std::int64_t>{binaryInteger(data, position, m_vdcIntegerWidth),
+        binaryInteger(data, position, m_vdcIntegerWidth)};
+}
+
+CharacterOrientation StreamReader::clearCharacterOrientation(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const VdcPoint up = clearVdcPoint(parameters, position, false);
+    const VdcPoint base = clearVdcPoint(parameters, position, false);
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected character orientation operands");
+    return {up, base};
+}
+
+CharacterOrientation StreamReader::binaryCharacterOrientation(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const VdcPoint up = binaryVdcPoint(data, position);
+    const VdcPoint base = binaryVdcPoint(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected character orientation operands");
+    return {up, base};
+}
+
 TextElement StreamReader::clearText(const std::vector<ClearToken> &parameters) const
 {
-    if (m_vdcType != VdcType::Integer)
-        fail(ReadErrorKind::Unsupported, "Unsupported real VDC TEXT position");
     std::size_t position = 0;
-    const Point<std::int64_t> point = clearPoint<std::int64_t>(parameters, position,
-        [this](const ClearToken &token) { return clearVdcCoordinate(token); });
+    const VdcPoint point = clearVdcPoint(parameters, position, true);
 
     clearPointSeparator(parameters, position);
     const std::string &flag = clearOperand(parameters, position, false).text;
@@ -656,15 +706,42 @@ AttributeSize StreamReader::binarySize(SizeAttribute attribute, const std::vecto
     return size(attribute, std::visit([](auto value) -> NumericOperand { return value; }, coordinate));
 }
 
-AttributeSize StreamReader::size(SizeAttribute attribute, NumericOperand value) const
+bool isNegative(const NumericOperand &value)
 {
-    const bool negative = std::visit([](auto operand) {
+    return std::visit([](auto operand) {
         if constexpr (std::is_same_v<decltype(operand), FixedPointReal>)
             return operand.whole < 0;
         else
             return operand < 0;
     }, value);
-    if (negative)
+}
+
+CharacterHeight StreamReader::clearCharacterHeight(const std::vector<ClearToken> &parameters) const
+{
+    if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected one character height");
+    const ClearToken &token = parameters.front();
+    const NumericOperand value = m_vdcType == VdcType::Integer
+        ? NumericOperand{clearVdcCoordinate(token)} : NumericOperand{std::get<double>(clearRealVdcCoordinate(token))};
+    if (isNegative(value))
+        fail(ReadErrorKind::Malformed, "Character height must be nonnegative");
+    return {value};
+}
+
+CharacterHeight StreamReader::binaryCharacterHeight(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const NumericOperand value = m_vdcType == VdcType::Integer
+        ? NumericOperand{binaryInteger(data, position, m_vdcIntegerWidth)}
+        : std::visit([](auto coordinate) -> NumericOperand { return coordinate; }, binaryRealVdcCoordinate(data, position));
+    if (position != data.size() || isNegative(value))
+        fail(ReadErrorKind::Malformed, "Invalid character height operand");
+    return {value};
+}
+
+AttributeSize StreamReader::size(SizeAttribute attribute, NumericOperand value) const
+{
+    if (isNegative(value))
         fail(ReadErrorKind::Malformed, "Size must be nonnegative");
     return {attribute, m_sizeModes[static_cast<std::size_t>(attribute)], value};
 }
@@ -1097,11 +1174,8 @@ std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data, st
 
 TextElement StreamReader::binaryText(const std::vector<std::uint8_t> &data) const
 {
-    if (m_vdcType != VdcType::Integer)
-        fail(ReadErrorKind::Unsupported, "Unsupported real VDC TEXT position");
     std::size_t position = 0;
-    const Point<std::int64_t> point{binaryInteger(data, position, m_vdcIntegerWidth),
-        binaryInteger(data, position, m_vdcIntegerWidth)};
+    const VdcPoint point = binaryVdcPoint(data, position);
     const std::int64_t flag = binaryInteger(data, position, 16);
     if (flag != 0 && flag != 1)
         fail(ReadErrorKind::Malformed, "Invalid binary TEXT finality");
@@ -1215,6 +1289,10 @@ Element StreamReader::nextBinary()
     }
     if (m_element->elementClass == 5)
     {
+        if (id == CHeight)
+            return binaryCharacterHeight(data);
+        if (id == COrient)
+            return binaryCharacterOrientation(data);
         if (const std::optional<SizeAttribute> attribute = sizeAttribute(id))
             return binarySize(*attribute, data);
     }

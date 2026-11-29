@@ -4,20 +4,12 @@
 #include <string_view>
 
 using namespace std::string_literals;
-using cgm_test::binaryBegin;
-using cgm_test::clearBegin;
+using cgm_test::binaryMinimalDescriptor;
+using cgm_test::clearMinimalDescriptor;
+using cgm_test::binaryFirstPictureBody;
+using cgm_test::clearFirstPictureBody;
 using cgm_test::readElements;
 using cgm_test::readFailure;
-
-namespace
-{
-
-const std::string binaryTextDescriptor = binaryBegin + "\x10\x22\x00\x01\x11\x62\x00\x00"s;
-const std::string binaryTextPicture = "\x00\x62\x01p\x00\x80"s;
-const std::string clearTextDescriptor = clearBegin + "MFVERSION 1; MFELEMLIST '';";
-const std::string clearTextPicture = "BEGPIC 'p'; BEGPICBODY;";
-
-}
 
 TEST_CASE("Readers preserve TEXT finality, integer position and embedded bytes", "[reader][text]")
 {
@@ -27,7 +19,7 @@ TEST_CASE("Readers preserve TEXT finality, integer position and embedded bytes",
     const std::string command = binary
         ? "\x40\x8a\xff\xfd\x00\x04\x00"s + static_cast<char>(final) + "\x03" "a\0z"s
         : "TEXT (-3,4), "s + (final ? "FINAL" : "NOTFINAL") + "\"a\"\"\nz\";";
-    std::istringstream stream((binary ? binaryTextDescriptor + binaryTextPicture : clearTextDescriptor + clearTextPicture)
+    std::istringstream stream((binary ? binaryMinimalDescriptor() + binaryFirstPictureBody() : clearMinimalDescriptor() + clearFirstPictureBody())
         + command);
     const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
     readElements(*reader, 5);
@@ -53,8 +45,8 @@ TEST_CASE("Readers reject malformed TEXT operands", "[reader][text]")
         {cgm::Encoding::ClearText, "TEXT 1,2 FINAL;"}
     }));
     const cgm::Encoding encoding = std::get<0>(fixture);
-    std::istringstream stream((encoding == cgm::Encoding::Binary ? binaryTextDescriptor + binaryTextPicture
-                                                                 : clearTextDescriptor + clearTextPicture)
+    std::istringstream stream((encoding == cgm::Encoding::Binary ? binaryMinimalDescriptor() + binaryFirstPictureBody()
+                                                                 : clearMinimalDescriptor() + clearFirstPictureBody())
         + std::get<1>(fixture));
     const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
     readElements(*reader, 5);
@@ -90,5 +82,3 @@ TEST_CASE("Length-aware integer TEXT round trips in both encodings", "[reader][t
     readElements(*reader, 2);
     CHECK_FALSE(reader->next());
 }
-
-// Text reader tests
