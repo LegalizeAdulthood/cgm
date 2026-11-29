@@ -500,6 +500,127 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary restores precision defaults for th
     requireOutput(expected);
 }
 
+namespace
+{
+const std::vector<cgm::ElementId> polylineElements{
+    {0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 1}, {1, 11}, {4, 1}
+};
+
+void beginPolylineMetafile(cgm::MetafileWriter &writer)
+{
+    writer.beginMetafile("m");
+    writer.metafileVersion(1);
+    writer.metafileElementList(polylineElements);
+}
+}
+
+TEST_CASE("CGM rejects misplaced picture delimiters", "[structure]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const int invalid = GENERATE(0, 1, 2, 3);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    beginPolylineMetafile(*writer);
+    if (invalid != 0)
+        writer->beginPicture("p");
+    const std::string before = stream.str();
+
+    switch (invalid)
+    {
+    case 0: CHECK_THROWS_AS(writer->beginPictureBody(), std::logic_error); break;
+    case 1: CHECK_THROWS_AS(writer->endPicture(), std::logic_error); break;
+    case 2: CHECK_THROWS_AS(writer->beginPicture("other"), std::logic_error); break;
+    case 3: CHECK_THROWS_AS(writer->endMetafile(), std::logic_error); break;
+    }
+
+    REQUIRE(stream.str() == before);
+}
+
+TEST_CASE("CGM requires the picture body before a polyline", "[structure]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    beginPolylineMetafile(*writer);
+    writer->beginPicture("p");
+    const std::string before = stream.str();
+
+    CHECK_THROWS_AS(writer->polyline({{0, 0}, {2, 3}}), std::logic_error);
+
+    REQUIRE(stream.str() == before);
+}
+
+TEST_CASE("CGM permits body size mode changes starting in version two", "[structure]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const int version = GENERATE(1, 2);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(version);
+    writer->metafileElementList({{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 1}, {1, 11}, {2, 3}});
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    const std::string before = stream.str();
+
+    if (version == 1)
+        CHECK_THROWS_AS(writer->lineWidthSpecificationMode(cgm::SpecificationMode::Absolute), std::logic_error);
+    else
+        CHECK_NOTHROW(writer->lineWidthSpecificationMode(cgm::SpecificationMode::Absolute));
+
+    REQUIRE((stream.str() == before) == (version == 1));
+}
+
+TEST_CASE("CGM writes a complete integer polyline picture", "[structure]")
+{
+    using namespace std::string_literals;
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    const std::string expected = encoding == cgm::Encoding::Binary
+        ? "\x00\x22\x01m\x10\x22\x00\x01"
+          "\x11\x7f\x00\x22\x00\x08\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x03"
+          "\x00\x00\x00\x04\x00\x00\x00\x05\x00\x01\x00\x01\x00\x01\x00\x0b\x00\x04\x00\x01"
+          "\x00\x62\x01p\x00\x80\x40\x28\x00\x00\x00\x00\x00\x02\x00\x03\x00\xa0\x00\x40"s
+        : "BegMF \"m\";\nMFVersion 1;\n"
+          "MFElemList \"BegMF EndMF BegPic BegPicBody EndPic MFVersion MFElemList Line\";\n"
+          "BegPic \"p\";\nBegPicBody;\nLine 0,0 2,3;\nEndPic;\nEndMF;\n"s;
+
+    beginPolylineMetafile(*writer);
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    writer->polyline({{0, 0}, {2, 3}});
+    writer->endPicture();
+    writer->endMetafile();
+
+    REQUIRE(stream.str() == expected);
+}
+
+TEST_CASE("CGM starts the second picture with its default size modes", "[structure]")
+{
+    using namespace std::string_literals;
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->metafileElementList({{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 1}, {1, 11}, {2, 3}, {5, 3}});
+    writer->beginPicture("p");
+    writer->lineWidthSpecificationMode(cgm::SpecificationMode::Absolute);
+    writer->beginPictureBody();
+    writer->endPicture();
+    writer->beginPicture("q");
+    writer->beginPictureBody();
+    const std::string expected = stream.str() + (encoding == cgm::Encoding::Binary
+        ? "\x50\x64\x00\x01\x80\x00\x00\xa0\x00\x40"s : "LineWidth 1.5;\nEndPic;\nEndMF;\n"s);
+
+    writer->lineWidth(1.5f);
+    writer->endPicture();
+    writer->endMetafile();
+
+    REQUIRE(stream.str() == expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary selects the command form by parameter length", "[binary][framing]")
 {
     using namespace std::string_literals;

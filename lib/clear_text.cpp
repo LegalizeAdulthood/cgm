@@ -188,8 +188,8 @@ void ClearTextMetafileWriter::endMetafile()
 
 void ClearTextMetafileWriter::beginPicture(char const *identifier)
 {
-    resetSizeModes();
     startElement(0, (int) B_Pic);
+    resetSizeModes();
 
     if (*identifier)
         writeQuotedString(identifier, strlen(identifier));
@@ -220,6 +220,7 @@ void ClearTextMetafileWriter::metafileVersion(int value)
     writeSignedInt(value);
 
     flushElement();
+    m_metafileVersion = value;
 }
 
 void ClearTextMetafileWriter::metafileDescription(char const *value)

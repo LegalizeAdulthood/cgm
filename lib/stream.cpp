@@ -84,6 +84,8 @@ std::vector<std::array<std::uint32_t, 3>> MetafileStreamWriter::mapNormalizedCol
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();
+    if (!m_metafileOpen && m_explicitMetafileWritten && (elementClass != 0 || elementId != B_Mf))
+        throw std::logic_error("Begin a new CGM metafile before writing another element");
     if (m_metafileOpen)
     {
         if (elementClass == 0 && elementId == B_Mf)
@@ -95,10 +97,49 @@ void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
         {
             throw std::logic_error("Mandatory CGM metafile descriptor has already been written");
         }
+        checkPictureElement(elementClass, elementId);
     }
 
     m_elementClass = elementClass;
     m_elementId = elementId;
+}
+
+void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) const
+{
+    if (elementClass == 0)
+    {
+        switch (elementId)
+        {
+        case B_Pic:
+            if (m_pictureState != PictureState::Outside || !m_hasVersion || !m_hasElementList)
+                throw std::logic_error("BEGIN PICTURE requires a complete metafile descriptor and no open picture");
+            break;
+        case B_Pic_Body:
+            if (m_pictureState != PictureState::Descriptor)
+                throw std::logic_error("BEGIN PICTURE BODY requires an open picture descriptor");
+            break;
+        case E_Pic:
+            if (m_pictureState != PictureState::Body)
+                throw std::logic_error("END PICTURE requires a picture body");
+            break;
+        case E_Mf:
+            if (m_pictureState != PictureState::Outside)
+                throw std::logic_error("End the picture before ending the metafile");
+            break;
+        }
+        return;
+    }
+    if (elementClass == 1 && m_hasPictures)
+        throw std::logic_error("Metafile descriptor elements precede the first picture");
+    if (elementClass == 2 && m_pictureState != PictureState::Descriptor)
+    {
+        const bool bodyMode = m_pictureState == PictureState::Body && m_metafileVersion >= 2
+            && (elementId == ColSelMode || elementId == LWidSpecMode || elementId == MarkSizSpecMode);
+        if (!bodyMode)
+            throw std::logic_error("Picture descriptor element is out of place");
+    }
+    if (elementClass >= 3 && elementClass <= 5 && m_pictureState != PictureState::Body)
+        throw std::logic_error("CGM element requires a picture body");
 }
 
 void MetafileStreamWriter::recordElement()
@@ -106,11 +147,27 @@ void MetafileStreamWriter::recordElement()
     if (m_elementClass == 0 && m_elementId == B_Mf)
     {
         m_metafileOpen = true;
+        m_explicitMetafileWritten = true;
+        m_metafileVersion = 1;
+        m_hasPictures = false;
+        m_pictureState = PictureState::Outside;
         m_hasVersion = false;
         m_hasElementList = false;
     }
     if (m_elementClass == 0 && m_elementId == E_Mf)
         m_metafileOpen = false;
+    if (m_metafileOpen && m_elementClass == 0)
+    {
+        switch (m_elementId)
+        {
+        case B_Pic:
+            m_pictureState = PictureState::Descriptor;
+            m_hasPictures = true;
+            break;
+        case B_Pic_Body: m_pictureState = PictureState::Body; break;
+        case E_Pic: m_pictureState = PictureState::Outside; break;
+        }
+    }
     if (m_metafileOpen && m_elementClass == 1)
     {
         if (m_elementId == MfVersion)

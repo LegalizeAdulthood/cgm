@@ -377,9 +377,9 @@ void BinaryMetafileWriter::endMetafile()
 
 void BinaryMetafileWriter::beginPicture(char const *identifier)
 {
+    startElement(0, (int) B_Pic);
     resetSizeModes();
     m_vdcIntegerWidth = 16;
-    startElement(0, (int) B_Pic);
 
     if (*identifier)
     {
@@ -418,6 +418,7 @@ void BinaryMetafileWriter::metafileVersion(int value)
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_metafileVersion = value;
 }
 
 void BinaryMetafileWriter::metafileDescription(char const *value)

@@ -21,6 +21,7 @@ protected:
     void checkOutput() const;
     void prepareElement(int elementClass, int elementId);
     void recordElement();
+    void checkPictureElement(int elementClass, int elementId) const;
     void resetMetafileDefaults();
     void resetSizeModes();
     static int integerVdcSize(double value);
@@ -39,7 +40,17 @@ protected:
     int m_fd;
     bool m_useStream;
     bool m_outputFailed = false;
+    enum class PictureState
+    {
+        Outside,
+        Descriptor,
+        Body
+    };
+    PictureState m_pictureState = PictureState::Outside;
     bool m_metafileOpen = false;
+    bool m_explicitMetafileWritten = false;
+    bool m_hasPictures = false;
+    int m_metafileVersion = 1;
     bool m_hasVersion = false;
     bool m_hasElementList = false;
     int m_elementClass = 0;
