@@ -46,7 +46,9 @@ enum class ColorMode
 enum class SpecificationMode
 {
     Absolute,
-    Scaled
+    Scaled,
+    Fractional,
+    Millimetres
 };
 
 enum class TextFlag
@@ -219,6 +221,7 @@ public:
     virtual void colorSelectionMode(ColorMode mode) = 0;
     virtual void lineWidthSpecificationMode(SpecificationMode mode) = 0;
     virtual void markerSizeSpecificationMode(SpecificationMode mode) = 0;
+    virtual void edgeWidthSpecificationMode(SpecificationMode mode);
     virtual void vdcExtent(int llx, int lly, int urx, int ury) = 0;
     virtual void vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void backgroundColor(int red, int green, int blue) = 0;
@@ -239,6 +242,9 @@ public:
     virtual void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) = 0;
     virtual void lineType(int value) = 0;
     virtual void lineWidth(float value) = 0;
+    virtual void edgeWidth(float value);
+    virtual void edgeWidth(FixedPointReal value);
+    virtual void edgeWidth(FloatingPointReal value);
     virtual void lineWidth(FixedPointReal value);
     virtual void lineWidth(FloatingPointReal value);
     virtual void lineColor(int value) = 0;

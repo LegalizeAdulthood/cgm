@@ -37,6 +37,13 @@ void MetafileStreamWriter::resetSizeModes()
 {
     m_lineWidthMode = SpecificationMode::Scaled;
     m_markerSizeMode = SpecificationMode::Scaled;
+    m_edgeWidthMode = SpecificationMode::Scaled;
+}
+
+void MetafileStreamWriter::validateSizeMode(SpecificationMode mode) const
+{
+    if (!supportsSizeSpecificationMode(mode, m_metafileVersion))
+        throw std::invalid_argument("Size specification mode is invalid for this metafile version");
 }
 
 int MetafileStreamWriter::integerVdcSize(double value)
@@ -150,7 +157,7 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
     if (elementClass == 2 && m_pictureState != PictureState::Descriptor)
     {
         const bool bodyMode = m_pictureState == PictureState::Body && m_metafileVersion >= 2
-            && (elementId == ColSelMode || elementId == LWidSpecMode || elementId == MarkSizSpecMode);
+            && (elementId == ColSelMode || isSizeSpecificationModeElement(elementId));
         if (!bodyMode)
             throw std::logic_error("Picture descriptor element is out of place");
     }

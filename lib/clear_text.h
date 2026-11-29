@@ -40,6 +40,7 @@ public:
     void colorSelectionMode(ColorMode mode) override;
     void lineWidthSpecificationMode(SpecificationMode mode) override;
     void markerSizeSpecificationMode(SpecificationMode mode) override;
+    void edgeWidthSpecificationMode(SpecificationMode mode) override;
     void vdcExtent(int llx, int lly, int urx, int ury) override;
     void vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void backgroundColor(int red, int green, int blue) override;
@@ -59,6 +60,7 @@ public:
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
     void lineType(int value) override;
     void lineWidth(float value) override;
+    void edgeWidth(float value) override;
     void lineColor(int value) override;
     void markerType(int value) override;
     void markerSize(float value) override;
@@ -91,6 +93,7 @@ private:
     void writeQuotedString(const char *cptr, int slen);
     void writeSignedInt(int value);
     void writeRealAttribute(int elementCode, float value);
+    void writeSizeMode(int elementCode, SpecificationMode mode);
     void writeSizeAttribute(int elementCode, SpecificationMode mode, float value);
     void writeIntPoint(int x, int y);
     void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count);

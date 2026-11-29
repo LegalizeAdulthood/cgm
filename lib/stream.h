@@ -24,6 +24,7 @@ protected:
     void checkPictureElement(int elementClass, int elementId) const;
     void resetMetafileDefaults();
     void resetSizeModes();
+    void validateSizeMode(SpecificationMode mode) const;
     int validateElementList(const std::vector<MetafileElementEntry> &entries) const;
     void validateElementListVersion(int version) const;
     static int integerVdcSize(double value);
@@ -36,6 +37,7 @@ protected:
     VdcType m_vdcType = VdcType::Integer;
     SpecificationMode m_lineWidthMode = SpecificationMode::Scaled;
     SpecificationMode m_markerSizeMode = SpecificationMode::Scaled;
+    SpecificationMode m_edgeWidthMode = SpecificationMode::Scaled;
 
     std::ostream &m_stream;
     std::ostringstream m_buffer;

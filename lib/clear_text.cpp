@@ -145,7 +145,9 @@ void ClearTextMetafileWriter::writeRealAttribute(int elementCode, float value)
 
 void ClearTextMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, float value)
 {
-    if (mode == SpecificationMode::Scaled || m_vdcType == VdcType::Real)
+    if (value < 0)
+        throw std::out_of_range("Size must be nonnegative");
+    if (mode != SpecificationMode::Absolute || m_vdcType == VdcType::Real)
     {
         writeRealAttribute(elementCode, value);
         return;
@@ -479,6 +481,8 @@ void ClearTextMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
 
 void ClearTextMetafileWriter::scalingMode(ScalingMode mode, float value)
 {
+    if (value < 0)
+        throw std::out_of_range("Size must be nonnegative");
     const std::string scale = formatReal(value);
 
     startElement(2, (int) ScalMode);
@@ -498,24 +502,31 @@ void ClearTextMetafileWriter::colorSelectionMode(ColorMode mode)
     flushElement();
 }
 
+void ClearTextMetafileWriter::writeSizeMode(int elementCode, SpecificationMode mode)
+{
+    validateSizeMode(mode);
+    startElement(2, elementCode);
+    static const char *const names[] = {" Abs", " Scaled", " Fractional", " MM"};
+    writeString(names[static_cast<int>(mode)]);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::lineWidthSpecificationMode(SpecificationMode mode)
 {
-    startElement(2, (int) LWidSpecMode);
-
-    writeString(mode == SpecificationMode::Absolute ? " Abs" : " Scaled");
-
-    flushElement();
+    writeSizeMode(LWidSpecMode, mode);
     m_lineWidthMode = mode;
 }
 
 void ClearTextMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode)
 {
-    startElement(2, (int) MarkSizSpecMode);
-
-    writeString(mode == SpecificationMode::Absolute ? " Abs" : " Scaled");
-
-    flushElement();
+    writeSizeMode(MarkSizSpecMode, mode);
     m_markerSizeMode = mode;
+}
+
+void ClearTextMetafileWriter::edgeWidthSpecificationMode(SpecificationMode mode)
+{
+    writeSizeMode(EdWidSpecMode, mode);
+    m_edgeWidthMode = mode;
 }
 
 void ClearTextMetafileWriter::vdcExtent(int llx, int lly, int urx, int ury)
@@ -714,6 +725,11 @@ void ClearTextMetafileWriter::lineType(int value)
 void ClearTextMetafileWriter::lineWidth(float value)
 {
     writeSizeAttribute(LWidth, m_lineWidthMode, value);
+}
+
+void ClearTextMetafileWriter::edgeWidth(float value)
+{
+    writeSizeAttribute(EdWidth, m_edgeWidthMode, value);
 }
 
 void ClearTextMetafileWriter::lineColor(int value)

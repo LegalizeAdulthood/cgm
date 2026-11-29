@@ -267,6 +267,25 @@ int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entr
     return minimum;
 }
 
+bool isSizeSpecificationModeElement(int elementId)
+{
+    return elementId == LWidSpecMode || elementId == MarkSizSpecMode || elementId == EdWidSpecMode;
+}
+
+bool supportsSizeSpecificationMode(cgm::SpecificationMode mode, int version)
+{
+    switch (mode)
+    {
+    case cgm::SpecificationMode::Absolute:
+    case cgm::SpecificationMode::Scaled:
+        return true;
+    case cgm::SpecificationMode::Fractional:
+    case cgm::SpecificationMode::Millimetres:
+        return version >= 3;
+    }
+    return false;
+}
+
 bool isSupportedBinaryVdcIntegerWidth(std::int64_t width)
 {
     return width == 16 || width == 24 || width == 32;

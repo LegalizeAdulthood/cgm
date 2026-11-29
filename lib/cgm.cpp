@@ -117,6 +117,26 @@ void MetafileWriter::clipRectangleReal(const RealVdcPoint &first, const RealVdcP
     throw std::logic_error("Real VDC rectangles are unsupported by this writer");
 }
 
+void MetafileWriter::edgeWidthSpecificationMode(SpecificationMode mode)
+{
+    throw std::logic_error("Edge width specification is unsupported by this writer");
+}
+
+void MetafileWriter::edgeWidth(float value)
+{
+    throw std::logic_error("Edge width is unsupported by this writer");
+}
+
+void MetafileWriter::edgeWidth(FixedPointReal value)
+{
+    rejectExactFixedPoint();
+}
+
+void MetafileWriter::edgeWidth(FloatingPointReal value)
+{
+    rejectDoublePrecision();
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

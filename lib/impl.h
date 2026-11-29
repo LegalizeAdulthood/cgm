@@ -151,6 +151,8 @@ int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entr
 std::optional<cgm::MetafileElementSet> metafileElementSet(std::int64_t code);
 std::optional<cgm::MetafileElementSet> clearTextMetafileElementSet(std::string_view uppercaseName);
 const char *clearTextMetafileElementSetName(cgm::MetafileElementSet set);
+bool isSizeSpecificationModeElement(int elementId);
+bool supportsSizeSpecificationMode(cgm::SpecificationMode mode, int version);
 bool isSupportedBinaryIntegerWidth(std::int64_t width);
 bool isSupportedBinaryVdcIntegerWidth(std::int64_t width);
 bool isSupportedBinaryRealPrecision(cgm::RealPrecision representation,
