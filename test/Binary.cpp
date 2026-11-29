@@ -1167,6 +1167,36 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes vdc integer precision", "[
 // vdc real precision
 // auxiliary color
 // transparency
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary VDC precision applies independently to later coordinates", "[binary][vdc]")
+{
+    using namespace std::string_literals;
+    writer->intPrecisionBinary(8);
+    writer->indexPrecisionBinary(24);
+    writer->vdcIntegerPrecisionBinary(32);
+    const std::string expected = stream.str()
+        + "\x51\xe4\x00\x01\x00\x00\x50\x43\xff\xff\xfe\x00\x10\x21\x01\x00"s;
+
+    writer->charHeight(65536);
+    writer->lineType(-2);
+    writer->metafileVersion(1);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary VDC precision resets for a new picture", "[binary][vdc]")
+{
+    using namespace std::string_literals;
+    writer->beginPicture("first");
+    writer->vdcIntegerPrecisionBinary(8);
+    writer->endPicture();
+    writer->beginPicture("second");
+    const std::string expected = stream.str() + "\x51\xe2\x01\x00"s;
+
+    writer->charHeight(256);
+
+    requireOutput(expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes clip rectangle", "[binary]")
 {
     writer->clipRectangle(10, 20, 32, 64);

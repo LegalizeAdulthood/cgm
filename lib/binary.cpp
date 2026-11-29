@@ -276,7 +276,7 @@ void BinaryMetafileWriter::writeDirectColor(int xin)
 
 void BinaryMetafileWriter::writeVDCSignedInt(int xin)
 {
-    writeSignedIntPrecision(xin, 16);
+    writeSignedIntPrecision(xin, m_vdcIntegerWidth);
 }
 
 void BinaryMetafileWriter::writeSignedInt(int xin)
@@ -331,6 +331,7 @@ void BinaryMetafileWriter::endMetafile()
 
 void BinaryMetafileWriter::beginPicture(char const *identifier)
 {
+    m_vdcIntegerWidth = 16;
     startElement(0, (int) B_Pic);
 
     if (*identifier)
@@ -639,12 +640,18 @@ void BinaryMetafileWriter::vdcIntegerPrecisionClearText(int min, int max)
 
 void BinaryMetafileWriter::vdcIntegerPrecisionBinary(int value)
 {
+    if (!isSupportedIntegerWidth(value))
+    {
+        throw std::invalid_argument("Unsupported binary VDC integer precision");
+    }
+
     startElement(3, (int) vdcIntPrec);
 
     writeSignedInt(value);
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_vdcIntegerWidth = value;
 }
 
 void BinaryMetafileWriter::clipRectangle(int llx, int lly, int urx, int ury)

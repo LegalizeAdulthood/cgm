@@ -112,6 +112,7 @@ private:
 
     int m_intPrecision = 16;
     int m_indexPrecision = 16;
+    int m_vdcIntegerWidth = 16;
     int m_colorPrecision = 8;
     int m_colorIndexPrecision = 8;
     RealPrecision m_realRepresentation = RealPrecision::Fixed;
