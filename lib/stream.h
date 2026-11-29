@@ -4,6 +4,7 @@
 
 #include "impl.h"
 
+#include <array>
 #include <iosfwd>
 #include <sstream>
 
@@ -20,6 +21,11 @@ protected:
     void resetSizeModes();
     static int integerVdcSize(double value);
 
+    std::vector<std::array<std::uint32_t, 3>> mapNormalizedColors(
+        const std::vector<Color> &colors, std::uint64_t componentLimit) const;
+
+    std::array<int, 3> m_colorMinimum{0, 0, 0};
+    std::array<int, 3> m_colorMaximum{255, 255, 255};
     VdcType m_vdcType = VdcType::Integer;
     SpecificationMode m_lineWidthMode = SpecificationMode::Scaled;
     SpecificationMode m_markerSizeMode = SpecificationMode::Scaled;

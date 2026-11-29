@@ -664,6 +664,17 @@ TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes pattern index", "[c
 // fill reference point
 // pattern table
 // pattern size
+TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text maps normalized colours into the declared component extent", "[clear-text]")
+{
+    writer->colorPrecisionClearText(4095);
+    writer->colorValueExtent(100, 1100, 200, 2200, 300, 3300);
+    const std::string expected = stream.str() + "ColrTable 3 100 1200 3300;\n";
+
+    writer->colorTable(3, {{0.0f, 0.5f, 1.0f}});
+
+    REQUIRE(stream.str() == expected);
+}
+
 TEST_CASE_METHOD(ClearTextWriterFixture, "Clear text encodes color table", "[clear-text]")
 {
     std::vector<cgm::Color> colors{{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};

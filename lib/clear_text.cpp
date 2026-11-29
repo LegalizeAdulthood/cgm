@@ -295,11 +295,17 @@ void ClearTextMetafileWriter::indexPrecisionBinary(int value)
 
 void ClearTextMetafileWriter::colorPrecisionClearText(int max)
 {
+    if (max < 1)
+    {
+        throw std::invalid_argument("Colour component limit must be positive");
+    }
+
     startElement(1, (int) ColPrec);
 
     writeSignedInt(max);
 
     flushElement();
+    m_colorComponentLimit = max;
 }
 
 void ClearTextMetafileWriter::colorPrecisionBinary(int value)
@@ -342,6 +348,8 @@ void ClearTextMetafileWriter::colorValueExtent(int redMin, int redMax, int green
     writeSignedInt(blueMax);
 
     flushElement();
+    m_colorMinimum = {redMin, greenMin, blueMin};
+    m_colorMaximum = {redMax, greenMax, blueMax};
 }
 
 void ClearTextMetafileWriter::metafileElementList()
@@ -842,18 +850,19 @@ void ClearTextMetafileWriter::patternIndex(int value)
     flushElement();
 }
 
-void ClearTextMetafileWriter::colorTable(int startIndex, std::vector<Color> const &colorTable)
+void ClearTextMetafileWriter::colorTable(int startIndex, const std::vector<Color> &colors)
 {
+    const std::vector<std::array<std::uint32_t, 3>> mapped =
+        mapNormalizedColors(colors, m_colorComponentLimit);
     startElement(5, (int) ColTab);
     writeSignedInt(startIndex);
-
-    for (int i = startIndex; i < (startIndex + static_cast<int>(colorTable.size())); ++i)
+    for (const std::array<std::uint32_t, 3> &color : mapped)
     {
-        writeSignedInt((int) (colorTable[(i - startIndex)].red * (max_colors - 1)));
-        writeSignedInt((int) (colorTable[(i - startIndex)].green * (max_colors - 1)));
-        writeSignedInt((int) (colorTable[(i - startIndex)].blue * (max_colors - 1)));
+        for (std::uint32_t component : color)
+        {
+            writeSignedInt(static_cast<int>(component));
+        }
     }
-
     flushElement();
 }
 

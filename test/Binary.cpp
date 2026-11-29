@@ -1641,6 +1641,18 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes pattern index", "[binary]"
 // fill reference point
 // pattern table
 // pattern size
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary maps normalized colours into the declared component extent", "[binary]")
+{
+    using namespace std::string_literals;
+    writer->colorPrecisionBinary(16);
+    writer->colorValueExtent(100, 1100, 200, 2200, 300, 3300);
+    const std::string expected = stream.str() + "\x54\x47\x03\x00\x64\x04\xb0\x0c\xe4\x00"s;
+
+    writer->colorTable(3, {{0.0f, 0.5f, 1.0f}});
+
+    requireOutput(expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes color table", "[binary]")
 {
     // TODO: Colors should be specified as integers with suitable representation?

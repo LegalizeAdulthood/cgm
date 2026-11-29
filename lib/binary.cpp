@@ -514,6 +514,11 @@ void BinaryMetafileWriter::colorPrecisionClearText(int max)
 
 void BinaryMetafileWriter::colorPrecisionBinary(int value)
 {
+    if (!isSupportedIntegerWidth(value))
+    {
+        throw std::invalid_argument("Unsupported binary colour precision");
+    }
+
     startElement(1, (int) ColPrec);
 
     writeSignedInt(value);
@@ -567,6 +572,8 @@ void BinaryMetafileWriter::colorValueExtent(int redMin, int redMax, int greenMin
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_colorMinimum = {redMin, greenMin, blueMin};
+    m_colorMaximum = {redMax, greenMax, blueMax};
 }
 
 void BinaryMetafileWriter::metafileElementList()
@@ -1096,20 +1103,19 @@ void BinaryMetafileWriter::patternIndex(int value)
     flushBuffer();
 }
 
-void BinaryMetafileWriter::colorTable(int startIndex, std::vector<Color> const &colors)
+void BinaryMetafileWriter::colorTable(int startIndex, const std::vector<Color> &colors)
 {
-    const int numColors = static_cast<int>(colors.size());
-
+    const std::vector<std::array<std::uint32_t, 3>> mapped =
+        mapNormalizedColors(colors, (std::uint64_t{1} << m_colorPrecision) - 1);
     startElement(5, (int) ColTab);
     writeColorIndex(startIndex);
-
-    for (int i = startIndex; i < (startIndex + numColors); ++i)
+    for (const std::array<std::uint32_t, 3> &color : mapped)
     {
-        writeDirectColor((int) (colors[(i - startIndex)].red * (max_colors - 1)));
-        writeDirectColor((int) (colors[(i - startIndex)].green * (max_colors - 1)));
-        writeDirectColor((int) (colors[(i - startIndex)].blue * (max_colors - 1)));
+        for (std::uint32_t component : color)
+        {
+            writeUnsignedInt(component, m_colorPrecision);
+        }
     }
-
     flushElement(Flush::Final);
     flushBuffer();
 }

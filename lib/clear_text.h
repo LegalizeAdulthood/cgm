@@ -72,6 +72,8 @@ public:
     void colorTable(int startIndex, std::vector<Color> const &colors) override;
 
 private:
+    int m_colorComponentLimit = 255;
+
     void finishLine();
     void appendBufferByte(char value);
     void writeString(const char *text);
