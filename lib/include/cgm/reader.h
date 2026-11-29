@@ -179,6 +179,14 @@ struct AttributeSize
 
 using VdcPoint = std::variant<Point<std::int64_t>, RealVdcPoint>;
 
+struct CellArray
+{
+    VdcPoint p;
+    VdcPoint q;
+    VdcPoint r;
+    ColorGrid grid;
+};
+
 struct TextElement
 {
     VdcPoint position;
@@ -234,7 +242,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, CharacterHeight, CharacterOrientation,
-    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, MetafileDefaultsReplacement>;
+    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {

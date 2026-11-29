@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 
 namespace cgm
 {
@@ -27,6 +28,64 @@ inline std::uint32_t rasterLimit(int width)
 {
     return static_cast<std::uint32_t>((std::uint64_t{1} << width) - 1);
 }
+
+class RasterBitReader
+{
+public:
+    RasterBitReader(const std::vector<std::uint8_t> &data, std::size_t position)
+        : m_data(data), m_position(position) {}
+
+    std::uint32_t read(int width)
+    {
+        std::uint32_t value = 0;
+        while (width != 0)
+        {
+            if (m_position == m_data.size())
+                throw std::out_of_range("Incomplete binary raster row");
+            const int bits = std::min(width, m_remaining);
+            width -= bits;
+            m_remaining -= bits;
+            value = (value << bits) | ((m_data[m_position] >> m_remaining) & rasterLimit(bits));
+            if (m_remaining == 0)
+            {
+                m_remaining = 8;
+                ++m_position;
+            }
+        }
+        return value;
+    }
+
+    ColorValue readColor(int width, ColorMode mode, std::uint32_t maximumIndex)
+    {
+        if (mode == ColorMode::Direct)
+            return DirectColor{read(width), read(width), read(width)};
+        const std::uint32_t index = read(width);
+        if (index > maximumIndex)
+            throw std::out_of_range("Raster colour index exceeds the declared maximum");
+        return ColorIndex{index};
+    }
+
+    void align(bool required)
+    {
+        if (m_remaining != 8)
+        {
+            ++m_position;
+            m_remaining = 8;
+        }
+        if (m_position % 2 != 0 && (required || m_position < m_data.size()))
+        {
+            if (m_position == m_data.size() || m_data[m_position++] != 0)
+                throw std::out_of_range("Invalid binary raster alignment octet");
+        }
+    }
+
+    std::size_t position() const { return m_position; }
+
+private:
+    const std::vector<std::uint8_t> &m_data;
+    std::size_t m_position;
+    int m_remaining = 8;
+};
 
 template <typename Emit>
 class RasterBitWriter

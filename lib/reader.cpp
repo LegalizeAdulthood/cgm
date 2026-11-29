@@ -2,6 +2,7 @@
 
 #include "impl.h"
 #include "reader_numeric.h"
+#include "raster.h"
 
 #include <algorithm>
 #include <cmath>
@@ -60,6 +61,9 @@ private:
     VdcExtent pictureExtent(VdcRectangle corners);
     ClipRectangle pictureClipRectangle(VdcRectangle corners);
     ColorTable clearColorTable(const std::vector<ClearToken> &parameters) const;
+    CellArray binaryCellArray(const std::vector<std::uint8_t> &data) const;
+    void binaryRasterHeader(const std::vector<std::uint8_t> &data, std::size_t &position,
+        ColorGrid &grid, int &width) const;
     ColorTable binaryColorTable(const std::vector<std::uint8_t> &data) const;
     void validateColorTableSize(ColorIndex startIndex, std::size_t count, std::uint32_t limit) const;
     Element clearColorDescriptor(int id, const std::vector<ClearToken> &parameters);
@@ -1009,6 +1013,64 @@ ColorTable StreamReader::clearColorTable(const std::vector<ClearToken> &paramete
     return {start, std::move(colors)};
 }
 
+void StreamReader::binaryRasterHeader(const std::vector<std::uint8_t> &data, std::size_t &position,
+    ColorGrid &grid, int &width) const
+{
+    const std::int64_t columns = binaryInteger(data, position, m_integerWidth);
+    const std::int64_t rows = binaryInteger(data, position, m_integerWidth);
+    const std::int64_t precision = binaryInteger(data, position, m_integerWidth);
+    if (!gridCellCount(columns, rows) || precision < 0
+        || (precision != 0 && !isRasterWidth(static_cast<std::uint32_t>(precision))))
+        fail(ReadErrorKind::Malformed, "Invalid binary raster dimensions or local precision");
+    grid.columns = static_cast<int>(columns);
+    grid.rows = static_cast<int>(rows);
+    grid.localPrecision = static_cast<std::uint32_t>(precision);
+    width = precision != 0 ? static_cast<int>(precision)
+        : (m_picture.colorMode == ColorMode::Indexed ? m_colorIndexWidth : m_colorWidth);
+}
+
+CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) const
+{
+    if (m_vdcType != VdcType::Integer)
+        fail(ReadErrorKind::Unsupported, "Real VDC cell arrays are unsupported");
+    std::size_t position = 0;
+    CellArray array{binaryVdcPoint(data, position), binaryVdcPoint(data, position),
+        binaryVdcPoint(data, position), {}};
+    int width = 0;
+    binaryRasterHeader(data, position, array.grid, width);
+    const std::int64_t representation = binaryInteger(data, position, 16);
+    if (representation == 0)
+        fail(ReadErrorKind::Unsupported, "Run-length cell arrays are unsupported");
+    if (representation != 1)
+        fail(ReadErrorKind::Malformed, "Invalid binary cell representation");
+
+    try
+    {
+        RasterBitReader bits(data, position);
+        bits.align(true);
+        const int components = m_picture.colorMode == ColorMode::Indexed ? 1 : 3;
+        const std::uint64_t rowBytes = (static_cast<std::uint64_t>(array.grid.columns) * width * components + 7) / 8;
+        const std::uint64_t stride = rowBytes + rowBytes % 2;
+        const std::size_t remaining = data.size() - bits.position();
+        if (remaining < rowBytes || (remaining - rowBytes) / stride < static_cast<std::uint64_t>(array.grid.rows - 1))
+            fail(ReadErrorKind::Malformed, "Incomplete packed binary cell array");
+        array.grid.cells.reserve(*gridCellCount(array.grid.columns, array.grid.rows));
+        for (int row = 0; row < array.grid.rows; ++row)
+        {
+            for (int column = 0; column < array.grid.columns; ++column)
+                array.grid.cells.push_back(bits.readColor(width, m_picture.colorMode, m_maxColorIndex));
+            bits.align(row != array.grid.rows - 1);
+        }
+        if (bits.position() != data.size())
+            fail(ReadErrorKind::Malformed, "Extra data after the packed binary cell array");
+    }
+    catch (const std::out_of_range &error)
+    {
+        fail(ReadErrorKind::Malformed, error.what());
+    }
+    return array;
+}
+
 ColorTable StreamReader::binaryColorTable(const std::vector<std::uint8_t> &data) const
 {
     std::size_t position = 0;
@@ -1672,6 +1734,8 @@ Element StreamReader::nextBinary()
             return VdcRealPrecision{m_picture.realPrecision};
         }
     }
+    if (m_element->elementClass == 4 && id == Cell_Array)
+        return binaryCellArray(data);
     if (m_element->elementClass == 4 && id == Text)
         return binaryText(data);
     if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))

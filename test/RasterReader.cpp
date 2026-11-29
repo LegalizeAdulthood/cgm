@@ -1,0 +1,83 @@
+#include "ReaderFixture.h"
+#include "WriterFixture.h"
+
+#include <sstream>
+
+using namespace cgm_test;
+
+namespace
+{
+const std::string &binaryCellHeader()
+{
+    static const std::string header =
+        "\x00\x00\x00\x00\x00\x03\x00\x02\x00\x03\x00\x00"
+        "\x00\x03\x00\x02\x00\x00\x00\x01"s;
+    return header;
+}
+
+std::unique_ptr<cgm::MetafileReader> rasterReader(std::istringstream &stream, std::string command,
+    cgm::Encoding encoding = cgm::Encoding::Binary, std::string mode = {})
+{
+    const bool binary = encoding == cgm::Encoding::Binary;
+    stream.str((binary ? binaryMinimalDescriptor() : clearMinimalDescriptor())
+        + (binary ? "\x00\x62\x01p"s : "BEGPIC 'p';") + mode
+        + (binary ? "\x00\x80"s : "BEGPICBODY;") + command);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, mode.empty() ? 5 : 6);
+    return reader;
+}
+
+void checkIndices(const cgm::ColorGrid &grid, const std::vector<unsigned int> &expected)
+{
+    REQUIRE(grid.cells.size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i)
+        CHECK(std::get<cgm::ColorIndex>(grid.cells[i]).value == expected[i]);
+}
+}
+
+TEST_CASE("Packed cell array accepts both final row lengths", "[raster]")
+{
+    const bool finalPaddingInPayload = GENERATE(false, true);
+    // Ferret's mi_cellrow skips the alignment octet after three indices.
+    const std::string command = (finalPaddingInPayload ? "\x41\x3c"s : "\x41\x3b"s)
+        + binaryCellHeader() + "\x01\x02\x03\x00\x04\x05\x06\x00\x00\xa0"s;
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader = rasterReader(stream, command);
+
+    const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
+
+    CHECK(array.grid.columns == 3);
+    CHECK(array.grid.rows == 2);
+    CHECK(array.grid.localPrecision == 0);
+    checkIndices(array.grid, {1, 2, 3, 4, 5, 6});
+    CHECK(std::holds_alternative<cgm::EndPicture>(*reader->next()));
+}
+
+TEST_CASE_METHOD(WriterFixture<cgm::Encoding::Binary>, "Packed direct cells round trip at a sub-octet width", "[raster]")
+{
+    const cgm::ColorGrid grid{2, 1, 1, {cgm::DirectColor{1, 0, 0}, cgm::DirectColor{0, 1, 1}}};
+    writer->colorSelectionMode(cgm::ColorMode::Direct);
+    stream.str("");
+    writer->cellArray({0, 0}, {2, 1}, {2, 0}, grid);
+    std::istringstream input;
+    std::unique_ptr<cgm::MetafileReader> reader =
+        rasterReader(input, stream.str(), cgm::Encoding::Binary, "\x20\x42\x00\x01"s);
+
+    const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
+
+    REQUIRE(array.grid.cells.size() == 2);
+    CHECK(std::get<cgm::DirectColor>(array.grid.cells[0]).red == 1);
+    CHECK(std::get<cgm::DirectColor>(array.grid.cells[1]).green == 1);
+    CHECK(std::get<cgm::DirectColor>(array.grid.cells[1]).blue == 1);
+}
+
+TEST_CASE("Packed cell array rejects a mismatched row length", "[raster]")
+{
+    std::istringstream stream;
+    std::unique_ptr<cgm::MetafileReader> reader =
+        rasterReader(stream, "\x41\x34"s + binaryCellHeader());
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
