@@ -10,6 +10,37 @@
 namespace cgm
 {
 
+[[noreturn]] static void rejectExactFixedPoint()
+{
+    throw std::logic_error("Exact fixed-point operands require a binary writer");
+}
+
+void MetafileWriter::lineWidth(FixedPointReal value)
+{
+    rejectExactFixedPoint();
+}
+
+void MetafileWriter::markerSize(FixedPointReal value)
+{
+    rejectExactFixedPoint();
+}
+
+void MetafileWriter::charExpansion(FixedPointReal value)
+{
+    rejectExactFixedPoint();
+}
+
+void MetafileWriter::charSpacing(FixedPointReal value)
+{
+    rejectExactFixedPoint();
+}
+
+void MetafileWriter::textAlignment(
+    HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert)
+{
+    rejectExactFixedPoint();
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

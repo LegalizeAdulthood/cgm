@@ -51,19 +51,24 @@ public:
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
     void lineType(int value) override;
     void lineWidth(float value) override;
+    void lineWidth(FixedPointReal value) override;
     void lineColor(int value) override;
     void markerType(int value) override;
     void markerSize(float value) override;
+    void markerSize(FixedPointReal value) override;
     void markerColor(int value) override;
     void textFontIndex(int value) override;
     void textPrecision(TextPrecision value) override;
     void charExpansion(float value) override;
+    void charExpansion(FixedPointReal value) override;
     void charSpacing(float value) override;
+    void charSpacing(FixedPointReal value) override;
     void textColor(int index) override;
     void charHeight(int value) override;
     void charOrientation(int upX, int upY, int baseX, int baseY) override;
     void textPath(TextPath value) override;
     void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) override;
+    void textAlignment(HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert) override;
     void interiorStyle(InteriorStyle value) override;
     void fillColor(int value) override;
     void hatchIndex(int value) override;
@@ -84,8 +89,13 @@ private:
     void writeByteRange(const char *bytes, int count);
     void writeString(const char *bytes, int length);
     void writeSignedIntPrecision(int value, int precision);
-    void writeUnsignedInt(unsigned xin, int precision);
-    void writeFixedPoint(double xin);
+    void writeUnsignedInt(std::uint64_t value, int precision);
+    int fixedPointWidth() const;
+    std::uint64_t encodeFixedPoint(double value) const;
+    std::uint64_t encodeFixedPoint(FixedPointReal value) const;
+    void writeFixedAttribute(int elementCode, std::uint64_t bits);
+    void writeFixedTextAlignment(
+        HorizAlign horiz, VertAlign vert, std::uint64_t horizontal, std::uint64_t vertical);
     void writeFloatingPoint(double xin);
     void writeDirectColor(int xin);
     void writeVDCSignedInt(int xin);
@@ -98,6 +108,8 @@ private:
     int m_indexPrecision = 16;
     int m_colorPrecision = 8;
     int m_colorIndexPrecision = 8;
+    RealPrecision m_realRepresentation = RealPrecision::Fixed;
+    int m_realWidth = 32;
 
     char m_cmdBuffer[hdr_long + max_long]{}; /* where we buffer output */
     char *m_cmdHdr{};                        /* the command header */

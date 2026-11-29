@@ -22,6 +22,11 @@ struct BinaryWriterFixture : WriterFixture<cgm::Encoding::Binary>
         writer->endMetafile();
     }
 
+    void setFixedPrecision(int width)
+    {
+        writer->realPrecisionBinary(cgm::RealPrecision::Fixed, width, width);
+    }
+
     void requireOutput(const std::string &expected) const
     {
         const std::string actual = stream.str();
@@ -703,6 +708,123 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary keeps the text flag at 16 bits wit
     writer->text({0x1234, -2}, cgm::TextFlag::Final, "x");
 
     requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes real operands at the declared fixed-point precision", "[binary][fixed-real]")
+{
+    using namespace std::string_literals;
+    struct Case
+    {
+        int width;
+        float value;
+        std::string expected;
+    };
+
+    const Case test = GENERATE(
+        Case{16, -1.25f, "\x10\xa6\x00\x01\x00\x10\x00\x10\x51\xa4\xff\xfe\xc0\x00"s},
+        Case{32, -1.25f, "\x10\xa6\x00\x01\x00\x20\x00\x20\x51\xa8\xff\xff\xff\xfe\xc0\x00\x00\x00"s},
+        Case{16, -32768.0f, "\x10\xa6\x00\x01\x00\x10\x00\x10\x51\xa4\x80\x00\x00\x00"s},
+        Case{16, 32767.5f, "\x10\xa6\x00\x01\x00\x10\x00\x10\x51\xa4\x7f\xff\x80\x00"s},
+        Case{32, -2147483648.0f, "\x10\xa6\x00\x01\x00\x20\x00\x20\x51\xa8\x80\x00\x00\x00\x00\x00\x00\x00"s},
+        Case{32, 2147483520.0f, "\x10\xa6\x00\x01\x00\x20\x00\x20\x51\xa8\x7f\xff\xff\x80\x00\x00\x00\x00"s});
+    CAPTURE(test.width, test.value);
+
+    setFixedPrecision(test.width);
+    writer->charSpacing(test.value);
+
+    requireOutput(test.expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects operands outside the active fixed-point range", "[binary][fixed-real]")
+{
+    using namespace std::string_literals;
+    struct Case
+    {
+        int width;
+        float value;
+    };
+
+    const Case test = GENERATE(
+        Case{16, 32768.0f},
+        Case{16, -32769.0f},
+        Case{32, 2147483648.0f},
+        Case{32, -2147483904.0f},
+        Case{16, std::numeric_limits<float>::infinity()});
+    CAPTURE(test.width, test.value);
+    setFixedPrecision(test.width);
+    const std::string expected = stream.str() + "\x00\x40"s;
+
+    REQUIRE_THROWS_AS(writer->charSpacing(test.value), std::out_of_range);
+    writer->endMetafile();
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects invalid fixed-point precision declarations", "[binary][fixed-real]")
+{
+    const int fractionalWidth = GENERATE(0, 24, 32);
+
+    REQUIRE_THROWS_AS(
+        writer->realPrecisionBinary(cgm::RealPrecision::Fixed, 16, fractionalWidth),
+        std::invalid_argument);
+
+    REQUIRE(stream.str().empty());
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary preserves exact fixed-point operands in real attributes", "[binary][fixed-real]")
+{
+    using namespace std::string_literals;
+    using WriteExactReal = void (cgm::MetafileWriter::*)(cgm::FixedPointReal);
+    struct Case
+    {
+        WriteExactReal write;
+        std::string header;
+    };
+
+    const Case test = GENERATE(
+        Case{static_cast<WriteExactReal>(&cgm::MetafileWriter::lineWidth), "\x50\x68"s},
+        Case{static_cast<WriteExactReal>(&cgm::MetafileWriter::markerSize), "\x50\xe8"s},
+        Case{static_cast<WriteExactReal>(&cgm::MetafileWriter::charExpansion), "\x51\x88"s},
+        Case{static_cast<WriteExactReal>(&cgm::MetafileWriter::charSpacing), "\x51\xa8"s});
+    const cgm::FixedPointReal value{0x12345678, 1};
+    setFixedPrecision(32);
+    const std::string expected = stream.str() + test.header + "\x12\x34\x56\x78\x00\x00\x00\x01"s;
+
+    ((*writer).*test.write)(value);
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary preserves both exact text alignment offsets", "[binary][fixed-real]")
+{
+    using namespace std::string_literals;
+    setFixedPrecision(32);
+    const std::string expected = stream.str() + "\x52\x54\x00\x04\x00\x06"s
+        + "\x12\x34\x56\x78\x00\x00\x00\x01\xff\xff\xff\xfe\xc0\x00\x00\x00"s;
+
+    writer->textAlignment(cgm::HorizAlign::Continuous, cgm::VertAlign::Continuous,
+        cgm::FixedPointReal{0x12345678, 1}, cgm::FixedPointReal{-2, 0xc0000000});
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary writes the exact 16.16 upper boundary by default", "[binary][fixed-real]")
+{
+    const cgm::FixedPointReal value{32767, 0xffff0000};
+
+    writer->charSpacing(value);
+
+    requireOutput(std::string("\x51\xa4\x7f\xff\xff\xff", 6));
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects exact operands that cannot fit 16.16", "[binary][fixed-real]")
+{
+    const cgm::FixedPointReal value = GENERATE(
+        cgm::FixedPointReal{0, 1}, cgm::FixedPointReal{32768, 0});
+
+    REQUIRE_THROWS_AS(writer->charSpacing(value), std::out_of_range);
+
+    REQUIRE(stream.str().empty());
 }
 
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes index precision", "[binary]")

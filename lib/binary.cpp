@@ -1,11 +1,11 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
 
 #include <ctype.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +30,11 @@ namespace cgm
 static bool isSupportedIntegerWidth(int width)
 {
     return width == 8 || width == 16 || width == 24 || width == 32;
+}
+
+static std::int64_t signedIntegerLimit(int width)
+{
+    return std::int64_t{1} << (width - 1);
 }
 
 BinaryMetafileWriter::BinaryMetafileWriter(std::ostream &stream)
@@ -165,7 +170,7 @@ void BinaryMetafileWriter::writeString(const char *bytes, int length)
 
 void BinaryMetafileWriter::writeSignedIntPrecision(int value, int precision)
 {
-    const std::int64_t limit = std::int64_t{1} << (precision - 1);
+    const std::int64_t limit = signedIntegerLimit(precision);
     if (value < -limit || value >= limit)
     {
         throw std::out_of_range("Signed operand exceeds its binary precision");
@@ -175,38 +180,62 @@ void BinaryMetafileWriter::writeSignedIntPrecision(int value, int precision)
     writeUnsignedInt(static_cast<unsigned int>(value), precision);
 }
 
-void BinaryMetafileWriter::writeUnsignedInt(unsigned int xin, int precision)
+void BinaryMetafileWriter::writeUnsignedInt(std::uint64_t value, int precision)
 {
-    int i, no_out;
-    unsigned char buffer[4];
-
-    no_out = precision / byte_size;
-
-    for (i = no_out - 1; i >= 0; --i)
+    unsigned char buffer[sizeof(value)];
+    const int length = precision / byte_size;
+    for (int i = length - 1; i >= 0; --i)
     {
-        buffer[i] = xin & byte_mask;
-        xin >>= byte_size;
+        buffer[i] = static_cast<unsigned char>(value & byte_mask);
+        value >>= byte_size;
     }
 
-    writeByteRange((char *) buffer, no_out);
+    writeByteRange(reinterpret_cast<const char *>(buffer), length);
 }
 
-void BinaryMetafileWriter::writeFixedPoint(double xin)
+int BinaryMetafileWriter::fixedPointWidth() const
 {
-    int exp_part, fract_part;
-    double fract_real;
-
-    exp_part = (int) xin;
-    if (exp_part > xin)
+    if (m_realRepresentation != RealPrecision::Fixed)
     {
-        exp_part -= 1; /* take it below xin */
+        throw std::logic_error("The selected real representation is not fixed point");
+    }
+    return m_realWidth / 2;
+}
+
+std::uint64_t BinaryMetafileWriter::encodeFixedPoint(double value) const
+{
+    const int width = fixedPointWidth();
+    const double limit = static_cast<double>(signedIntegerLimit(width));
+    if (!(value >= -limit && value < limit))
+    {
+        throw std::out_of_range("Real operand exceeds its binary fixed-point precision");
     }
 
-    fract_real = xin - exp_part;
-    fract_part = (int) (fract_real * (01 << real_prec_fract));
+    // The low bits of the scaled integer hold the unsigned fraction.
+    const double scaled = std::floor(std::ldexp(value, width));
+    return static_cast<std::uint64_t>(static_cast<std::int64_t>(scaled));
+}
 
-    writeSignedIntPrecision(exp_part, real_prec_exp);
-    writeUnsignedInt(fract_part, real_prec_fract);
+std::uint64_t BinaryMetafileWriter::encodeFixedPoint(FixedPointReal value) const
+{
+    const int width = fixedPointWidth();
+    const std::int64_t limit = signedIntegerLimit(width);
+    const int shift = 32 - width;
+    const std::uint32_t fraction = value.fraction >> shift;
+    if (value.whole < -limit || value.whole >= limit || (fraction << shift) != value.fraction)
+    {
+        throw std::out_of_range("Exact operand exceeds its binary fixed-point precision");
+    }
+
+    return (static_cast<std::uint64_t>(value.whole) << width) | fraction;
+}
+
+void BinaryMetafileWriter::writeFixedAttribute(int elementCode, std::uint64_t bits)
+{
+    startElement(5, elementCode);
+    writeUnsignedInt(bits, m_realWidth);
+    flushElement(Flush::Final);
+    flushBuffer();
 }
 
 void BinaryMetafileWriter::writeFloatingPoint(double xin)
@@ -460,6 +489,15 @@ void BinaryMetafileWriter::realPrecisionClearText(float minReal, float maxReal, 
 
 void BinaryMetafileWriter::realPrecisionBinary(RealPrecision prec, int expWidth, int mantWidth)
 {
+    const bool fixed = prec == RealPrecision::Fixed
+        && ((expWidth == 16 && mantWidth == 16) || (expWidth == 32 && mantWidth == 32));
+    const bool floating = prec == RealPrecision::Floating
+        && ((expWidth == 9 && mantWidth == 23) || (expWidth == 12 && mantWidth == 52));
+    if (!fixed && !floating)
+    {
+        throw std::invalid_argument("Unsupported binary real precision");
+    }
+
     startElement(1, (int) RealPrec);
 
     writeEnumeration(static_cast<int>(prec));
@@ -468,6 +506,8 @@ void BinaryMetafileWriter::realPrecisionBinary(RealPrecision prec, int expWidth,
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_realRepresentation = prec;
+    m_realWidth = expWidth + mantWidth;
 }
 
 void BinaryMetafileWriter::indexPrecisionClearText(int min, int max)
@@ -794,12 +834,12 @@ void BinaryMetafileWriter::lineType(int value)
 
 void BinaryMetafileWriter::lineWidth(float value)
 {
-    startElement(5, (int) LWidth);
+    writeFixedAttribute(LWidth, encodeFixedPoint(value));
+}
 
-    writeFixedPoint(static_cast<double>(value));
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::lineWidth(FixedPointReal value)
+{
+    writeFixedAttribute(LWidth, encodeFixedPoint(value));
 }
 
 void BinaryMetafileWriter::lineColor(int value)
@@ -824,12 +864,12 @@ void BinaryMetafileWriter::markerType(int value)
 
 void BinaryMetafileWriter::markerSize(float value)
 {
-    startElement(5, (int) MSize);
+    writeFixedAttribute(MSize, encodeFixedPoint(value));
+}
 
-    writeFixedPoint(static_cast<double>(value));
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::markerSize(FixedPointReal value)
+{
+    writeFixedAttribute(MSize, encodeFixedPoint(value));
 }
 
 void BinaryMetafileWriter::markerColor(int value)
@@ -864,22 +904,22 @@ void BinaryMetafileWriter::textPrecision(TextPrecision value)
 
 void BinaryMetafileWriter::charExpansion(float value)
 {
-    startElement(5, (int) CExpFac);
+    writeFixedAttribute(CExpFac, encodeFixedPoint(value));
+}
 
-    writeFixedPoint(static_cast<double>(value));
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::charExpansion(FixedPointReal value)
+{
+    writeFixedAttribute(CExpFac, encodeFixedPoint(value));
 }
 
 void BinaryMetafileWriter::charSpacing(float value)
 {
-    startElement(5, (int) CSpace);
+    writeFixedAttribute(CSpace, encodeFixedPoint(value));
+}
 
-    writeFixedPoint(static_cast<double>(value));
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::charSpacing(FixedPointReal value)
+{
+    writeFixedAttribute(CSpace, encodeFixedPoint(value));
 }
 
 void BinaryMetafileWriter::textColor(int index)
@@ -927,12 +967,24 @@ void BinaryMetafileWriter::textPath(TextPath value)
 
 void BinaryMetafileWriter::textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert)
 {
+    writeFixedTextAlignment(horiz, vert, encodeFixedPoint(contHoriz), encodeFixedPoint(contVert));
+}
+
+void BinaryMetafileWriter::textAlignment(
+    HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert)
+{
+    writeFixedTextAlignment(horiz, vert, encodeFixedPoint(contHoriz), encodeFixedPoint(contVert));
+}
+
+void BinaryMetafileWriter::writeFixedTextAlignment(
+    HorizAlign horiz, VertAlign vert, std::uint64_t horizontal, std::uint64_t vertical)
+{
     startElement(5, (int) TAlign);
 
     writeEnumeration(static_cast<int>(horiz));
     writeEnumeration(static_cast<int>(vert));
-    writeFixedPoint(static_cast<double>(contHoriz));
-    writeFixedPoint(static_cast<double>(contVert));
+    writeUnsignedInt(horizontal, m_realWidth);
+    writeUnsignedInt(vertical, m_realWidth);
 
     flushElement(Flush::Final);
     flushBuffer();

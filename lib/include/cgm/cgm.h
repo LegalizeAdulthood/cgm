@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <iosfwd>
 #include <memory>
 #include <string>
@@ -103,6 +104,13 @@ enum class RealPrecision
     Fixed
 };
 
+// An exact fixed-point value is whole plus fraction / 2^32.
+struct FixedPointReal
+{
+    std::int32_t whole;
+    std::uint32_t fraction;
+};
+
 // Predefined line types.
 enum LineType
 {
@@ -193,19 +201,24 @@ public:
     virtual void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) = 0;
     virtual void lineType(int value) = 0;
     virtual void lineWidth(float value) = 0;
+    virtual void lineWidth(FixedPointReal value);
     virtual void lineColor(int value) = 0;
     virtual void markerType(int value) = 0;
     virtual void markerSize(float value) = 0;
+    virtual void markerSize(FixedPointReal value);
     virtual void markerColor(int value) = 0;
     virtual void textFontIndex(int value) = 0;
     virtual void textPrecision(TextPrecision value) = 0;
     virtual void charExpansion(float value) = 0;
+    virtual void charExpansion(FixedPointReal value);
     virtual void charSpacing(float value) = 0;
+    virtual void charSpacing(FixedPointReal value);
     virtual void textColor(int index) = 0;
     virtual void charHeight(int value) = 0;
     virtual void charOrientation(int upX, int upY, int baseX, int baseY) = 0;
     virtual void textPath(TextPath value) = 0;
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) = 0;
+    virtual void textAlignment(HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert);
     virtual void interiorStyle(InteriorStyle value) = 0;
     virtual void fillColor(int value) = 0;
     virtual void hatchIndex(int value) = 0;
