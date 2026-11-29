@@ -88,23 +88,16 @@ void ClearTextMetafileWriter::flushElement()
     recordElement();
 }
 
-void ClearTextMetafileWriter::writeQuotedString(const char *cptr, int slen)
+void ClearTextMetafileWriter::writeQuotedString(std::string_view value)
 {
-    int i;
-
     appendBufferByte(' ');
     appendBufferByte(quoteChar);
-
-    for (i = 0; i < slen; ++i)
+    for (const char byte : value)
     {
-        if (cptr[i] == quoteChar)
-        {
+        if (byte == quoteChar)
             appendBufferByte(quoteChar);
-        }
-
-        appendBufferByte(cptr[i]);
+        appendBufferByte(byte);
     }
-
     appendBufferByte(quoteChar);
 }
 
@@ -214,15 +207,17 @@ void ClearTextMetafileWriter::resetVdcRealRange()
 
 void ClearTextMetafileWriter::beginMetafile(const char *identifier)
 {
+    beginMetafile(std::string_view{identifier});
+}
+
+void ClearTextMetafileWriter::beginMetafile(std::string_view identifier)
+{
     startElement(0, (int) B_Mf);
     m_colorComponentLimit = 255;
     resetMetafileDefaults();
     resetVdcRealRange();
 
-    if (*identifier)
-        writeQuotedString(identifier, static_cast<int>(strlen(identifier)));
-    else
-        writeQuotedString(nullptr, 0);
+    writeQuotedString(identifier);
 
     flushElement();
 }
@@ -236,14 +231,16 @@ void ClearTextMetafileWriter::endMetafile()
 
 void ClearTextMetafileWriter::beginPicture(char const *identifier)
 {
+    beginPicture(std::string_view{identifier});
+}
+
+void ClearTextMetafileWriter::beginPicture(std::string_view identifier)
+{
     startElement(0, (int) B_Pic);
     resetSizeModes();
     resetVdcRealRange();
 
-    if (*identifier)
-        writeQuotedString(identifier, strlen(identifier));
-    else
-        writeQuotedString(NULL, 0);
+    writeQuotedString(identifier);
 
     flushElement();
 }
@@ -275,9 +272,14 @@ void ClearTextMetafileWriter::metafileVersion(int value)
 
 void ClearTextMetafileWriter::metafileDescription(char const *value)
 {
+    metafileDescription(std::string_view{value});
+}
+
+void ClearTextMetafileWriter::metafileDescription(std::string_view value)
+{
     startElement(1, MfDescrip);
 
-    writeQuotedString(value, strlen(value));
+    writeQuotedString(value);
 
     flushElement();
 }
@@ -453,7 +455,7 @@ void ClearTextMetafileWriter::fontList(std::vector<std::string> const &fonts)
     const int numFonts = static_cast<int>(fonts.size());
     for (int i = 0; i < numFonts; i++)
     {
-        writeQuotedString(fonts[i].c_str(), static_cast<int>(fonts[i].size()));
+        writeQuotedString(fonts[i]);
         if (i < numFonts - 1)
         {
             appendBufferByte(',');
@@ -660,13 +662,18 @@ void ClearTextMetafileWriter::polymarkerReal(const std::vector<RealVdcPoint> &po
 
 void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, const char *text)
 {
+    this->text(point, flag, std::string_view{text});
+}
+
+void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, std::string_view text)
+{
     startElement(4, (int) Text);
 
     writeIntPoint(point.x, point.y);
 
     writeString(flag == TextFlag::Final ? " Final" : " NotFinal");
 
-    writeQuotedString(text, strlen(text));
+    writeQuotedString(text);
 
     flushElement();
 }

@@ -143,26 +143,24 @@ void BinaryMetafileWriter::writeByteRange(const char *bytes, std::size_t count)
     }
 }
 
-void BinaryMetafileWriter::writeString(const char *bytes, int length)
+void BinaryMetafileWriter::writeString(std::string_view value)
 {
-    if (length < 255)
+    if (value.size() < 255)
     {
-        writeByte(length);
-        writeByteRange(bytes, length);
+        writeByte(static_cast<int>(value.size()));
+        writeByteRange(value.data(), value.size());
         return;
     }
 
     writeByte(255);
-    while (length > 0)
+    while (!value.empty())
     {
-        const int chunkLength = std::min(length, max_long);
-        const int continuationFlag = length > chunkLength ? 0x80 : 0;
+        const int chunkLength = static_cast<int>(std::min(value.size(), static_cast<std::size_t>(max_long)));
+        const int continuationFlag = value.size() > static_cast<std::size_t>(chunkLength) ? 0x80 : 0;
         writeByte((chunkLength >> 8) | continuationFlag);
         writeByte(chunkLength & 0xff);
-        writeByteRange(bytes, chunkLength);
-
-        bytes += chunkLength;
-        length -= chunkLength;
+        writeByteRange(value.data(), chunkLength);
+        value.remove_prefix(chunkLength);
     }
 }
 
@@ -378,6 +376,11 @@ void BinaryMetafileWriter::noOp(const std::vector<std::uint8_t> &padding)
 
 void BinaryMetafileWriter::beginMetafile(const char *identifier)
 {
+    beginMetafile(std::string_view{identifier});
+}
+
+void BinaryMetafileWriter::beginMetafile(std::string_view identifier)
+{
     startElement(0, (int) B_Mf);
     m_intPrecision = m_indexPrecision = 16;
     resetVdcPrecision();
@@ -386,14 +389,7 @@ void BinaryMetafileWriter::beginMetafile(const char *identifier)
     m_realWidth = m_scalingWidth = 32;
     resetMetafileDefaults();
 
-    if (*identifier)
-    {
-        writeString(identifier, strlen(identifier));
-    }
-    else
-    {
-        writeString(NULL, 0);
-    }
+    writeString(identifier);
 
     flushElement(Flush::Final);
 
@@ -414,18 +410,16 @@ void BinaryMetafileWriter::endMetafile()
 
 void BinaryMetafileWriter::beginPicture(char const *identifier)
 {
+    beginPicture(std::string_view{identifier});
+}
+
+void BinaryMetafileWriter::beginPicture(std::string_view identifier)
+{
     startElement(0, (int) B_Pic);
     resetSizeModes();
     resetVdcPrecision();
 
-    if (*identifier)
-    {
-        writeString(identifier, strlen(identifier));
-    }
-    else
-    {
-        writeString(NULL, 0);
-    }
+    writeString(identifier);
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -461,9 +455,14 @@ void BinaryMetafileWriter::metafileVersion(int value)
 
 void BinaryMetafileWriter::metafileDescription(char const *value)
 {
+    metafileDescription(std::string_view{value});
+}
+
+void BinaryMetafileWriter::metafileDescription(std::string_view value)
+{
     startElement(1, MfDescrip);
 
-    writeString(value, static_cast<int>(strlen(value)));
+    writeString(value);
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -663,7 +662,7 @@ void BinaryMetafileWriter::fontList(std::vector<std::string> const &fonts)
 
     for (const std::string &s : fonts)
     {
-        writeString(s.c_str(), static_cast<int>(s.length()));
+        writeString(s);
     }
 
     flushElement(Flush::Final);
@@ -875,13 +874,18 @@ void BinaryMetafileWriter::polymarkerReal(const std::vector<RealVdcPoint> &point
 
 void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, const char *text)
 {
+    this->text(point, flag, std::string_view{text});
+}
+
+void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, std::string_view text)
+{
     startElement(4, (int) Text);
 
     writeVDCSignedInt(point.x);
     writeVDCSignedInt(point.y);
 
     writeEnumeration(static_cast<int>(flag));
-    writeString(text, strlen(text));
+    writeString(text);
 
     flushElement(Flush::Final);
     flushBuffer();

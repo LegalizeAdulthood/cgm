@@ -13,12 +13,15 @@ public:
 
     void noOp(const std::vector<std::uint8_t> &padding) override;
     void beginMetafile(const char *identifier) override;
+    void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
     void beginPicture(char const *identifier) override;
+    void beginPicture(std::string_view identifier) override;
     void beginPictureBody() override;
     void endPicture() override;
     void metafileVersion(int value) override;
     void metafileDescription(char const *value) override;
+    void metafileDescription(std::string_view value) override;
     void vdcType(VdcType type) override;
     void intPrecisionClearText(int min, int max) override;
     void intPrecisionBinary(int value) override;
@@ -56,6 +59,7 @@ public:
     void polymarker(const std::vector<Point<int>> &points) override;
     void polymarkerReal(const std::vector<RealVdcPoint> &points) override;
     void text(Point<int> point, TextFlag flag, const char *text) override;
+    void text(Point<int> point, TextFlag flag, std::string_view text) override;
     void polygon(const std::vector<Point<int>> &points) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
@@ -105,7 +109,7 @@ private:
     void flushElement(Flush flag);
     void writeByte(int value);
     void writeByteRange(const char *bytes, std::size_t count);
-    void writeString(const char *bytes, int length);
+    void writeString(std::string_view value);
     void writeSignedIntPrecision(int value, int precision);
     void writeUnsignedInt(std::uint64_t value, int precision);
     static std::uint64_t encodeFloatingPoint(double value, int width);

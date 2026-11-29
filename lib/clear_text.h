@@ -12,12 +12,15 @@ public:
     explicit ClearTextMetafileWriter(int fd);
 
     void beginMetafile(const char *identifier) override;
+    void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
     void beginPicture(char const *identifier) override;
+    void beginPicture(std::string_view identifier) override;
     void beginPictureBody() override;
     void endPicture() override;
     void metafileVersion(int value) override;
     void metafileDescription(char const *value) override;
+    void metafileDescription(std::string_view value) override;
     void vdcType(VdcType type) override;
     void intPrecisionClearText(int min, int max) override;
     void intPrecisionBinary(int value) override;
@@ -55,6 +58,7 @@ public:
     void polymarker(const std::vector<Point<int>> &points) override;
     void polymarkerReal(const std::vector<RealVdcPoint> &points) override;
     void text(Point<int> point, TextFlag flag, const char *text) override;
+    void text(Point<int> point, TextFlag flag, std::string_view text) override;
     void polygon(const std::vector<Point<int>> &points) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
@@ -90,7 +94,7 @@ private:
     void writeString(const char *text);
     void startElement(int elemClass, int elemCode);
     void flushElement();
-    void writeQuotedString(const char *cptr, int slen);
+    void writeQuotedString(std::string_view value);
     void writeSignedInt(int value);
     void writeRealAttribute(int elementCode, float value);
     void writeSizeMode(int elementCode, SpecificationMode mode);
