@@ -124,6 +124,19 @@ struct ElementId
     int elementId;
 };
 
+enum class MetafileElementSet
+{
+    Drawing = 0,
+    DrawingPlusControl = 1,
+    Version2 = 2,
+    ExtendedPrimitives = 3,
+    Version2Gksm = 4,
+    Version3 = 5,
+    Version4 = 6
+};
+
+using MetafileElementEntry = std::variant<ElementId, MetafileElementSet>;
+
 // Predefined line types.
 enum LineType
 {
@@ -199,6 +212,7 @@ public:
     virtual void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) = 0;
     virtual void metafileElementList() = 0;
     virtual void metafileElementList(const std::vector<ElementId> &elements);
+    virtual void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries);
     virtual void fontList(std::vector<std::string> const & fonts) = 0;
     virtual void characterCodingAnnouncer(CharCodeAnnouncer value) = 0;
     virtual void scalingMode(ScalingMode mode, float value) = 0;

@@ -24,6 +24,8 @@ protected:
     void checkPictureElement(int elementClass, int elementId) const;
     void resetMetafileDefaults();
     void resetSizeModes();
+    int validateElementList(const std::vector<MetafileElementEntry> &entries) const;
+    void validateElementListVersion(int version) const;
     static int integerVdcSize(double value);
 
     std::vector<std::array<std::uint32_t, 3>> mapNormalizedColors(
@@ -51,6 +53,7 @@ protected:
     bool m_explicitMetafileWritten = false;
     bool m_hasPictures = false;
     int m_metafileVersion = 1;
+    int m_requiredElementListVersion = 1;
     bool m_hasVersion = false;
     bool m_hasElementList = false;
     int m_elementClass = 0;

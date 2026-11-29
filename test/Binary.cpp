@@ -1578,6 +1578,100 @@ const std::string fixed16PolylineBytes =
 
 }
 
+
+TEST_CASE("Writers preserve standard element set entries and explicit IDs", "[elements]")
+{
+    using namespace std::string_literals;
+    const bool binary = GENERATE(false, true);
+    const auto fixture = GENERATE(table<cgm::MetafileElementSet, int, int, std::string>({
+        {cgm::MetafileElementSet::Drawing, 1, 0, "DRAWINGSET"},
+        {cgm::MetafileElementSet::DrawingPlusControl, 1, 1, "DRAWINGPLUS"},
+        {cgm::MetafileElementSet::Version2, 2, 2, "VERSION2"},
+        {cgm::MetafileElementSet::ExtendedPrimitives, 2, 3, "EXTDPRIM"},
+        {cgm::MetafileElementSet::Version2Gksm, 2, 4, "VERSION2GKSM"},
+        {cgm::MetafileElementSet::Version3, 3, 5, "VERSION3"},
+        {cgm::MetafileElementSet::Version4, 4, 6, "VERSION4"}
+    }));
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(stream, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    writer->metafileVersion(std::get<1>(fixture));
+    const std::string prefix = stream.str();
+
+    writer->metafileElementListEntries({std::get<0>(fixture), cgm::ElementId{4, 1}});
+
+    const std::string expected = binary
+        ? "\x11\x6a\x00\x02\xff\xff\x00"s + static_cast<char>(std::get<2>(fixture)) + "\x00\x04\x00\x01"s
+        : "MFElemList \"" + std::get<3>(fixture) + " Line\";\n";
+    CHECK(stream.str() == prefix + expected);
+}
+
+TEST_CASE("Writers reject elements from a later metafile version in either declaration order", "[elements]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool listFirst = GENERATE(false, true);
+    const bool explicitId = GENERATE(false, true);
+    const cgm::MetafileElementEntry entry = explicitId
+        ? cgm::MetafileElementEntry{cgm::ElementId{0, 21}}
+        : cgm::MetafileElementEntry{cgm::MetafileElementSet::Version4};
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->beginMetafile("m");
+    if (listFirst)
+        writer->metafileElementListEntries({entry});
+    else
+        writer->metafileVersion(3);
+    const std::string before = stream.str();
+
+    if (listFirst)
+        CHECK_THROWS_AS(writer->metafileVersion(3), std::invalid_argument);
+    else
+        CHECK_THROWS_AS(writer->metafileElementListEntries({entry}), std::invalid_argument);
+
+    CHECK(stream.str() == before);
+}
+
+TEST_CASE("Writers check explicit entry IDs against their encoding", "[elements]")
+{
+    const bool binary = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(stream, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    writer->metafileVersion(4);
+    const std::string before = stream.str();
+
+    CHECK_THROWS_AS(writer->metafileElementList({{0, 10}}), std::invalid_argument);
+    if (!binary)
+        CHECK_THROWS_AS(writer->metafileElementList({{0, 0}}), std::invalid_argument);
+
+    CHECK(stream.str() == before);
+}
+
+TEST_CASE("Clear-text element lists resolve version four and segment names", "[elements]")
+{
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, cgm::Encoding::ClearText);
+    writer->metafileVersion(4);
+    const std::string prefix = stream.str();
+
+    writer->metafileElementList({{0, 21}, {1, 24}, {2, 20}, {8, 7}, {9, 1}});
+
+    CHECK(stream.str() == prefix + "MFElemList \"BegAPS PicDir APSDir SegPickPri APSAttr\";\n");
+}
+
+TEST_CASE("Binary element list counts are limited by the active integer width", "[elements]")
+{
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, cgm::Encoding::Binary);
+    writer->intPrecisionBinary(8);
+    const std::vector<cgm::MetafileElementEntry> entries(128, cgm::MetafileElementSet::Drawing);
+    const std::string before = stream.str();
+
+    CHECK_THROWS_AS(writer->metafileElementListEntries(entries), std::out_of_range);
+
+    CHECK(stream.str() == before);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary VDC real precision uses enumeration and integer widths", "[binary][vdc]")
 {
     using namespace std::string_literals;

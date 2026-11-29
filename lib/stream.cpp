@@ -81,6 +81,22 @@ std::vector<std::array<std::uint32_t, 3>> MetafileStreamWriter::mapNormalizedCol
     return mapped;
 }
 
+int MetafileStreamWriter::validateElementList(const std::vector<MetafileElementEntry> &entries) const
+{
+    const int required = minimumElementListVersion(entries);
+    if (required == 0)
+        throw std::invalid_argument("Unknown CGM element list entry");
+    if ((m_hasVersion || !m_metafileOpen) && m_metafileVersion < required)
+        throw std::invalid_argument("Element list requires a later CGM metafile version");
+    return required;
+}
+
+void MetafileStreamWriter::validateElementListVersion(int version) const
+{
+    if (m_requiredElementListVersion > 1 && version < m_requiredElementListVersion)
+        throw std::invalid_argument("Element list requires a later CGM metafile version");
+}
+
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();
@@ -149,6 +165,7 @@ void MetafileStreamWriter::recordElement()
         m_metafileOpen = true;
         m_explicitMetafileWritten = true;
         m_metafileVersion = 1;
+        m_requiredElementListVersion = 1;
         m_hasPictures = false;
         m_pictureState = PictureState::Outside;
         m_hasVersion = false;

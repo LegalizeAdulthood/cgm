@@ -141,12 +141,16 @@ extern const char *const cgmt_escape[];
 /* external elements */
 extern const char *const cgmt_external[];
 
-extern const char *const *const cgmt_cptr[8];
+extern const char *const *const cgmt_cptr[10];
 
 /* used metafile elements */
 extern const std::vector<cgm::ElementId> element_list;
 const char *clearTextElementName(cgm::ElementId element);
 std::optional<cgm::ElementId> clearTextElementId(std::string_view uppercaseName);
+int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entries);
+std::optional<cgm::MetafileElementSet> metafileElementSet(std::int64_t code);
+std::optional<cgm::MetafileElementSet> clearTextMetafileElementSet(std::string_view uppercaseName);
+const char *clearTextMetafileElementSetName(cgm::MetafileElementSet set);
 bool isSupportedBinaryIntegerWidth(std::int64_t width);
 bool isSupportedBinaryVdcIntegerWidth(std::int64_t width);
 bool isSupportedBinaryRealPrecision(cgm::RealPrecision representation,

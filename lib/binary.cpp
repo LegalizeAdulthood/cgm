@@ -431,6 +431,7 @@ void BinaryMetafileWriter::endPicture()
 
 void BinaryMetafileWriter::metafileVersion(int value)
 {
+    validateElementListVersion(value);
     startElement(1, (int) MfVersion);
 
     writeSignedInt(value);
@@ -609,28 +610,33 @@ void BinaryMetafileWriter::metafileElementList()
 
 void BinaryMetafileWriter::metafileElementList(const std::vector<ElementId> &elements)
 {
-    if (elements.size() >= static_cast<std::size_t>(signedIntegerLimit(m_intPrecision)))
-    {
-        throw std::out_of_range("Element list count exceeds its binary integer precision");
-    }
-    for (ElementId element : elements)
-    {
-        if (element.elementClass < 0 || element.elementClass > 15
-            || element.elementId < 0 || element.elementId > 127)
-        {
-            throw std::invalid_argument("Invalid binary CGM element ID");
-        }
-    }
+    metafileElementListEntries({elements.begin(), elements.end()});
+}
 
-    startElement(1, (int) MfElList);
-    writeSignedInt(static_cast<int>(elements.size()));
-    for (ElementId element : elements)
+void BinaryMetafileWriter::metafileElementListEntries(const std::vector<MetafileElementEntry> &entries)
+{
+    if (entries.size() >= static_cast<std::size_t>(signedIntegerLimit(m_intPrecision)))
+        throw std::out_of_range("Element list count exceeds its binary integer precision");
+    const int required = validateElementList(entries);
+
+    startElement(1, MfElList);
+    writeSignedInt(static_cast<int>(entries.size()));
+    for (const MetafileElementEntry &entry : entries)
     {
-        writeSignedIndex(element.elementClass);
-        writeSignedIndex(element.elementId);
+        if (const ElementId *element = std::get_if<ElementId>(&entry))
+        {
+            writeSignedIndex(element->elementClass);
+            writeSignedIndex(element->elementId);
+        }
+        else
+        {
+            writeSignedIndex(-1);
+            writeSignedIndex(static_cast<int>(std::get<MetafileElementSet>(entry)));
+        }
     }
     flushElement(Flush::Final);
     flushBuffer();
+    m_requiredElementListVersion = required;
 }
 
 void BinaryMetafileWriter::fontList(std::vector<std::string> const &fonts)

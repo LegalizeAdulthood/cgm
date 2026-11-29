@@ -262,6 +262,7 @@ void ClearTextMetafileWriter::endPicture()
 
 void ClearTextMetafileWriter::metafileVersion(int value)
 {
+    validateElementListVersion(value);
     startElement(1, MfVersion);
 
     writeSignedInt(value);
@@ -411,11 +412,20 @@ void ClearTextMetafileWriter::metafileElementList()
 
 void ClearTextMetafileWriter::metafileElementList(const std::vector<ElementId> &elements)
 {
+    metafileElementListEntries({elements.begin(), elements.end()});
+}
+
+void ClearTextMetafileWriter::metafileElementListEntries(const std::vector<MetafileElementEntry> &entries)
+{
+    const int required = validateElementList(entries);
     std::vector<const char *> names;
-    names.reserve(elements.size());
-    for (ElementId element : elements)
+    names.reserve(entries.size());
+    for (const MetafileElementEntry &entry : entries)
     {
-        names.push_back(clearTextElementName(element));
+        if (const ElementId *element = std::get_if<ElementId>(&entry))
+            names.push_back(clearTextElementName(*element));
+        else
+            names.push_back(clearTextMetafileElementSetName(std::get<MetafileElementSet>(entry)));
     }
 
     startElement(1, (int) MfElList);
@@ -429,6 +439,7 @@ void ClearTextMetafileWriter::metafileElementList(const std::vector<ElementId> &
     }
     appendBufferByte(quoteChar);
     flushElement();
+    m_requiredElementListVersion = required;
 }
 
 void ClearTextMetafileWriter::fontList(std::vector<std::string> const &fonts)

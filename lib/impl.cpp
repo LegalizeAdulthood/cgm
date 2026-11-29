@@ -1,30 +1,40 @@
 #include "impl.h"
 
+#include <algorithm>
 #include <iterator>
 #include <stdexcept>
 
 /* metafile elements */
 const char *const cgmt_delim[] = {
-    "", "BegMF", "EndMF", "BegPic", "BegPicBody", "EndPic"
+    "", "BegMF", "EndMF", "BegPic", "BegPicBody", "EndPic", "BegSeg", "EndSeg",
+    "BegFigure", "EndFigure", "", "", "", "BegProtRegion", "EndProtRegion",
+    "BegCompoLine", "EndCompoLine", "BegCompoTextPath", "EndCompoTextPath",
+    "BegTileArray", "EndTileArray", "BegAPS", "BegAPSBody", "EndAPS"
 };
 
 /* metafile descriptors */
 const char *const cgmt_mfdesc[] = {
     "", "MFVersion", "MFDesc", "VDCType", "IntegerPrec", "RealPrec",
     "IndexPrec", "ColrPrec", "ColrIndexPrec", "MaxColrIndex", "ColrValueExt",
-    "MFElemList", "MFDefaults", "FontList", "CharSetList", "CharCoding"
+    "MFElemList", "BegMFDefaults", "FontList", "CharSetList", "CharCoding",
+    "NamePrec", "MaxVDCExt", "SegPriExt", "ColrModel", "ColrCalib",
+    "FontProp", "GlyphMap", "SymbolLibList", "PicDir"
 };
 
 /* page descriptors */
 const char *const cgmt_pdesc[] = {
     "", "ScaleMode", "ColrMode", "LineWidthMode", "MarkerSizeMode",
-    "EdgeWidthMode", "VDCExt", "BackColr"
+    "EdgeWidthMode", "VDCExt", "BackColr", "DevVP", "DevVPMode", "DevVPMap",
+    "LineRep", "MarkerRep", "TextRep", "FillRep", "EdgeRep", "IntStyleMode",
+    "LineEdgeTypeDef", "HatchStyleDef", "GeoPatDef", "APSDir"
 };
 
 /* control elements */
 const char *const cgmt_control[] = {
     "", "VDCIntegerPrec", "VDCRealPrec", "AuxColr",
-    "Transparency", "ClipRect", "Clip"
+    "Transparency", "ClipRect", "Clip", "LineClipMode", "MarkerClipMode",
+    "EdgeClipMode", "NewRegion", "SavePrimCont", "ResPrimCont", "", "", "", "",
+    "ProtRegion", "GenTextPathMode", "MitreLimit", "TranspCellColr"
 };
 
 /* graphical primitives */
@@ -32,7 +42,8 @@ const char *const cgmt_gprim[] = {
     "", "Line", "DisjtLine", "Marker", "Text", "RestrText", "ApndText",
     "Polygon", "PolygonSet", "CellArray", "GDP", "Rect", "Circle", "Arc3Pt",
     "Arc3PtClose", "ArcCtr", "ArcCtrClose", "Ellipse", "EllipArc",
-    "EllipArcClose"
+    "EllipArcClose", "ArcCtrRev", "ConnEdge", "HyperbArc", "ParabArc",
+    "NUB", "NURB", "PolyBezier", "Symbol", "BitonalTile", "Tile"
 };
 
 /* attribute elements */
@@ -43,7 +54,10 @@ const char *const cgmt_attr[] = {
     "TextPath", "TextAlign", "CharSetIndex", "AltCharSetIndex", "FillIndex",
     "IntStyle", "FillColr", "HatchIndex", "PatIndex", "EdgeIndex", "EdgeType",
     "EdgeWidth", "EdgeColr", "EdgeVis", "FillRefPt", "PatTable", "PatSize",
-    "ColrTable", "ASF"
+    "ColrTable", "ASF", "PickID", "LineCap", "LineJoin", "LineTypeCont",
+    "LineTypeInitOffset", "TextScoreType", "RestrTextType", "InterpInt",
+    "EdgeCap", "EdgeJoin", "EdgeTypeCont", "EdgeTypeInitOffset",
+    "SymbolIndex", "SymbolColr", "SymbolSize", "SymbolOri"
 };
 
 /* escape element */
@@ -56,9 +70,17 @@ const char *const cgmt_external[] = {
     "", "Message", "ApplData"
 };
 
-const char *const *const cgmt_cptr[8] = {
+static const char *const cgmt_segment[] = {
+    "", "CopySeg", "InhFilter", "ClipInh", "SegTran", "SegHighl", "SegDispPri", "SegPickPri"
+};
+
+static const char *const cgmt_applicationStructure[] = {
+    "", "APSAttr"
+};
+
+const char *const *const cgmt_cptr[10] = {
     cgmt_delim, cgmt_mfdesc, cgmt_pdesc, cgmt_control, cgmt_gprim, cgmt_attr,
-    cgmt_escape, cgmt_external
+    cgmt_escape, cgmt_external, cgmt_segment, cgmt_applicationStructure
 };
 
 /* used metafile elements */
@@ -124,8 +146,51 @@ namespace
 const std::size_t classSizes[] = {
     std::size(cgmt_delim), std::size(cgmt_mfdesc), std::size(cgmt_pdesc),
     std::size(cgmt_control), std::size(cgmt_gprim), std::size(cgmt_attr),
-    std::size(cgmt_escape), std::size(cgmt_external)
+    std::size(cgmt_escape), std::size(cgmt_external), std::size(cgmt_segment),
+    std::size(cgmt_applicationStructure)
 };
+
+// ISO 8632-3 Annex C codes, grouped by their first version in Part 1.
+constexpr int lastVersion1Id[] = {5, 15, 7, 6, 19, 35, 1, 2, 0, 0};
+constexpr int lastVersion2Id[] = {9, 18, 10, 12, 21, 36, 1, 2, 7, 0};
+constexpr int lastVersion3Id[] = {20, 23, 19, 20, 29, 51, 1, 2, 7, 0};
+
+struct StandardElementSet
+{
+    const char *name;
+    int version;
+};
+
+constexpr StandardElementSet standardSets[] = {
+    {"DRAWINGSET", 1}, {"DRAWINGPLUS", 1}, {"VERSION2", 2}, {"EXTDPRIM", 2},
+    {"VERSION2GKSM", 2}, {"VERSION3", 3}, {"VERSION4", 4}
+};
+
+const char *elementName(cgm::ElementId element)
+{
+    const int elementClass = element.elementClass;
+    const int id = element.elementId;
+    if (elementClass < 0 || elementClass >= static_cast<int>(std::size(classSizes)) || id <= 0
+        || static_cast<std::size_t>(id) >= classSizes[elementClass])
+        return nullptr;
+    const char *name = cgmt_cptr[elementClass][id];
+    return *name != '\0' ? name : nullptr;
+}
+
+int minimumElementVersion(cgm::ElementId element)
+{
+    if (element.elementClass == 0 && element.elementId == 0)
+        return 1; // Binary NO-OP has no clear-text name.
+    if (!elementName(element))
+        return 0;
+    const int elementClass = element.elementClass;
+    const int id = element.elementId;
+    if (id <= lastVersion1Id[elementClass])
+        return 1;
+    if (id <= lastVersion2Id[elementClass])
+        return 2;
+    return id <= lastVersion3Id[elementClass] ? 3 : 4;
+}
 
 }
 
@@ -136,7 +201,7 @@ std::optional<cgm::ElementId> clearTextElementId(std::string_view uppercaseName)
         for (int id = 1; id < static_cast<int>(classSizes[elementClass]); ++id)
         {
             const std::string_view candidate(cgmt_cptr[elementClass][id]);
-            if (candidate.size() != uppercaseName.size())
+            if (candidate.empty() || candidate.size() != uppercaseName.size())
                 continue;
             std::size_t i = 0;
             for (; i < candidate.size(); ++i)
@@ -151,6 +216,55 @@ std::optional<cgm::ElementId> clearTextElementId(std::string_view uppercaseName)
         }
     }
     return std::nullopt;
+}
+
+std::optional<cgm::MetafileElementSet> metafileElementSet(std::int64_t code)
+{
+    if (code < 0 || static_cast<std::uint64_t>(code) >= std::size(standardSets))
+        return std::nullopt;
+    return static_cast<cgm::MetafileElementSet>(code);
+}
+
+std::optional<cgm::MetafileElementSet> clearTextMetafileElementSet(std::string_view uppercaseName)
+{
+    for (std::size_t i = 0; i < std::size(standardSets); ++i)
+    {
+        if (uppercaseName == standardSets[i].name)
+            return static_cast<cgm::MetafileElementSet>(i);
+    }
+    return std::nullopt;
+}
+
+const char *clearTextMetafileElementSetName(cgm::MetafileElementSet set)
+{
+    const int code = static_cast<int>(set);
+    if (!metafileElementSet(code))
+        throw std::invalid_argument("Unknown CGM element set");
+    return standardSets[code].name;
+}
+
+int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entries)
+{
+    int minimum = 1;
+    for (const cgm::MetafileElementEntry &entry : entries)
+    {
+        int version;
+        if (const cgm::ElementId *element = std::get_if<cgm::ElementId>(&entry))
+        {
+            version = minimumElementVersion(*element);
+            if (version == 0)
+                return 0;
+        }
+        else
+        {
+            const int code = static_cast<int>(std::get<cgm::MetafileElementSet>(entry));
+            if (!metafileElementSet(code))
+                return 0;
+            version = standardSets[code].version;
+        }
+        minimum = std::max(minimum, version);
+    }
+    return minimum;
 }
 
 bool isSupportedBinaryVdcIntegerWidth(std::int64_t width)
@@ -178,10 +292,8 @@ bool isSupportedBinaryRealPrecision(cgm::RealPrecision representation,
 
 const char *clearTextElementName(cgm::ElementId element)
 {
-    if (element.elementClass < 0 || element.elementClass >= 8 || element.elementId <= 0
-        || static_cast<std::size_t>(element.elementId) >= classSizes[element.elementClass])
-    {
+    const char *name = elementName(element);
+    if (!name)
         throw std::invalid_argument("Element has no clear-text CGM name");
-    }
-    return cgmt_cptr[element.elementClass][element.elementId];
+    return name;
 }
