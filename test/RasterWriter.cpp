@@ -123,4 +123,35 @@ TEST_CASE_METHOD(RasterClearWriter, "Clear-text real cell arrays write real orig
     CHECK(stream.str() == prefix + "CellArray 0.25,0.5 0.75,1 0.75,0.5 1 1 7\n ( 1);\n");
 }
 
-// Raster writer tests
+TEST_CASE_METHOD(RasterBinaryWriter, "Binary pattern tables pack colours across row boundaries", "[raster]")
+{
+    const cgm::ColorGrid grid{3, 2, 2, {cgm::ColorIndex{1}, cgm::ColorIndex{2}, cgm::ColorIndex{3},
+        cgm::ColorIndex{3}, cgm::ColorIndex{2}, cgm::ColorIndex{1}}};
+
+    writer->patternTable(5, grid);
+
+    CHECK(stream.str() == "\x54\x0a\x00\x05\x00\x03\x00\x02\x00\x02\x6f\x90"s);
+}
+
+TEST_CASE_METHOD(RasterClearWriter, "Clear-text pattern tables write direct entries at the local limit", "[raster]")
+{
+    writer->colorSelectionMode(cgm::ColorMode::Direct);
+    const std::string prefix = stream.str();
+    const cgm::ColorGrid grid{2, 1, 300, {cgm::DirectColor{300, 20, 1}, cgm::DirectColor{1, 20, 300}}};
+
+    writer->patternTable(5, grid);
+
+    CHECK(stream.str() == prefix + "PatTable 5 2 1 300\n 300 20 1, 1 20 300;\n");
+}
+
+TEST_CASE("Pattern tables reject mismatched cell counts before writing", "[raster]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    const cgm::ColorGrid grid{1, 2, 0, {cgm::ColorIndex{1}}};
+
+    CHECK_THROWS_AS(writer->patternTable(5, grid), std::invalid_argument);
+
+    CHECK(output.str().empty());
+}

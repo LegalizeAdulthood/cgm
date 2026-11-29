@@ -215,6 +215,11 @@ void MetafileWriter::cellArrayRowsReal(const RealVdcPoint &p, const RealVdcPoint
     throw std::logic_error("Real grouped cell arrays are unsupported by this writer");
 }
 
+void MetafileWriter::patternTable(int index, const ColorGrid &grid)
+{
+    throw std::logic_error("Pattern tables are unsupported by this writer");
+}
+
 void MetafileWriter::lineColor(ColorValue color)
 {
     throw std::logic_error("Typed colour operands are unsupported by this writer");

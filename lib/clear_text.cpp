@@ -809,6 +809,11 @@ void ClearTextMetafileWriter::writeFlatCellArray(const CellOriginTokens &origins
 {
     validateRasterGrid(grid);
     writeCellOrigins(origins);
+    writeFlatRaster(grid);
+}
+
+void ClearTextMetafileWriter::writeFlatRaster(const ColorGrid &grid)
+{
     writeRasterDimensions(grid.columns, grid.rows, grid.localPrecision);
     for (int row = 0; row < grid.rows; ++row)
         writeRasterRow(grid.cells.data() + static_cast<std::size_t>(row) * grid.columns, grid.columns, false);
@@ -1183,6 +1188,17 @@ void ClearTextMetafileWriter::patternIndex(int value)
     startElement(5, (int) PatIndex);
     writeSignedInt(value);
     flushElement();
+}
+
+void ClearTextMetafileWriter::patternTable(int index, const ColorGrid &grid)
+{
+    if (index <= 0)
+        throw std::invalid_argument("A pattern table index must be positive");
+    validateRasterGrid(grid);
+
+    startElement(5, PatTab);
+    writeSignedInt(index);
+    writeFlatRaster(grid);
 }
 
 void ClearTextMetafileWriter::colorTable(int startIndex, const std::vector<Color> &colors)

@@ -108,12 +108,15 @@ public:
     void fillColor(ColorValue color) override;
     void hatchIndex(int value) override;
     void patternIndex(int value) override;
+    void patternTable(int index, const ColorGrid &grid) override;
     void colorTable(ColorIndex startIndex, const std::vector<DirectColor> &colors) override;
     void colorTable(int startIndex, std::vector<Color> const &colors) override;
 
 private:
     int rasterWidth(std::uint32_t localPrecision) const;
     void validateRasterInteger(int value) const;
+    int validatePackedRaster(const ColorGrid &grid) const;
+    void writeRasterDimensions(int columns, int rows, std::uint32_t localPrecision);
     using EncodedCellOrigins = std::array<Point<std::uint64_t>, 3>;
     EncodedCellOrigins encodeCellOrigins(Point<int> p, Point<int> q, Point<int> r) const;
     EncodedCellOrigins encodeCellOrigins(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r) const;

@@ -97,6 +97,7 @@ public:
     void fillColor(ColorValue color) override;
     void hatchIndex(int value) override;
     void patternIndex(int value) override;
+    void patternTable(int index, const ColorGrid &grid) override;
     void colorTable(ColorIndex startIndex, const std::vector<DirectColor> &colors) override;
     void colorTable(int startIndex, std::vector<Color> const &colors) override;
 
@@ -110,6 +111,7 @@ private:
     CellOriginTokens cellOriginTokens(Point<int> p, Point<int> q, Point<int> r) const;
     CellOriginTokens cellOriginTokens(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r) const;
     void writeCellOrigins(const CellOriginTokens &origins);
+    void writeFlatRaster(const ColorGrid &grid);
     void writeFlatCellArray(const CellOriginTokens &origins, const ColorGrid &grid);
     void writeGroupedCellArray(const CellOriginTokens &origins, const ColorRowGrid &grid);
     void writeColorAttribute(int elementCode, const ColorValue &color);

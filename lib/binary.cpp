@@ -1003,22 +1003,33 @@ void BinaryMetafileWriter::writeCellHeader(const EncodedCellOrigins &origins,
         writeUnsignedInt(origin.x, width);
         writeUnsignedInt(origin.y, width);
     }
-    writeSignedInt(columns);
-    writeSignedInt(rows);
-    writeSignedInt(static_cast<int>(localPrecision));
+    writeRasterDimensions(columns, rows, localPrecision);
     writeEnumeration(representation);
     if (m_cmdIndex % 2 != 0)
         writeByte(0);
 }
 
-void BinaryMetafileWriter::writePackedCellArray(const EncodedCellOrigins &origins,
-    const ColorGrid &grid, bool padFinalRow)
+void BinaryMetafileWriter::writeRasterDimensions(int columns, int rows, std::uint32_t localPrecision)
+{
+    writeSignedInt(columns);
+    writeSignedInt(rows);
+    writeSignedInt(static_cast<int>(localPrecision));
+}
+
+int BinaryMetafileWriter::validatePackedRaster(const ColorGrid &grid) const
 {
     const int width = rasterWidth(grid.localPrecision);
     if (gridCellCount(grid.columns, grid.rows) != grid.cells.size())
-        throw std::invalid_argument("Invalid cell array dimensions or data");
+        throw std::invalid_argument("Invalid raster dimensions or data");
     for (const ColorValue &color : grid.cells)
         validateRasterColor(color, rasterLimit(width));
+    return width;
+}
+
+void BinaryMetafileWriter::writePackedCellArray(const EncodedCellOrigins &origins,
+    const ColorGrid &grid, bool padFinalRow)
+{
+    const int width = validatePackedRaster(grid);
 
     writeCellHeader(origins, grid.columns, grid.rows, grid.localPrecision, 1);
     RasterBitWriter bits([this](unsigned int octet) { writeByte(octet); });
@@ -1370,6 +1381,27 @@ void BinaryMetafileWriter::patternIndex(int value)
 
     writeSignedIndex(value);
 
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::patternTable(int index, const ColorGrid &grid)
+{
+    if (index <= 0)
+        throw std::invalid_argument("A pattern table index must be positive");
+    if (index >= signedIntegerLimit(m_indexPrecision))
+        throw std::out_of_range("Pattern table index exceeds the active index precision");
+    const int width = validatePackedRaster(grid);
+    validateRasterInteger(grid.columns);
+    validateRasterInteger(grid.rows);
+
+    startElement(5, PatTab);
+    writeSignedIndex(index);
+    writeRasterDimensions(grid.columns, grid.rows, grid.localPrecision);
+    RasterBitWriter bits([this](unsigned int octet) { writeByte(octet); });
+    for (const ColorValue &color : grid.cells)
+        bits.writeColor(color, width);
+    bits.finishRow(false);
     flushElement(Flush::Final);
     flushBuffer();
 }
