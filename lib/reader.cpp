@@ -96,6 +96,11 @@ private:
     VdcPoint binaryVdcPoint(const std::vector<std::uint8_t> &data, std::size_t &position) const;
     CharacterHeight clearCharacterHeight(const std::vector<ClearToken> &parameters) const;
     CharacterHeight binaryCharacterHeight(const std::vector<std::uint8_t> &data) const;
+    template<std::size_t count>
+    std::array<VdcPoint, count> clearAttributePoints(const std::vector<ClearToken> &parameters,
+        bool allowGrouped) const;
+    template<std::size_t count>
+    std::array<VdcPoint, count> binaryAttributePoints(const std::vector<std::uint8_t> &data) const;
     CharacterOrientation clearCharacterOrientation(const std::vector<ClearToken> &parameters) const;
     CharacterOrientation binaryCharacterOrientation(const std::vector<std::uint8_t> &data) const;
     void clearPointSeparator(const std::vector<ClearToken> &parameters, std::size_t &position) const;
@@ -460,6 +465,13 @@ std::optional<Element> StreamReader::nextClear()
             return clearColorAttribute(*kind, parameters);
         if (id == ColTab)
             return clearColorTable(parameters);
+        if (id == FillRef)
+            return FillReferencePoint{clearAttributePoints<1>(parameters, true)[0]};
+        if (id == PatSize)
+        {
+            const std::array<VdcPoint, 2> vectors = clearAttributePoints<2>(parameters, false);
+            return PatternSize{vectors[0], vectors[1]};
+        }
         if (id == PatTab)
             return clearPatternTable(parameters);
     }
@@ -617,7 +629,7 @@ Point<Coordinate> StreamReader::clearPoint(const std::vector<ClearToken> &parame
     clearPointSeparator(parameters, position);
     const bool parenthesized = parameters[position].kind == ClearKind::LeftParen;
     if (parenthesized && !allowGrouped)
-        fail(ReadErrorKind::Malformed, "Unexpected parenthesis in character orientation");
+        fail(ReadErrorKind::Malformed, "Unexpected parenthesis in VDC vector");
     if (parenthesized)
         ++position;
     const Coordinate x = readCoordinate(clearOperand(parameters, position, false));
@@ -651,24 +663,41 @@ VdcPoint StreamReader::binaryVdcPoint(const std::vector<std::uint8_t> &data, std
         binaryInteger(data, position, m_picture.integerWidth)};
 }
 
-CharacterOrientation StreamReader::clearCharacterOrientation(const std::vector<ClearToken> &parameters) const
+template<std::size_t count>
+std::array<VdcPoint, count> StreamReader::clearAttributePoints(const std::vector<ClearToken> &parameters,
+    bool allowGrouped) const
 {
     std::size_t position = 0;
-    const VdcPoint up = clearVdcPoint(parameters, position, false);
-    const VdcPoint base = clearVdcPoint(parameters, position, false);
+    std::array<VdcPoint, count> points;
+    for (VdcPoint &point : points)
+        point = clearVdcPoint(parameters, position, allowGrouped);
     if (position != parameters.size())
-        fail(ReadErrorKind::Malformed, "Unexpected character orientation operands");
-    return {up, base};
+        fail(ReadErrorKind::Malformed, "Unexpected VDC attribute operands");
+    return points;
+}
+
+template<std::size_t count>
+std::array<VdcPoint, count> StreamReader::binaryAttributePoints(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    std::array<VdcPoint, count> points;
+    for (VdcPoint &point : points)
+        point = binaryVdcPoint(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected VDC attribute operands");
+    return points;
+}
+
+CharacterOrientation StreamReader::clearCharacterOrientation(const std::vector<ClearToken> &parameters) const
+{
+    const std::array<VdcPoint, 2> points = clearAttributePoints<2>(parameters, false);
+    return {points[0], points[1]};
 }
 
 CharacterOrientation StreamReader::binaryCharacterOrientation(const std::vector<std::uint8_t> &data) const
 {
-    std::size_t position = 0;
-    const VdcPoint up = binaryVdcPoint(data, position);
-    const VdcPoint base = binaryVdcPoint(data, position);
-    if (position != data.size())
-        fail(ReadErrorKind::Malformed, "Unexpected character orientation operands");
-    return {up, base};
+    const std::array<VdcPoint, 2> points = binaryAttributePoints<2>(data);
+    return {points[0], points[1]};
 }
 
 TextElement StreamReader::clearText(const std::vector<ClearToken> &parameters) const
@@ -1884,6 +1913,13 @@ Element StreamReader::nextBinary()
             return binaryColorAttribute(*kind, data);
         if (id == ColTab)
             return binaryColorTable(data);
+        if (id == FillRef)
+            return FillReferencePoint{binaryAttributePoints<1>(data)[0]};
+        if (id == PatSize)
+        {
+            const std::array<VdcPoint, 2> vectors = binaryAttributePoints<2>(data);
+            return PatternSize{vectors[0], vectors[1]};
+        }
         if (id == PatTab)
             return binaryPatternTable(data);
     }
