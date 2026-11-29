@@ -180,12 +180,14 @@ private:
 
 TEST_CASE("The reader stops at binary END METAFILE on a non-seekable stream", "[reader]")
 {
-    const std::string metafile = "\x00\x21\x00\x00\x00\x40"s;
+    const std::string metafile = "\x00\x21\x00\x00\x10\x22\x00\x01"
+        "\x11\x66\x00\x01\x00\x04\x00\x01\x00\x40"s;
     NonSeekableBuffer buffer("!" + metafile + metafile);
     std::istream stream(&buffer);
     REQUIRE(stream.get() == '!');
     std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
-    REQUIRE(reader->next().has_value());
+    for (int i = 0; i < 3; ++i)
+        REQUIRE(reader->next().has_value());
 
     const cgm::Element end = reader->next().value();
 
@@ -211,13 +213,16 @@ TEST_CASE("Physical EOF before END METAFILE is truncation", "[reader]")
 TEST_CASE("The reader stops at clear-text ENDMF on a non-seekable stream", "[reader]")
 {
     const char separator = GENERATE(';', '/');
-    const std::string metafile = "BEGMF 'vector'"s + separator + " ENDMF" + separator;
+    const std::string metafile = "BEGMF 'vector'"s + separator + " MFVERSION 1" + separator
+        + " MFELEMLIST 'LINE'" + separator + " ENDMF" + separator;
     NonSeekableBuffer buffer("!" + metafile + metafile);
     std::istream stream(&buffer);
     REQUIRE(stream.get() == '!');
     std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
 
     const cgm::Element begin = reader->next().value();
+    REQUIRE(reader->next().has_value());
+    REQUIRE(reader->next().has_value());
     const cgm::Element end = reader->next().value();
 
     CHECK(std::get<cgm::BeginMetafile>(begin).identifier == "vector");
@@ -325,6 +330,86 @@ TEST_CASE("The clear-text real parser rejects partial tokens and out-of-range va
         "INF", "NaN", "0X2P0", "16#F", "1E999", "1E-999");
 
     CHECK_THROWS_AS(cgm::detail::clearReal(input), std::invalid_argument);
+}
+
+namespace
+{
+
+const std::string binaryBegin = "\x00\x21\x00\x00"s;
+const std::string binaryVersion = "\x10\x22\x00\x01"s;
+const std::string binaryList = "\x11\x66\x00\x01\x00\x04\x00\x01"s;
+const std::string binaryEnd = "\x00\x40"s;
+const std::string clearBegin = "BEGMF '';";
+const std::string clearVersion = "MFVERSION 1;";
+const std::string clearList = "MFELEMLIST 'LiNe';";
+const std::string clearEnd = "ENDMF;";
+
+}
+
+TEST_CASE("The minimum metafile descriptor accepts either required element order", "[reader]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool listFirst = GENERATE(false, true);
+    const bool binary = encoding == cgm::Encoding::Binary;
+    const std::string &version = binary ? binaryVersion : clearVersion;
+    const std::string &list = binary ? binaryList : clearList;
+    const std::string description = binary ? "\x10\x42\x01x"s : "MFDESC 'x';"s;
+    std::istringstream stream((binary ? binaryBegin : clearBegin)
+        + (listFirst ? list + version : version + list) + description
+        + (binary ? binaryEnd : clearEnd));
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    REQUIRE(std::holds_alternative<cgm::BeginMetafile>(reader->next().value()));
+
+    const cgm::Element first = reader->next().value();
+    const cgm::Element second = reader->next().value();
+    const cgm::Element text = reader->next().value();
+
+    CHECK(std::get<cgm::MetafileVersion>(listFirst ? second : first).version == 1);
+    const std::vector<cgm::ElementId> &elements =
+        std::get<cgm::MetafileElementList>(listFirst ? first : second).elements;
+    REQUIRE(elements.size() == 1);
+    CHECK(elements.front().elementClass == 4);
+    CHECK(elements.front().elementId == 1);
+    CHECK(std::get<cgm::MetafileDescription>(text).description == "x");
+    CHECK(std::holds_alternative<cgm::EndMetafile>(reader->next().value()));
+}
+
+TEST_CASE("The reader requires exactly one version and one element list", "[reader]")
+{
+    const auto fixture = GENERATE(table<std::string, bool>({
+        {"MFVERSION 1;", false},
+        {"MFELEMLIST 'LINE';", false},
+        {"MFVERSION 1;", true},
+        {"MFELEMLIST 'LINE';", true}
+    }));
+    const std::string initial = std::get<1>(fixture) ? clearVersion + clearList : ""s;
+    std::istringstream stream(clearBegin + initial + std::get<0>(fixture) + clearEnd);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    REQUIRE(reader->next().has_value());
+    if (std::get<1>(fixture))
+    {
+        REQUIRE(reader->next().has_value());
+        REQUIRE(reader->next().has_value());
+    }
+    else
+        REQUIRE(reader->next().has_value());
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("The reader reports unsupported versions and commands", "[reader]")
+{
+    const std::string command = GENERATE("MFVERSION 5;"s, "FONTLIST 'future';"s);
+    std::istringstream stream(clearBegin + command);
+    std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    REQUIRE(reader->next().has_value());
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Unsupported);
+    CHECK(error.element.has_value());
 }
 
 // Reader tests

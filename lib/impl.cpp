@@ -118,13 +118,43 @@ const std::vector<cgm::ElementId> element_list = {
     {5, ColTab}
 };
 
+namespace
+{
+
+const std::size_t classSizes[] = {
+    std::size(cgmt_delim), std::size(cgmt_mfdesc), std::size(cgmt_pdesc),
+    std::size(cgmt_control), std::size(cgmt_gprim), std::size(cgmt_attr),
+    std::size(cgmt_escape), std::size(cgmt_external)
+};
+
+}
+
+std::optional<cgm::ElementId> clearTextElementId(std::string_view uppercaseName)
+{
+    for (int elementClass = 0; elementClass < static_cast<int>(std::size(classSizes)); ++elementClass)
+    {
+        for (int id = 1; id < static_cast<int>(classSizes[elementClass]); ++id)
+        {
+            const std::string_view candidate(cgmt_cptr[elementClass][id]);
+            if (candidate.size() != uppercaseName.size())
+                continue;
+            std::size_t i = 0;
+            for (; i < candidate.size(); ++i)
+            {
+                const char value = candidate[i];
+                const char uppercase = value >= 'a' && value <= 'z' ? value - 'a' + 'A' : value;
+                if (uppercase != uppercaseName[i])
+                    break;
+            }
+            if (i == candidate.size())
+                return cgm::ElementId{elementClass, id};
+        }
+    }
+    return std::nullopt;
+}
+
 const char *clearTextElementName(cgm::ElementId element)
 {
-    static const std::size_t classSizes[] = {
-        std::size(cgmt_delim), std::size(cgmt_mfdesc), std::size(cgmt_pdesc),
-        std::size(cgmt_control), std::size(cgmt_gprim), std::size(cgmt_attr),
-        std::size(cgmt_escape), std::size(cgmt_external)
-    };
     if (element.elementClass < 0 || element.elementClass >= 8 || element.elementId <= 0
         || static_cast<std::size_t>(element.elementId) >= classSizes[element.elementClass])
     {

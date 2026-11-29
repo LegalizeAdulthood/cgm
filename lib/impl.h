@@ -2,6 +2,9 @@
 
 #include <cgm/cgm.h>
 
+#include <optional>
+#include <string_view>
+
 #define MAX_COLOR 1256  /* maximum number of predefined colors */
 
 #define cprec		    8		    /* bits used for color precision */
@@ -143,3 +146,4 @@ extern const char *const *const cgmt_cptr[8];
 /* used metafile elements */
 extern const std::vector<cgm::ElementId> element_list;
 const char *clearTextElementName(cgm::ElementId element);
+std::optional<cgm::ElementId> clearTextElementId(std::string_view uppercaseName);

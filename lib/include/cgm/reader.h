@@ -26,7 +26,23 @@ struct EndMetafile
 {
 };
 
-using Element = std::variant<BeginMetafile, NoOp, EndMetafile>;
+struct MetafileVersion
+{
+    int version;
+};
+
+struct MetafileDescription
+{
+    std::string description;
+};
+
+struct MetafileElementList
+{
+    std::vector<ElementId> elements;
+};
+
+using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
+    MetafileElementList>;
 
 enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
 

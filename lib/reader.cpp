@@ -1,5 +1,8 @@
 #include <cgm/reader.h>
 
+#include "impl.h"
+#include "reader_numeric.h"
+
 #include <exception>
 #include <istream>
 #include <string_view>
@@ -42,6 +45,18 @@ private:
     unsigned int peek();
     void skipClearSpace();
     ClearToken clearToken();
+    std::string clearString(std::vector<ClearToken> &parameters) const;
+    std::int64_t clearInteger(const ClearToken &token) const;
+    MetafileElementList clearElementList(std::string_view names) const;
+    std::int64_t binaryInteger(const std::vector<std::uint8_t> &data,
+        std::size_t &position, int width) const;
+    MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
+    void validatePlacement() const;
+    void requireDescriptor() const;
+    BeginMetafile beginMetafile(std::string identifier);
+    EndMetafile endMetafile(bool hasParameters);
+    MetafileVersion metafileVersion(std::int64_t version);
+    MetafileElementList metafileElementList(MetafileElementList list);
     unsigned int octet();
     std::string binaryString(const std::vector<std::uint8_t> &data) const;
     unsigned int binaryWord();
@@ -54,6 +69,9 @@ private:
     std::optional<ElementId> m_element;
     std::exception_ptr m_failure;
     bool m_finished = false;
+    bool m_begun = false;
+    bool m_hasVersion = false;
+    bool m_hasElementList = false;
 };
 
 [[noreturn]] void StreamReader::fail(ReadErrorKind kind, const char *message) const
@@ -199,33 +217,186 @@ Element StreamReader::nextClear()
     const ClearToken name = clearToken();
     if (name.kind != ClearKind::Word)
         fail(ReadErrorKind::Malformed, "Expected a clear-text element name");
-    if (name.text == "BEGMF")
-        m_element = ElementId{0, 1};
-    else if (name.text == "ENDMF")
-        m_element = ElementId{0, 2};
-    else
+    m_element = clearTextElementId(name.text);
+    if (!m_element)
         fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
+    validatePlacement();
 
     std::vector<ClearToken> parameters;
     for (ClearToken token = clearToken(); token.kind != ClearKind::Terminator; token = clearToken())
         parameters.push_back(std::move(token));
 
-    if (m_element->elementId == 1)
+    const int id = m_element->elementId;
+    if (m_element->elementClass == 0)
     {
-        if (parameters.size() != 1 || parameters.front().kind != ClearKind::String)
-            fail(ReadErrorKind::Malformed, "Expected a quoted metafile identifier");
-        return BeginMetafile{std::move(parameters.front().text)};
+        if (id == B_Mf)
+            return beginMetafile(clearString(parameters));
+        if (id == E_Mf)
+            return endMetafile(!parameters.empty());
     }
-    if (!parameters.empty())
-        fail(ReadErrorKind::Malformed, "Unexpected END METAFILE parameters");
-    m_finished = true;
-    return EndMetafile{};
+    if (m_element->elementClass == 1)
+    {
+        switch (id)
+        {
+        case MfVersion:
+            if (parameters.size() != 1)
+                fail(ReadErrorKind::Malformed, "Expected one METAFILE VERSION parameter");
+            return metafileVersion(clearInteger(parameters.front()));
+        case MfDescrip:
+            return MetafileDescription{clearString(parameters)};
+        case MfElList:
+            return metafileElementList(clearElementList(clearString(parameters)));
+        }
+    }
+    fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 
 unsigned int StreamReader::binaryWord()
 {
     const unsigned int high = octet();
     return (high << 8) | octet();
+}
+
+std::string StreamReader::clearString(std::vector<ClearToken> &parameters) const
+{
+    if (parameters.size() != 1 || parameters.front().kind != ClearKind::String)
+        fail(ReadErrorKind::Malformed, "Expected a quoted clear-text string");
+    return std::move(parameters.front().text);
+}
+
+std::int64_t StreamReader::clearInteger(const ClearToken &token) const
+{
+    if (token.kind != ClearKind::Word)
+        fail(ReadErrorKind::Malformed, "Expected a clear-text integer");
+    try
+    {
+        return detail::clearInteger(token.text).value();
+    }
+    catch (const std::invalid_argument &)
+    {
+        fail(ReadErrorKind::Malformed, "Invalid clear-text integer");
+    }
+}
+
+MetafileElementList StreamReader::clearElementList(std::string_view names) const
+{
+    MetafileElementList list;
+    bool needsName = false;
+    while (!names.empty())
+    {
+        if (isClearSpace(names.front()))
+        {
+            names.remove_prefix(1);
+            continue;
+        }
+        if (names.front() == ',')
+        {
+            if (needsName || list.elements.empty())
+                fail(ReadErrorKind::Malformed, "Missing element list name");
+            names.remove_prefix(1);
+            needsName = true;
+            continue;
+        }
+        std::string name;
+        while (!names.empty() && !isClearSpace(names.front()) && names.front() != ',')
+        {
+            if (!isClearNull(names.front()))
+                name.push_back(upperAscii(names.front()));
+            names.remove_prefix(1);
+        }
+        const std::optional<ElementId> element = clearTextElementId(name);
+        if (!element)
+            fail(ReadErrorKind::Unsupported, "Unsupported element list name");
+        list.elements.push_back(*element);
+        needsName = false;
+    }
+    if (needsName)
+        fail(ReadErrorKind::Malformed, "Missing element list name");
+    return list;
+}
+
+void StreamReader::validatePlacement() const
+{
+    const int elementClass = m_element->elementClass;
+    const int id = m_element->elementId;
+    if (elementClass == 0 && id == No_Op)
+        return;
+    const bool isBegin = elementClass == 0 && id == B_Mf;
+    if (isBegin == m_begun)
+        fail(ReadErrorKind::Malformed, "Misplaced BEGIN METAFILE");
+    if (elementClass == 1 && ((id == MfVersion && m_hasVersion) ||
+        (id == MfElList && m_hasElementList)))
+        fail(ReadErrorKind::Malformed, "Duplicate required metafile descriptor");
+}
+
+void StreamReader::requireDescriptor() const
+{
+    if (!m_hasVersion || !m_hasElementList)
+        fail(ReadErrorKind::Malformed, "Missing required metafile descriptor");
+}
+
+BeginMetafile StreamReader::beginMetafile(std::string identifier)
+{
+    m_begun = true;
+    return BeginMetafile{std::move(identifier)};
+}
+
+EndMetafile StreamReader::endMetafile(bool hasParameters)
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "Unexpected END METAFILE parameters");
+    requireDescriptor();
+    m_finished = true;
+    return EndMetafile{};
+}
+
+MetafileElementList StreamReader::metafileElementList(MetafileElementList list)
+{
+    m_hasElementList = true;
+    return list;
+}
+
+MetafileVersion StreamReader::metafileVersion(std::int64_t version)
+{
+    if (version < 1 || version > 4)
+        fail(ReadErrorKind::Unsupported, "Unsupported CGM metafile version");
+    m_hasVersion = true;
+    return MetafileVersion{static_cast<int>(version)};
+}
+
+std::int64_t StreamReader::binaryInteger(const std::vector<std::uint8_t> &data,
+    std::size_t &position, int width) const
+{
+    const std::size_t octets = static_cast<std::size_t>(width / 8);
+    if (data.size() - position < octets)
+        fail(ReadErrorKind::Malformed, "Incomplete binary integer");
+
+    std::int64_t value = 0;
+    for (std::size_t i = 0; i < octets; ++i)
+        value = (value << 8) | data[position++];
+    const std::int64_t sign = std::int64_t{1} << (width - 1);
+    return value >= sign ? value - 2 * sign : value;
+}
+
+MetafileElementList StreamReader::binaryElementList(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t count = binaryInteger(data, position, 16);
+    if (count < 0 || (data.size() - position) % 4 != 0 ||
+        static_cast<std::uint64_t>(count) != (data.size() - position) / 4)
+        fail(ReadErrorKind::Malformed, "Invalid binary element list count");
+    MetafileElementList list;
+    for (std::int64_t i = 0; i < count; ++i)
+    {
+        const std::int64_t elementClass = binaryInteger(data, position, 16);
+        const std::int64_t id = binaryInteger(data, position, 16);
+        if (elementClass == -1)
+            fail(ReadErrorKind::Unsupported, "Unsupported binary element list set");
+        if (elementClass < 0 || elementClass > 15 || id < 0 || id > 127)
+            fail(ReadErrorKind::Malformed, "Invalid binary element list ID");
+        list.elements.push_back({static_cast<int>(elementClass), static_cast<int>(id)});
+    }
+    return list;
 }
 
 std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data) const
@@ -297,18 +468,39 @@ Element StreamReader::nextBinary()
     if (data.size() % 2 != 0 && octet() != 0)
         fail(ReadErrorKind::Malformed, "Nonzero CGM alignment octet");
 
-    if (m_element->elementClass == 0 && m_element->elementId == 0)
-        return NoOp{std::move(data)};
-    if (m_element->elementClass == 0 && m_element->elementId == 2)
+    validatePlacement();
+    const int id = m_element->elementId;
+    if (m_element->elementClass == 0)
     {
-        if (!data.empty())
-            fail(ReadErrorKind::Malformed, "Unexpected END METAFILE parameters");
-        m_finished = true;
-        return EndMetafile{};
+        switch (id)
+        {
+        case No_Op:
+            return NoOp{std::move(data)};
+        case B_Mf:
+            return beginMetafile(binaryString(data));
+        case E_Mf:
+            return endMetafile(!data.empty());
+        }
     }
-    if (m_element->elementClass != 0 || m_element->elementId != 1)
-        fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
-    return BeginMetafile{binaryString(data)};
+    if (m_element->elementClass == 1)
+    {
+        switch (id)
+        {
+        case MfVersion:
+        {
+            std::size_t position = 0;
+            const std::int64_t version = binaryInteger(data, position, 16);
+            if (position != data.size())
+                fail(ReadErrorKind::Malformed, "Unexpected METAFILE VERSION parameters");
+            return metafileVersion(version);
+        }
+        case MfDescrip:
+            return MetafileDescription{binaryString(data)};
+        case MfElList:
+            return metafileElementList(binaryElementList(data));
+        }
+    }
+    fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 
 }
