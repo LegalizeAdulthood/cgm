@@ -11,15 +11,12 @@ public:
     explicit ClearTextMetafileWriter(std::ostream &stream);
     explicit ClearTextMetafileWriter(int fd);
 
-    void beginMetafile(const char *identifier) override;
     void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
-    void beginPicture(char const *identifier) override;
     void beginPicture(std::string_view identifier) override;
     void beginPictureBody() override;
     void endPicture() override;
     void metafileVersion(int value) override;
-    void metafileDescription(char const *value) override;
     void metafileDescription(std::string_view value) override;
     void vdcType(VdcType type) override;
     void intPrecisionClearText(int min, int max) override;
@@ -57,7 +54,6 @@ public:
     void polylineReal(const std::vector<RealVdcPoint> &points) override;
     void polymarker(const std::vector<Point<int>> &points) override;
     void polymarkerReal(const std::vector<RealVdcPoint> &points) override;
-    void text(Point<int> point, TextFlag flag, const char *text) override;
     void text(Point<int> point, TextFlag flag, std::string_view text) override;
     void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text) override;
     void polygon(const std::vector<Point<int>> &points) override;

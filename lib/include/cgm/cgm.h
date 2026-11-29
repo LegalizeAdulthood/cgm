@@ -194,16 +194,13 @@ public:
     virtual ~MetafileWriter() = default;
     virtual void noOp(const std::vector<std::uint8_t> &padding);
 
-    virtual void beginMetafile(const char *id) = 0;
-    virtual void beginMetafile(std::string_view identifier);
+    virtual void beginMetafile(std::string_view identifier) = 0;
     virtual void endMetafile() = 0;
-    virtual void beginPicture(char const *identifier) = 0;
-    virtual void beginPicture(std::string_view identifier);
+    virtual void beginPicture(std::string_view identifier) = 0;
     virtual void beginPictureBody() = 0;
     virtual void endPicture() = 0;
     virtual void metafileVersion(int value) = 0;
-    virtual void metafileDescription(char const *value) = 0;
-    virtual void metafileDescription(std::string_view value);
+    virtual void metafileDescription(std::string_view value) = 0;
     virtual void vdcType(VdcType type) = 0;
     virtual void intPrecisionClearText(int min, int max) = 0;
     virtual void intPrecisionBinary(int value) = 0;
@@ -241,8 +238,7 @@ public:
     virtual void polylineReal(const std::vector<RealVdcPoint> &points);
     virtual void polymarker(const std::vector<Point<int>> &points) = 0;
     virtual void polymarkerReal(const std::vector<RealVdcPoint> &points);
-    virtual void text(Point<int> point, TextFlag flag, const char *text) = 0;
-    virtual void text(Point<int> point, TextFlag flag, std::string_view text);
+    virtual void text(Point<int> point, TextFlag flag, std::string_view text) = 0;
     virtual void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text);
     virtual void polygon(const std::vector<Point<int>> &points) = 0;
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);

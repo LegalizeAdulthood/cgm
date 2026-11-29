@@ -142,33 +142,6 @@ void MetafileWriter::noOp(const std::vector<std::uint8_t> &padding)
     throw std::logic_error("NO-OP padding requires a binary writer");
 }
 
-static std::string asCString(std::string_view value)
-{
-    if (value.find('\0') != std::string_view::npos)
-        throw std::logic_error("Embedded null bytes require a length-aware writer");
-    return std::string(value);
-}
-
-void MetafileWriter::beginMetafile(std::string_view identifier)
-{
-    beginMetafile(asCString(identifier).c_str());
-}
-
-void MetafileWriter::beginPicture(std::string_view identifier)
-{
-    beginPicture(asCString(identifier).c_str());
-}
-
-void MetafileWriter::metafileDescription(std::string_view value)
-{
-    metafileDescription(asCString(value).c_str());
-}
-
-void MetafileWriter::text(Point<int> point, TextFlag flag, std::string_view value)
-{
-    text(point, flag, asCString(value).c_str());
-}
-
 void MetafileWriter::textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text)
 {
     throw std::logic_error("Real VDC text is unsupported by this writer");

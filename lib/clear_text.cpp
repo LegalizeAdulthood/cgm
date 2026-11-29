@@ -205,11 +205,6 @@ void ClearTextMetafileWriter::resetVdcRealRange()
     m_vdcRealMaximum = 1;
 }
 
-void ClearTextMetafileWriter::beginMetafile(const char *identifier)
-{
-    beginMetafile(std::string_view{identifier});
-}
-
 void ClearTextMetafileWriter::beginMetafile(std::string_view identifier)
 {
     startElement(0, (int) B_Mf);
@@ -227,11 +222,6 @@ void ClearTextMetafileWriter::endMetafile()
     startElement(0, (int) E_Mf);
 
     flushElement();
-}
-
-void ClearTextMetafileWriter::beginPicture(char const *identifier)
-{
-    beginPicture(std::string_view{identifier});
 }
 
 void ClearTextMetafileWriter::beginPicture(std::string_view identifier)
@@ -268,11 +258,6 @@ void ClearTextMetafileWriter::metafileVersion(int value)
 
     flushElement();
     m_metafileVersion = value;
-}
-
-void ClearTextMetafileWriter::metafileDescription(char const *value)
-{
-    metafileDescription(std::string_view{value});
 }
 
 void ClearTextMetafileWriter::metafileDescription(std::string_view value)
@@ -663,11 +648,6 @@ void ClearTextMetafileWriter::polymarkerReal(const std::vector<RealVdcPoint> &po
     if (points.size() < 1)
         throw std::invalid_argument("A polymarker requires at least one point");
     writeRealPoints(4, PolyMarker, points.data(), points.size());
-}
-
-void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, const char *text)
-{
-    this->text(point, flag, std::string_view{text});
 }
 
 void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, std::string_view text)

@@ -374,11 +374,6 @@ void BinaryMetafileWriter::noOp(const std::vector<std::uint8_t> &padding)
     flushBuffer();
 }
 
-void BinaryMetafileWriter::beginMetafile(const char *identifier)
-{
-    beginMetafile(std::string_view{identifier});
-}
-
 void BinaryMetafileWriter::beginMetafile(std::string_view identifier)
 {
     startElement(0, (int) B_Mf);
@@ -406,11 +401,6 @@ void BinaryMetafileWriter::endMetafile()
     /* flush out the buffer */
 
     flushBuffer();
-}
-
-void BinaryMetafileWriter::beginPicture(char const *identifier)
-{
-    beginPicture(std::string_view{identifier});
 }
 
 void BinaryMetafileWriter::beginPicture(std::string_view identifier)
@@ -451,11 +441,6 @@ void BinaryMetafileWriter::metafileVersion(int value)
     flushElement(Flush::Final);
     flushBuffer();
     m_metafileVersion = value;
-}
-
-void BinaryMetafileWriter::metafileDescription(char const *value)
-{
-    metafileDescription(std::string_view{value});
 }
 
 void BinaryMetafileWriter::metafileDescription(std::string_view value)
@@ -882,11 +867,6 @@ void BinaryMetafileWriter::polymarkerReal(const std::vector<RealVdcPoint> &point
     if (points.size() < 1)
         throw std::invalid_argument("A polymarker requires at least one point");
     writeRealPoints(4, PolyMarker, points.data(), points.size());
-}
-
-void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, const char *text)
-{
-    this->text(point, flag, std::string_view{text});
 }
 
 void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, std::string_view text)

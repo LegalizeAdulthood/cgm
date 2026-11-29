@@ -3,8 +3,17 @@
 #include <catch2/catch.hpp>
 #include <sstream>
 #include <string_view>
+#include <type_traits>
 
+using cgm::MetafileWriter;
 using namespace std::string_literals;
+
+static_assert(std::is_same_v<decltype(&MetafileWriter::beginMetafile), void (MetafileWriter::*)(std::string_view)>);
+static_assert(std::is_same_v<decltype(&MetafileWriter::beginPicture), void (MetafileWriter::*)(std::string_view)>);
+static_assert(std::is_same_v<decltype(&MetafileWriter::metafileDescription),
+    void (MetafileWriter::*)(std::string_view)>);
+static_assert(std::is_same_v<decltype(&MetafileWriter::text),
+    void (MetafileWriter::*)(cgm::Point<int>, cgm::TextFlag, std::string_view)>);
 
 TEST_CASE("Writers respect the supplied lengths of fixed strings", "[strings]")
 {
