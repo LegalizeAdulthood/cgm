@@ -827,6 +827,46 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects exact operands that cannot
     REQUIRE(stream.str().empty());
 }
 
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes general real operands as IEEE floating point", "[binary][float-real]")
+{
+    using namespace std::string_literals;
+    struct Case
+    {
+        int exponentWidth;
+        int fractionWidth;
+        double value;
+        std::string encoded;
+    };
+    const Case test = GENERATE(
+        Case{9, 23, 1.25, "\x51\xa4\x3f\xa0\x00\x00"s},
+        Case{9, 23, -0.0, "\x51\xa4\x80\x00\x00\x00"s},
+        Case{9, 23, std::numeric_limits<float>::denorm_min(), "\x51\xa4\x00\x00\x00\x01"s},
+        Case{12, 52, 1.0000000000000002, "\x51\xa8\x3f\xf0\x00\x00\x00\x00\x00\x01"s},
+        Case{12, 52, -0.0, "\x51\xa8\x80\x00\x00\x00\x00\x00\x00\x00"s},
+        Case{12, 52, std::numeric_limits<double>::denorm_min(), "\x51\xa8\x00\x00\x00\x00\x00\x00\x00\x01"s});
+    writer->realPrecisionBinary(cgm::RealPrecision::Floating, test.exponentWidth, test.fractionWidth);
+    const std::string expected = stream.str() + test.encoded;
+
+    writer->charSpacing(cgm::FloatingPointReal{test.value});
+
+    requireOutput(expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects non-finite and overflowing floating operands", "[binary][float-real]")
+{
+    using namespace std::string_literals;
+    const double value = GENERATE(
+        std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN(),
+        std::numeric_limits<double>::max());
+    writer->realPrecisionBinary(cgm::RealPrecision::Floating, 9, 23);
+    const std::string expected = stream.str() + "\x00\x40"s;
+
+    REQUIRE_THROWS_AS(writer->charSpacing(cgm::FloatingPointReal{value}), std::out_of_range);
+    writer->endMetafile();
+
+    requireOutput(expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes index precision", "[binary]")
 {
     writer->indexPrecisionBinary(16);

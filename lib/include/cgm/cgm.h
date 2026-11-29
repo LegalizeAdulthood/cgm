@@ -111,6 +111,12 @@ struct FixedPointReal
     std::uint32_t fraction;
 };
 
+// A binary real operand supplied with full double precision.
+struct FloatingPointReal
+{
+    double value;
+};
+
 // Predefined line types.
 enum LineType
 {
@@ -202,23 +208,28 @@ public:
     virtual void lineType(int value) = 0;
     virtual void lineWidth(float value) = 0;
     virtual void lineWidth(FixedPointReal value);
+    virtual void lineWidth(FloatingPointReal value);
     virtual void lineColor(int value) = 0;
     virtual void markerType(int value) = 0;
     virtual void markerSize(float value) = 0;
     virtual void markerSize(FixedPointReal value);
+    virtual void markerSize(FloatingPointReal value);
     virtual void markerColor(int value) = 0;
     virtual void textFontIndex(int value) = 0;
     virtual void textPrecision(TextPrecision value) = 0;
     virtual void charExpansion(float value) = 0;
     virtual void charExpansion(FixedPointReal value);
+    virtual void charExpansion(FloatingPointReal value);
     virtual void charSpacing(float value) = 0;
     virtual void charSpacing(FixedPointReal value);
+    virtual void charSpacing(FloatingPointReal value);
     virtual void textColor(int index) = 0;
     virtual void charHeight(int value) = 0;
     virtual void charOrientation(int upX, int upY, int baseX, int baseY) = 0;
     virtual void textPath(TextPath value) = 0;
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) = 0;
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert);
+    virtual void textAlignment(HorizAlign horiz, VertAlign vert, FloatingPointReal contHoriz, FloatingPointReal contVert);
     virtual void interiorStyle(InteriorStyle value) = 0;
     virtual void fillColor(int value) = 0;
     virtual void hatchIndex(int value) = 0;

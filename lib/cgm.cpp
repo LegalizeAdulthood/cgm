@@ -41,6 +41,37 @@ void MetafileWriter::textAlignment(
     rejectExactFixedPoint();
 }
 
+[[noreturn]] static void rejectDoublePrecision()
+{
+    throw std::logic_error("Double-precision real operands require a binary writer");
+}
+
+void MetafileWriter::lineWidth(FloatingPointReal value)
+{
+    rejectDoublePrecision();
+}
+
+void MetafileWriter::markerSize(FloatingPointReal value)
+{
+    rejectDoublePrecision();
+}
+
+void MetafileWriter::charExpansion(FloatingPointReal value)
+{
+    rejectDoublePrecision();
+}
+
+void MetafileWriter::charSpacing(FloatingPointReal value)
+{
+    rejectDoublePrecision();
+}
+
+void MetafileWriter::textAlignment(
+    HorizAlign horiz, VertAlign vert, FloatingPointReal contHoriz, FloatingPointReal contVert)
+{
+    rejectDoublePrecision();
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)
