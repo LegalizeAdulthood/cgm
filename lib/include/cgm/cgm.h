@@ -181,6 +181,20 @@ struct Point
 using RealVdcCoordinate = std::variant<double, FixedPointReal>;
 using RealVdcPoint = Point<RealVdcCoordinate>;
 
+struct ColorIndex
+{
+    std::uint32_t value;
+};
+
+struct DirectColor
+{
+    std::uint32_t red;
+    std::uint32_t green;
+    std::uint32_t blue;
+};
+
+using ColorValue = std::variant<ColorIndex, DirectColor>;
+
 struct Color
 {
     float red;
@@ -209,11 +223,15 @@ public:
     virtual void indexPrecisionClearText(int min, int max) = 0;
     virtual void indexPrecisionBinary(int value) = 0;
     virtual void colorPrecisionClearText(int max) = 0;
+    virtual void colorPrecisionClearText(std::uint32_t max);
     virtual void colorPrecisionBinary(int value) = 0;
     virtual void colorIndexPrecisionClearText(int max) = 0;
+    virtual void colorIndexPrecisionClearText(std::uint32_t max);
     virtual void colorIndexPrecisionBinary(int value) = 0;
     virtual void maximumColorIndex(int max) = 0;
+    virtual void maximumColorIndex(ColorIndex max);
     virtual void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) = 0;
+    virtual void colorValueExtent(DirectColor minimum, DirectColor maximum);
     virtual void metafileElementList() = 0;
     virtual void metafileElementList(const std::vector<ElementId> &elements);
     virtual void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries);
@@ -227,6 +245,7 @@ public:
     virtual void vdcExtent(int llx, int lly, int urx, int ury) = 0;
     virtual void vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void backgroundColor(int red, int green, int blue) = 0;
+    virtual void backgroundColor(DirectColor color);
     virtual void vdcIntegerPrecisionClearText(int min, int max) = 0;
     virtual void vdcIntegerPrecisionBinary(int value) = 0;
     virtual void vdcRealPrecisionClearText(double minimum, double maximum, int digits);
@@ -251,11 +270,13 @@ public:
     virtual void lineWidth(FixedPointReal value);
     virtual void lineWidth(FloatingPointReal value);
     virtual void lineColor(int value) = 0;
+    virtual void lineColor(ColorValue color);
     virtual void markerType(int value) = 0;
     virtual void markerSize(float value) = 0;
     virtual void markerSize(FixedPointReal value);
     virtual void markerSize(FloatingPointReal value);
     virtual void markerColor(int value) = 0;
+    virtual void markerColor(ColorValue color);
     virtual void textFontIndex(int value) = 0;
     virtual void textPrecision(TextPrecision value) = 0;
     virtual void charExpansion(float value) = 0;
@@ -265,6 +286,7 @@ public:
     virtual void charSpacing(FixedPointReal value);
     virtual void charSpacing(FloatingPointReal value);
     virtual void textColor(int index) = 0;
+    virtual void textColor(ColorValue color);
     virtual void charHeight(int value) = 0;
     virtual void charHeightReal(const RealVdcCoordinate &value);
     virtual void charOrientation(int upX, int upY, int baseX, int baseY) = 0;
@@ -275,6 +297,7 @@ public:
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, FloatingPointReal contHoriz, FloatingPointReal contVert);
     virtual void interiorStyle(InteriorStyle value) = 0;
     virtual void fillColor(int value) = 0;
+    virtual void fillColor(ColorValue color);
     virtual void hatchIndex(int value) = 0;
     virtual void patternIndex(int value) = 0;
     virtual void colorTable(int startIndex, std::vector<Color> const &colors) = 0;

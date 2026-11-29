@@ -329,9 +329,21 @@ void BinaryMetafileWriter::writeAttribute(int elementCode, std::uint64_t bits, i
     flushBuffer();
 }
 
-void BinaryMetafileWriter::writeDirectColor(int xin)
+std::uint32_t BinaryMetafileWriter::colorComponentLimit() const
 {
-    writeUnsignedInt(xin, m_colorPrecision);
+    return static_cast<std::uint32_t>((std::uint64_t{1} << m_colorPrecision) - 1);
+}
+
+std::uint32_t BinaryMetafileWriter::colorIndexLimit() const
+{
+    return static_cast<std::uint32_t>((std::uint64_t{1} << m_colorIndexPrecision) - 1);
+}
+
+void BinaryMetafileWriter::writeDirectColor(DirectColor color)
+{
+    writeUnsignedInt(color.red, m_colorPrecision);
+    writeUnsignedInt(color.green, m_colorPrecision);
+    writeUnsignedInt(color.blue, m_colorPrecision);
 }
 
 void BinaryMetafileWriter::writeVDCSignedInt(int xin)
@@ -349,9 +361,9 @@ void BinaryMetafileWriter::writeSignedIndex(int xin)
     writeSignedIntPrecision(xin, m_indexPrecision);
 }
 
-void BinaryMetafileWriter::writeColorIndex(int xin)
+void BinaryMetafileWriter::writeColorIndex(std::uint32_t value)
 {
-    writeUnsignedInt((unsigned) xin, m_colorIndexPrecision);
+    writeUnsignedInt(value, m_colorIndexPrecision);
 }
 
 void BinaryMetafileWriter::writeEnumeration(int value)
@@ -406,7 +418,7 @@ void BinaryMetafileWriter::endMetafile()
 void BinaryMetafileWriter::beginPicture(std::string_view identifier)
 {
     startElement(0, (int) B_Pic);
-    resetSizeModes();
+    resetPictureModes();
     resetVdcPrecision();
 
     writeString(identifier);
@@ -580,29 +592,36 @@ void BinaryMetafileWriter::colorIndexPrecisionBinary(int value)
 
 void BinaryMetafileWriter::maximumColorIndex(int max)
 {
-    startElement(1, (int) MaxCInd);
+    maximumColorIndex(ColorIndex{checkedColorValue(max)});
+}
 
-    writeColorIndex(max);
-
+void BinaryMetafileWriter::maximumColorIndex(ColorIndex max)
+{
+    if (max.value > colorIndexLimit())
+        throw std::out_of_range("Maximum colour index exceeds its precision");
+    startElement(1, MaxCInd);
+    writeColorIndex(max.value);
     flushElement(Flush::Final);
     flushBuffer();
+    m_maximumColorIndex = max.value;
 }
 
 void BinaryMetafileWriter::colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax)
 {
-    startElement(1, (int) CVExtent);
+    colorValueExtent({checkedColorValue(redMin), checkedColorValue(greenMin), checkedColorValue(blueMin)},
+        {checkedColorValue(redMax), checkedColorValue(greenMax), checkedColorValue(blueMax)});
+}
 
-    writeDirectColor(redMin);
-    writeDirectColor(greenMin);
-    writeDirectColor(blueMin);
-    writeDirectColor(redMax);
-    writeDirectColor(greenMax);
-    writeDirectColor(blueMax);
-
+void BinaryMetafileWriter::colorValueExtent(DirectColor minimum, DirectColor maximum)
+{
+    validateDirectColor(minimum, colorComponentLimit());
+    validateDirectColor(maximum, colorComponentLimit());
+    startElement(1, CVExtent);
+    writeDirectColor(minimum);
+    writeDirectColor(maximum);
     flushElement(Flush::Final);
     flushBuffer();
-    m_colorMinimum = {redMin, greenMin, blueMin};
-    m_colorMaximum = {redMax, greenMax, blueMax};
+    setColorExtent(minimum, maximum);
 }
 
 void BinaryMetafileWriter::metafileElementList()
@@ -678,12 +697,13 @@ void BinaryMetafileWriter::scalingMode(ScalingMode mode, float value)
 
 void BinaryMetafileWriter::colorSelectionMode(ColorMode mode)
 {
-    startElement(2, (int) ColSelMode);
-
+    if (mode != ColorMode::Indexed && mode != ColorMode::Direct)
+        throw std::invalid_argument("Invalid colour selection mode");
+    startElement(2, ColSelMode);
     writeEnumeration(static_cast<int>(mode));
-
     flushElement(Flush::Final);
     flushBuffer();
+    m_colorMode = mode;
 }
 
 void BinaryMetafileWriter::writeSizeMode(int elementCode, SpecificationMode mode)
@@ -727,12 +747,14 @@ void BinaryMetafileWriter::vdcExtentReal(const RealVdcPoint &first, const RealVd
 
 void BinaryMetafileWriter::backgroundColor(int red, int green, int blue)
 {
-    startElement(2, (int) BackCol);
+    backgroundColor({checkedColorValue(red), checkedColorValue(green), checkedColorValue(blue)});
+}
 
-    writeDirectColor(red);
-    writeDirectColor(green);
-    writeDirectColor(blue);
-
+void BinaryMetafileWriter::backgroundColor(DirectColor color)
+{
+    validateDirectColor(color, colorComponentLimit());
+    startElement(2, BackCol);
+    writeDirectColor(color);
     flushElement(Flush::Final);
     flushBuffer();
 }
@@ -1022,14 +1044,34 @@ void BinaryMetafileWriter::edgeWidth(FloatingPointReal value)
     writeSizeAttribute(EdWidth, m_edgeWidthMode, value.value);
 }
 
-void BinaryMetafileWriter::lineColor(int value)
+void BinaryMetafileWriter::writeColorAttribute(int elementCode, const ColorValue &color)
 {
-    startElement(5, (int) LColour);
-
-    writeColorIndex(value);
-
+    validateColorMode(color);
+    if (const ColorIndex *index = std::get_if<ColorIndex>(&color))
+    {
+        validateColorIndex(*index, colorIndexLimit());
+        startElement(5, elementCode);
+        writeColorIndex(index->value);
+    }
+    else
+    {
+        const DirectColor direct = std::get<DirectColor>(color);
+        validateDirectColor(direct, colorComponentLimit());
+        startElement(5, elementCode);
+        writeDirectColor(direct);
+    }
     flushElement(Flush::Final);
     flushBuffer();
+}
+
+void BinaryMetafileWriter::lineColor(int value)
+{
+    lineColor(ColorIndex{checkedColorValue(value)});
+}
+
+void BinaryMetafileWriter::lineColor(ColorValue color)
+{
+    writeColorAttribute(LColour, color);
 }
 
 void BinaryMetafileWriter::markerType(int value)
@@ -1059,12 +1101,12 @@ void BinaryMetafileWriter::markerSize(FixedPointReal value)
 
 void BinaryMetafileWriter::markerColor(int value)
 {
-    startElement(5, (int) MColour);
+    markerColor(ColorIndex{checkedColorValue(value)});
+}
 
-    writeColorIndex(value);
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::markerColor(ColorValue color)
+{
+    writeColorAttribute(MColour, color);
 }
 
 void BinaryMetafileWriter::textFontIndex(int value)
@@ -1119,12 +1161,12 @@ void BinaryMetafileWriter::charSpacing(FixedPointReal value)
 
 void BinaryMetafileWriter::textColor(int index)
 {
-    startElement(5, (int) TColour);
+    textColor(ColorIndex{checkedColorValue(index)});
+}
 
-    writeColorIndex(index);
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::textColor(ColorValue color)
+{
+    writeColorAttribute(TColour, color);
 }
 
 void BinaryMetafileWriter::charHeight(int value)
@@ -1204,12 +1246,12 @@ void BinaryMetafileWriter::interiorStyle(InteriorStyle value)
 
 void BinaryMetafileWriter::fillColor(int value)
 {
-    startElement(5, (int) FillColour);
+    fillColor(ColorIndex{checkedColorValue(value)});
+}
 
-    writeColorIndex(value);
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::fillColor(ColorValue color)
+{
+    writeColorAttribute(FillColour, color);
 }
 
 void BinaryMetafileWriter::hatchIndex(int value)

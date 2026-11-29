@@ -29,15 +29,48 @@ void MetafileStreamWriter::resetMetafileDefaults()
 {
     m_colorMinimum = {0, 0, 0};
     m_colorMaximum = {255, 255, 255};
+    m_maximumColorIndex.reset();
     m_vdcType = VdcType::Integer;
-    resetSizeModes();
+    resetPictureModes();
 }
 
-void MetafileStreamWriter::resetSizeModes()
+void MetafileStreamWriter::resetPictureModes()
 {
     m_lineWidthMode = SpecificationMode::Scaled;
     m_markerSizeMode = SpecificationMode::Scaled;
     m_edgeWidthMode = SpecificationMode::Scaled;
+    m_colorMode = ColorMode::Indexed;
+}
+
+std::uint32_t MetafileStreamWriter::checkedColorValue(int value)
+{
+    if (value < 0)
+        throw std::out_of_range("Colour operands must be nonnegative");
+    return static_cast<std::uint32_t>(value);
+}
+
+void MetafileStreamWriter::validateColorMode(const ColorValue &value) const
+{
+    if (std::holds_alternative<ColorIndex>(value) != (m_colorMode == ColorMode::Indexed))
+        throw std::invalid_argument("Colour operand conflicts with the selection mode");
+}
+
+void MetafileStreamWriter::validateColorIndex(ColorIndex index, std::uint32_t precisionLimit) const
+{
+    if (index.value > precisionLimit || (m_maximumColorIndex && index.value > *m_maximumColorIndex))
+        throw std::out_of_range("Colour index exceeds the active limit");
+}
+
+void MetafileStreamWriter::validateDirectColor(DirectColor color, std::uint32_t precisionLimit)
+{
+    if (color.red > precisionLimit || color.green > precisionLimit || color.blue > precisionLimit)
+        throw std::out_of_range("Colour component exceeds the active precision");
+}
+
+void MetafileStreamWriter::setColorExtent(DirectColor minimum, DirectColor maximum)
+{
+    m_colorMinimum = {minimum.red, minimum.green, minimum.blue};
+    m_colorMaximum = {maximum.red, maximum.green, maximum.blue};
 }
 
 void MetafileStreamWriter::validateSizeMode(SpecificationMode mode) const
@@ -67,7 +100,7 @@ std::vector<std::array<std::uint32_t, 3>> MetafileStreamWriter::mapNormalizedCol
 {
     for (std::size_t i = 0; i < m_colorMinimum.size(); ++i)
     {
-        if (m_colorMinimum[i] < 0 || m_colorMaximum[i] < m_colorMinimum[i]
+        if (m_colorMaximum[i] < m_colorMinimum[i]
             || static_cast<std::uint64_t>(m_colorMaximum[i]) > componentLimit)
         {
             throw std::out_of_range("Colour extent exceeds its component precision");

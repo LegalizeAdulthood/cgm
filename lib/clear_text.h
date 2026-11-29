@@ -26,11 +26,15 @@ public:
     void indexPrecisionClearText(int min, int max) override;
     void indexPrecisionBinary(int value) override;
     void colorPrecisionClearText(int max) override;
+    void colorPrecisionClearText(std::uint32_t max) override;
     void colorPrecisionBinary(int value) override;
     void colorIndexPrecisionClearText(int max) override;
+    void colorIndexPrecisionClearText(std::uint32_t max) override;
     void colorIndexPrecisionBinary(int value) override;
     void maximumColorIndex(int max) override;
+    void maximumColorIndex(ColorIndex max) override;
     void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) override;
+    void colorValueExtent(DirectColor minimum, DirectColor maximum) override;
     void metafileElementList() override;
     void metafileElementList(const std::vector<ElementId> &elements) override;
     void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries) override;
@@ -44,6 +48,7 @@ public:
     void vdcExtent(int llx, int lly, int urx, int ury) override;
     void vdcExtentReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void backgroundColor(int red, int green, int blue) override;
+    void backgroundColor(DirectColor color) override;
     void vdcIntegerPrecisionClearText(int min, int max) override;
     void vdcRealPrecisionClearText(double minimum, double maximum, int digits) override;
     void vdcIntegerPrecisionBinary(int value) override;
@@ -63,14 +68,17 @@ public:
     void lineWidth(float value) override;
     void edgeWidth(float value) override;
     void lineColor(int value) override;
+    void lineColor(ColorValue color) override;
     void markerType(int value) override;
     void markerSize(float value) override;
     void markerColor(int value) override;
+    void markerColor(ColorValue color) override;
     void textFontIndex(int value) override;
     void textPrecision(TextPrecision value) override;
     void charExpansion(float value) override;
     void charSpacing(float value) override;
     void textColor(int index) override;
+    void textColor(ColorValue color) override;
     void charHeight(int value) override;
     void charHeightReal(const RealVdcCoordinate &value) override;
     void charOrientation(int upX, int upY, int baseX, int baseY) override;
@@ -79,12 +87,17 @@ public:
     void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) override;
     void interiorStyle(InteriorStyle value) override;
     void fillColor(int value) override;
+    void fillColor(ColorValue color) override;
     void hatchIndex(int value) override;
     void patternIndex(int value) override;
     void colorTable(int startIndex, std::vector<Color> const &colors) override;
 
 private:
-    int m_colorComponentLimit = 255;
+    void writeColorAttribute(int elementCode, const ColorValue &color);
+    void writeDirectColor(DirectColor color);
+    std::uint32_t m_colorComponentLimit = 255;
+    std::uint32_t m_colorIndexLimit = 127;
+    void writeUnsignedColorValue(std::uint32_t value);
     double m_vdcRealMinimum = 0;
     double m_vdcRealMaximum = 1;
 

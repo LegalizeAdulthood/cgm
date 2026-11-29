@@ -209,6 +209,7 @@ void ClearTextMetafileWriter::beginMetafile(std::string_view identifier)
 {
     startElement(0, (int) B_Mf);
     m_colorComponentLimit = 255;
+    m_colorIndexLimit = 127;
     resetMetafileDefaults();
     resetVdcRealRange();
 
@@ -227,7 +228,7 @@ void ClearTextMetafileWriter::endMetafile()
 void ClearTextMetafileWriter::beginPicture(std::string_view identifier)
 {
     startElement(0, (int) B_Pic);
-    resetSizeModes();
+    resetPictureModes();
     resetVdcRealRange();
 
     writeQuotedString(identifier);
@@ -337,15 +338,15 @@ void ClearTextMetafileWriter::indexPrecisionBinary(int value)
 
 void ClearTextMetafileWriter::colorPrecisionClearText(int max)
 {
-    if (max < 1)
-    {
+    colorPrecisionClearText(checkedColorValue(max));
+}
+
+void ClearTextMetafileWriter::colorPrecisionClearText(std::uint32_t max)
+{
+    if (max == 0)
         throw std::invalid_argument("Colour component limit must be positive");
-    }
-
-    startElement(1, (int) ColPrec);
-
-    writeSignedInt(max);
-
+    startElement(1, ColPrec);
+    writeUnsignedColorValue(max);
     flushElement();
     m_colorComponentLimit = max;
 }
@@ -357,11 +358,15 @@ void ClearTextMetafileWriter::colorPrecisionBinary(int value)
 
 void ClearTextMetafileWriter::colorIndexPrecisionClearText(int max)
 {
-    startElement(1, (int) CIndPrec);
+    colorIndexPrecisionClearText(checkedColorValue(max));
+}
 
-    writeSignedInt(max);
-
+void ClearTextMetafileWriter::colorIndexPrecisionClearText(std::uint32_t max)
+{
+    startElement(1, CIndPrec);
+    writeUnsignedColorValue(max);
     flushElement();
+    m_colorIndexLimit = max;
 }
 
 void ClearTextMetafileWriter::colorIndexPrecisionBinary(int value)
@@ -371,27 +376,34 @@ void ClearTextMetafileWriter::colorIndexPrecisionBinary(int value)
 
 void ClearTextMetafileWriter::maximumColorIndex(int max)
 {
-    startElement(1, (int) MaxCInd);
+    maximumColorIndex(ColorIndex{checkedColorValue(max)});
+}
 
-    writeSignedInt(max);
-
+void ClearTextMetafileWriter::maximumColorIndex(ColorIndex max)
+{
+    if (max.value > m_colorIndexLimit)
+        throw std::out_of_range("Maximum colour index exceeds its precision");
+    startElement(1, MaxCInd);
+    writeUnsignedColorValue(max.value);
     flushElement();
+    m_maximumColorIndex = max.value;
 }
 
 void ClearTextMetafileWriter::colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax)
 {
-    startElement(1, (int) CVExtent);
+    colorValueExtent({checkedColorValue(redMin), checkedColorValue(greenMin), checkedColorValue(blueMin)},
+        {checkedColorValue(redMax), checkedColorValue(greenMax), checkedColorValue(blueMax)});
+}
 
-    writeSignedInt(redMin);
-    writeSignedInt(greenMin);
-    writeSignedInt(blueMin);
-    writeSignedInt(redMax);
-    writeSignedInt(greenMax);
-    writeSignedInt(blueMax);
-
+void ClearTextMetafileWriter::colorValueExtent(DirectColor minimum, DirectColor maximum)
+{
+    validateDirectColor(minimum, m_colorComponentLimit);
+    validateDirectColor(maximum, m_colorComponentLimit);
+    startElement(1, CVExtent);
+    writeDirectColor(minimum);
+    writeDirectColor(maximum);
     flushElement();
-    m_colorMinimum = {redMin, greenMin, blueMin};
-    m_colorMaximum = {redMax, greenMax, blueMax};
+    setColorExtent(minimum, maximum);
 }
 
 void ClearTextMetafileWriter::metafileElementList()
@@ -482,11 +494,12 @@ void ClearTextMetafileWriter::scalingMode(ScalingMode mode, float value)
 
 void ClearTextMetafileWriter::colorSelectionMode(ColorMode mode)
 {
-    startElement(2, (int) ColSelMode);
-
+    if (mode != ColorMode::Indexed && mode != ColorMode::Direct)
+        throw std::invalid_argument("Invalid colour selection mode");
+    startElement(2, ColSelMode);
     writeString(mode == ColorMode::Indexed ? " Indexed" : " Direct");
-
     flushElement();
+    m_colorMode = mode;
 }
 
 void ClearTextMetafileWriter::writeSizeMode(int elementCode, SpecificationMode mode)
@@ -530,12 +543,14 @@ void ClearTextMetafileWriter::vdcExtentReal(const RealVdcPoint &first, const Rea
 
 void ClearTextMetafileWriter::backgroundColor(int red, int green, int blue)
 {
-    startElement(2, (int) BackCol);
+    backgroundColor({checkedColorValue(red), checkedColorValue(green), checkedColorValue(blue)});
+}
 
-    writeSignedInt(red);
-    writeSignedInt(green);
-    writeSignedInt(blue);
-
+void ClearTextMetafileWriter::backgroundColor(DirectColor color)
+{
+    validateDirectColor(color, m_colorComponentLimit);
+    startElement(2, BackCol);
+    writeDirectColor(color);
     flushElement();
 }
 
@@ -737,13 +752,46 @@ void ClearTextMetafileWriter::edgeWidth(float value)
     writeSizeAttribute(EdWidth, m_edgeWidthMode, value);
 }
 
+void ClearTextMetafileWriter::writeUnsignedColorValue(std::uint32_t value)
+{
+    const std::string token = " " + std::to_string(value);
+    writeString(token.c_str());
+}
+
+void ClearTextMetafileWriter::writeDirectColor(DirectColor color)
+{
+    writeUnsignedColorValue(color.red);
+    writeUnsignedColorValue(color.green);
+    writeUnsignedColorValue(color.blue);
+}
+
+void ClearTextMetafileWriter::writeColorAttribute(int elementCode, const ColorValue &color)
+{
+    validateColorMode(color);
+    if (const ColorIndex *index = std::get_if<ColorIndex>(&color))
+    {
+        validateColorIndex(*index, m_colorIndexLimit);
+        startElement(5, elementCode);
+        writeUnsignedColorValue(index->value);
+    }
+    else
+    {
+        const DirectColor direct = std::get<DirectColor>(color);
+        validateDirectColor(direct, m_colorComponentLimit);
+        startElement(5, elementCode);
+        writeDirectColor(direct);
+    }
+    flushElement();
+}
+
 void ClearTextMetafileWriter::lineColor(int value)
 {
-    startElement(5, (int) LColour);
+    lineColor(ColorIndex{checkedColorValue(value)});
+}
 
-    writeSignedInt(value);
-
-    flushElement();
+void ClearTextMetafileWriter::lineColor(ColorValue color)
+{
+    writeColorAttribute(LColour, color);
 }
 
 void ClearTextMetafileWriter::markerType(int value)
@@ -762,11 +810,12 @@ void ClearTextMetafileWriter::markerSize(float value)
 
 void ClearTextMetafileWriter::markerColor(int value)
 {
-    startElement(5, (int) MColour);
+    markerColor(ColorIndex{checkedColorValue(value)});
+}
 
-    writeSignedInt(value);
-
-    flushElement();
+void ClearTextMetafileWriter::markerColor(ColorValue color)
+{
+    writeColorAttribute(MColour, color);
 }
 
 void ClearTextMetafileWriter::textFontIndex(int value)
@@ -812,11 +861,12 @@ void ClearTextMetafileWriter::charSpacing(float value)
 
 void ClearTextMetafileWriter::textColor(int index)
 {
-    startElement(5, (int) TColour);
+    textColor(ColorIndex{checkedColorValue(index)});
+}
 
-    writeSignedInt(index);
-
-    flushElement();
+void ClearTextMetafileWriter::textColor(ColorValue color)
+{
+    writeColorAttribute(TColour, color);
 }
 
 void ClearTextMetafileWriter::charHeight(int value)
@@ -986,11 +1036,12 @@ void ClearTextMetafileWriter::interiorStyle(InteriorStyle value)
 
 void ClearTextMetafileWriter::fillColor(int value)
 {
-    startElement(5, (int) FillColour);
+    fillColor(ColorIndex{checkedColorValue(value)});
+}
 
-    writeSignedInt(value);
-
-    flushElement();
+void ClearTextMetafileWriter::fillColor(ColorValue color)
+{
+    writeColorAttribute(FillColour, color);
 }
 
 void ClearTextMetafileWriter::hatchIndex(int value)

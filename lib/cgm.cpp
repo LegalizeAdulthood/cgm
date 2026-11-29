@@ -157,6 +157,51 @@ void MetafileWriter::charOrientationReal(const RealVdcPoint &up, const RealVdcPo
     throw std::logic_error("Real VDC character orientation is unsupported by this writer");
 }
 
+void MetafileWriter::colorPrecisionClearText(std::uint32_t max)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
+void MetafileWriter::colorIndexPrecisionClearText(std::uint32_t max)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
+void MetafileWriter::maximumColorIndex(ColorIndex max)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
+void MetafileWriter::colorValueExtent(DirectColor minimum, DirectColor maximum)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
+void MetafileWriter::backgroundColor(DirectColor color)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
+void MetafileWriter::lineColor(ColorValue color)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
+void MetafileWriter::markerColor(ColorValue color)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
+void MetafileWriter::textColor(ColorValue color)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
+void MetafileWriter::fillColor(ColorValue color)
+{
+    throw std::logic_error("Typed colour operands are unsupported by this writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)
