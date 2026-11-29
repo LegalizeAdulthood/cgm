@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <numeric>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -603,6 +605,53 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary integer precision changes size of 
     REQUIRE(i16(str, 16) == 24);
     REQUIRE(header(str, 18) == OpCode{MetafileDescriptor, IntegerPrecision, 3});
     REQUIRE(i24(str, 20) == 32);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes signed integer precision boundaries", "[binary][integer]")
+{
+    using namespace std::string_literals;
+    struct Case
+    {
+        int width;
+        int minimum;
+        int maximum;
+        std::string expected;
+    };
+
+    const Case test = GENERATE(
+        Case{8, -128, 127, "\x10\x82\x00\x08\x10\x21\x80\x00\x10\x21\x7f\x00"s},
+        Case{16, -32768, 32767, "\x10\x82\x00\x10\x10\x22\x80\x00\x10\x22\x7f\xff"s},
+        Case{24, -8388608, 8388607, "\x10\x82\x00\x18\x10\x23\x80\x00\x00\x00\x10\x23\x7f\xff\xff\x00"s},
+        Case{32, std::numeric_limits<int>::min(), std::numeric_limits<int>::max(),
+             "\x10\x82\x00\x20\x10\x24\x80\x00\x00\x00\x10\x24\x7f\xff\xff\xff"s});
+    CAPTURE(test.width);
+
+    // Use a single-integer element to exercise the operand codec in isolation.
+    writer->intPrecisionBinary(test.width);
+    writer->metafileVersion(test.minimum);
+    writer->metafileVersion(test.maximum);
+
+    requireOutput(test.expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary rejects integers outside the active signed range", "[binary][integer]")
+{
+    const int width = GENERATE(8, 16, 24);
+    const bool belowMinimum = GENERATE(false, true);
+    const int limit = 1 << (width - 1);
+    const int invalid = belowMinimum ? -limit - 1 : limit;
+    CAPTURE(width, invalid);
+    writer->intPrecisionBinary(width);
+    const std::string before = stream.str();
+
+    REQUIRE_THROWS_AS(writer->metafileVersion(invalid), std::out_of_range);
+
+    REQUIRE(stream.str() == before);
+    writer->metafileVersion(1);
+    REQUIRE(stream.str() == before + std::string("\x10", 1)
+        + static_cast<char>(0x20 | (width / 8))
+        + std::string(width / 8 - 1, '\0') + '\x01'
+        + std::string((width / 8) % 2, '\0'));
 }
 
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes real precision", "[binary]")

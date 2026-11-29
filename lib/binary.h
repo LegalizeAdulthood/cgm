@@ -83,7 +83,7 @@ private:
     void writeByte(int value);
     void writeByteRange(const char *bytes, int count);
     void writeString(const char *bytes, int length);
-    void writeSignedIntPrecision(int xin, int precision);
+    void writeSignedIntPrecision(int value, int precision);
     void writeUnsignedInt(unsigned xin, int precision);
     void writeFixedPoint(double xin);
     void writeFloatingPoint(double xin);
@@ -102,7 +102,6 @@ private:
     char *m_cmdHdr{};                        /* the command header */
     char *m_cmdData{};                       /* the command data */
     int m_cmdIndex{};                        /* index into the command data */
-    int m_buffIndex{};                       /* index into the buffer */
     int m_partition{};                       /* which partition in the output */
 };
 

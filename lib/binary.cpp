@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -46,9 +47,8 @@ void BinaryMetafileWriter::appendBufferByte(char chr)
 
 void BinaryMetafileWriter::startElement(int elemClass, int elemCode)
 {
-    m_cmdHdr = m_cmdBuffer + m_buffIndex;
+    m_cmdHdr = m_cmdBuffer;
     m_cmdData = m_cmdHdr + hdr_long;
-    m_buffIndex += hdr_long;
 
     m_cmdHdr[0] = static_cast<char>(elemClass << 4 | elemCode >> 3);
     m_cmdHdr[1] = static_cast<char>(elemCode << 5);
@@ -109,7 +109,6 @@ void BinaryMetafileWriter::flushElement(Flush flag)
     }
 
     m_cmdIndex = 0;
-    m_buffIndex = 0;
     ++m_partition;
 }
 
@@ -159,25 +158,16 @@ void BinaryMetafileWriter::writeString(const char *bytes, int length)
     }
 }
 
-void BinaryMetafileWriter::writeSignedIntPrecision(int xin, int precision)
+void BinaryMetafileWriter::writeSignedIntPrecision(int value, int precision)
 {
-    char buffer[4]{};
-
-    int no_out = precision / byte_size;
-
-    int xshifted = xin;
-    for (int i = no_out - 1; i >= 0; --i)
+    const std::int64_t limit = std::int64_t{1} << (precision - 1);
+    if (value < -limit || value >= limit)
     {
-        buffer[i] = xshifted & byte_mask;
-        xshifted >>= byte_size;
+        throw std::out_of_range("Signed operand exceeds its binary precision");
     }
 
-    if ((xin < 0) && (buffer[0] > '\0')) /* maybe after truncation */
-    {
-        buffer[0] |= 1 << 7; /* assuming two's complement */
-    }
 
-    writeByteRange(buffer, no_out);
+    writeUnsignedInt(static_cast<unsigned int>(value), precision);
 }
 
 void BinaryMetafileWriter::writeUnsignedInt(unsigned int xin, int precision)
@@ -458,10 +448,10 @@ void BinaryMetafileWriter::intPrecisionBinary(int value)
     startElement(1, (int) IntPrec);
 
     writeSignedInt(value);
-    m_intPrecision = value;
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_intPrecision = value;
 }
 
 void BinaryMetafileWriter::realPrecisionClearText(float minReal, float maxReal, int digits)
