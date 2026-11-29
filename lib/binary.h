@@ -92,7 +92,7 @@ private:
     void writeSignedInt(int xin);
     void writeSignedIndex(int xin);
     void writeColorIndex(int xin);
-    void writeInt16(int xin);
+    void writeEnumeration(int value);
 
     int m_intPrecision = 16;
     int m_indexPrecision = 16;

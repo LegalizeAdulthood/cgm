@@ -666,6 +666,45 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes real precision", "[binary]
     REQUIRE(i16(str, 6) == 23);
 }
 
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary keeps the real representation enumeration at 16 bits", "[binary][enumeration]")
+{
+    using namespace std::string_literals;
+    struct Case
+    {
+        int integerWidth;
+        cgm::RealPrecision representation;
+        int firstWidth;
+        int secondWidth;
+        std::string expected;
+    };
+
+    const Case test = GENERATE(
+        Case{8, cgm::RealPrecision::Fixed, 16, 16, "\x10\x82\x00\x08\x10\xa4\x00\x01\x10\x10"s},
+        Case{24, cgm::RealPrecision::Floating, 9, 23,
+             "\x10\x82\x00\x18\x10\xa8\x00\x00\x00\x00\x09\x00\x00\x17"s},
+        Case{32, cgm::RealPrecision::Floating, 12, 52,
+             "\x10\x82\x00\x20\x10\xaa\x00\x00\x00\x00\x00\x0c\x00\x00\x00\x34"s});
+    CAPTURE(test.integerWidth);
+
+    writer->intPrecisionBinary(test.integerWidth);
+    writer->realPrecisionBinary(test.representation, test.firstWidth, test.secondWidth);
+
+    requireOutput(test.expected);
+}
+
+TEST_CASE_METHOD(BinaryWriterFixture, "Binary keeps the text flag at 16 bits with mixed operands", "[binary][enumeration]")
+{
+    using namespace std::string_literals;
+
+    writer->intPrecisionBinary(8);
+    writer->indexPrecisionBinary(24);
+    const std::string expected = stream.str() + "\x40\x88\x12\x34\xff\xfe\x00\x01\x01x"s;
+
+    writer->text({0x1234, -2}, cgm::TextFlag::Final, "x");
+
+    requireOutput(expected);
+}
+
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes index precision", "[binary]")
 {
     writer->indexPrecisionBinary(16);

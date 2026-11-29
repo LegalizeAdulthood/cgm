@@ -334,15 +334,9 @@ void BinaryMetafileWriter::writeColorIndex(int xin)
     writeUnsignedInt((unsigned) xin, m_colorIndexPrecision);
 }
 
-void BinaryMetafileWriter::writeInt16(int xin)
+void BinaryMetafileWriter::writeEnumeration(int value)
 {
-    char byte1;
-    unsigned char byte2;
-
-    byte1 = xin / 256;
-    byte2 = xin & 255;
-    writeByte(byte1);
-    writeByte(byte2);
+    writeSignedIntPrecision(value, 16);
 }
 
 void BinaryMetafileWriter::beginMetafile(const char *identifier)
@@ -432,7 +426,7 @@ void BinaryMetafileWriter::vdcType(VdcType type)
 {
     startElement(1, (int) cgm_class_1::vdcType);
 
-    writeInt16((int) type);
+    writeEnumeration((int) type);
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -468,7 +462,7 @@ void BinaryMetafileWriter::realPrecisionBinary(RealPrecision prec, int expWidth,
 {
     startElement(1, (int) RealPrec);
 
-    writeSignedInt(static_cast<int>(prec));
+    writeEnumeration(static_cast<int>(prec));
     writeSignedInt(expWidth);
     writeSignedInt(mantWidth);
 
@@ -590,7 +584,7 @@ void BinaryMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
 {
     startElement(1, (int) CharAnnounce);
 
-    writeInt16(static_cast<int>(value));
+    writeEnumeration(static_cast<int>(value));
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -600,7 +594,7 @@ void BinaryMetafileWriter::scalingMode(ScalingMode mode, float value)
 {
     startElement(2, (int) ScalMode);
 
-    writeInt16(static_cast<int>(mode));
+    writeEnumeration(static_cast<int>(mode));
     writeFloatingPoint(static_cast<double>(value));
 
     flushElement(Flush::Final);
@@ -611,7 +605,7 @@ void BinaryMetafileWriter::colorSelectionMode(ColorMode mode)
 {
     startElement(2, (int) ColSelMode);
 
-    writeInt16(static_cast<int>(mode));
+    writeEnumeration(static_cast<int>(mode));
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -621,7 +615,7 @@ void BinaryMetafileWriter::lineWidthSpecificationMode(SpecificationMode mode)
 {
     startElement(2, (int) LWidSpecMode);
 
-    writeInt16(static_cast<int>(mode));
+    writeEnumeration(static_cast<int>(mode));
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -631,7 +625,7 @@ void BinaryMetafileWriter::markerSizeSpecificationMode(SpecificationMode mode)
 {
     startElement(2, (int) MarkSizSpecMode);
 
-    writeInt16(static_cast<int>(mode));
+    writeEnumeration(static_cast<int>(mode));
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -694,7 +688,7 @@ void BinaryMetafileWriter::clipIndicator(bool enabled)
 {
     startElement(3, (int) ClipIndic);
 
-    writeInt16(enabled ? 1 : 0);
+    writeEnumeration(enabled ? 1 : 0);
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -735,7 +729,7 @@ void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, const char *tex
     writeVDCSignedInt(point.x);
     writeVDCSignedInt(point.y);
 
-    writeInt16(static_cast<int>(flag));
+    writeEnumeration(static_cast<int>(flag));
     writeString(text, strlen(text));
 
     flushElement(Flush::Final);
@@ -770,7 +764,7 @@ void BinaryMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int> c3
     writeSignedInt(nx);
     writeSignedInt(ny);
     writeSignedInt(colorPrecision);
-    writeInt16(1);
+    writeEnumeration(1);
 
     for (int iy = 0; iy < ny; iy++)
     {
@@ -862,7 +856,7 @@ void BinaryMetafileWriter::textPrecision(TextPrecision value)
 {
     startElement(5, (int) TPrec);
 
-    writeInt16(static_cast<int>(value));
+    writeEnumeration(static_cast<int>(value));
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -925,7 +919,7 @@ void BinaryMetafileWriter::textPath(TextPath value)
 {
     startElement(5, (int) TPath);
 
-    writeInt16(static_cast<int>(value));
+    writeEnumeration(static_cast<int>(value));
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -935,8 +929,8 @@ void BinaryMetafileWriter::textAlignment(HorizAlign horiz, VertAlign vert, float
 {
     startElement(5, (int) TAlign);
 
-    writeInt16(static_cast<int>(horiz));
-    writeInt16(static_cast<int>(vert));
+    writeEnumeration(static_cast<int>(horiz));
+    writeEnumeration(static_cast<int>(vert));
     writeFixedPoint(static_cast<double>(contHoriz));
     writeFixedPoint(static_cast<double>(contVert));
 
@@ -948,7 +942,7 @@ void BinaryMetafileWriter::interiorStyle(InteriorStyle value)
 {
     startElement(5, (int) IntStyle);
 
-    writeInt16(static_cast<int>(value));
+    writeEnumeration(static_cast<int>(value));
 
     flushElement(Flush::Final);
     flushBuffer();
