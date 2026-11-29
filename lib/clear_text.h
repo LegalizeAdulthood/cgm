@@ -49,8 +49,10 @@ public:
     void polyline(const std::vector<Point<int>> &points) override;
     void polylineReal(const std::vector<RealVdcPoint> &points) override;
     void polymarker(const std::vector<Point<int>> &points) override;
+    void polymarkerReal(const std::vector<RealVdcPoint> &points) override;
     void text(Point<int> point, TextFlag flag, const char *text) override;
     void polygon(const std::vector<Point<int>> &points) override;
+    void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
     void lineType(int value) override;
     void lineWidth(float value) override;
@@ -88,6 +90,7 @@ private:
     void writeRealAttribute(int elementCode, float value);
     void writeSizeAttribute(int elementCode, SpecificationMode mode, float value);
     void writeIntPoint(int x, int y);
+    void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count);
     void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count);
     std::string formatVdcCoordinate(const RealVdcCoordinate &coordinate) const;
     void resetVdcRealRange();

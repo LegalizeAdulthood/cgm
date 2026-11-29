@@ -776,35 +776,52 @@ void BinaryMetafileWriter::clipIndicator(bool enabled)
     flushBuffer();
 }
 
-void BinaryMetafileWriter::polyline(const std::vector<Point<int>> &points)
+void BinaryMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
+    const Point<int> *points, std::size_t count)
 {
     if (m_vdcType != VdcType::Integer)
-        throw std::logic_error("Integer polyline coordinates require integer VDC TYPE");
-    startElement(4, (int) PolyLine);
-
-    for (const Point<int> &point : points)
+        throw std::logic_error("Integer coordinates require integer VDC TYPE");
+    const std::int64_t limit = signedIntegerLimit(m_vdcIntegerWidth);
+    for (std::size_t i = 0; i < count; ++i)
     {
-        writeVDCSignedInt(point.x);
-        writeVDCSignedInt(point.y);
+        if (points[i].x < -limit || points[i].x >= limit || points[i].y < -limit || points[i].y >= limit)
+            throw std::out_of_range("Coordinate exceeds binary VDC integer precision");
     }
 
+    startElement(elementClass, elementCode);
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        writeVDCSignedInt(points[i].x);
+        writeVDCSignedInt(points[i].y);
+    }
     flushElement(Flush::Final);
     flushBuffer();
 }
 
+void BinaryMetafileWriter::polyline(const std::vector<Point<int>> &points)
+{
+    writeIntegerPoints(4, PolyLine, points.data(), points.size());
+}
+
 void BinaryMetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
 {
-    if (m_vdcType != VdcType::Real)
-        throw std::logic_error("Real polyline coordinates require real VDC TYPE");
     if (points.size() < 2)
         throw std::invalid_argument("A polyline requires at least two points");
+    writeRealPoints(4, PolyLine, points.data(), points.size());
+}
+
+void BinaryMetafileWriter::writeRealPoints(int elementClass, int elementCode,
+    const RealVdcPoint *points, std::size_t count)
+{
+    if (m_vdcType != VdcType::Real)
+        throw std::logic_error("Real coordinates require real VDC TYPE");
 
     std::vector<Point<std::uint64_t>> encoded;
-    encoded.reserve(points.size());
-    for (const RealVdcPoint &point : points)
-        encoded.push_back({encodeVdcReal(point.x), encodeVdcReal(point.y)});
+    encoded.reserve(count);
+    for (std::size_t i = 0; i < count; ++i)
+        encoded.push_back({encodeVdcReal(points[i].x), encodeVdcReal(points[i].y)});
 
-    startElement(4, (int) PolyLine);
+    startElement(elementClass, elementCode);
     for (const Point<std::uint64_t> &point : encoded)
     {
         writeUnsignedInt(point.x, m_vdcRealWidth);
@@ -817,16 +834,16 @@ void BinaryMetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
 
 void BinaryMetafileWriter::polymarker(const std::vector<Point<int>> &points)
 {
-    startElement(4, (int) PolyMarker);
+    if (points.empty())
+        throw std::invalid_argument("A polymarker requires at least one point");
+    writeIntegerPoints(4, PolyMarker, points.data(), points.size());
+}
 
-    for (const Point<int> &point : points)
-    {
-        writeVDCSignedInt(point.x);
-        writeVDCSignedInt(point.y);
-    }
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::polymarkerReal(const std::vector<RealVdcPoint> &points)
+{
+    if (points.size() < 1)
+        throw std::invalid_argument("A polymarker requires at least one point");
+    writeRealPoints(4, PolyMarker, points.data(), points.size());
 }
 
 void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, const char *text)
@@ -845,16 +862,16 @@ void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, const char *tex
 
 void BinaryMetafileWriter::polygon(const std::vector<Point<int>> &points)
 {
-    startElement(4, (int) C_Polygon);
+    if (points.size() < 3)
+        throw std::invalid_argument("A polygon requires at least three points");
+    writeIntegerPoints(4, C_Polygon, points.data(), points.size());
+}
 
-    for (const Point<int> &point : points)
-    {
-        writeVDCSignedInt(point.x);
-        writeVDCSignedInt(point.y);
-    }
-
-    flushElement(Flush::Final);
-    flushBuffer();
+void BinaryMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)
+{
+    if (points.size() < 3)
+        throw std::invalid_argument("A polygon requires at least three points");
+    writeRealPoints(4, C_Polygon, points.data(), points.size());
 }
 
 void BinaryMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int> c3,

@@ -92,6 +92,16 @@ void MetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
     throw std::logic_error("Real VDC polylines are unsupported by this writer");
 }
 
+void MetafileWriter::polymarkerReal(const std::vector<RealVdcPoint> &points)
+{
+    throw std::logic_error("Real VDC polymarker is unsupported by this writer");
+}
+
+void MetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)
+{
+    throw std::logic_error("Real VDC polygon is unsupported by this writer");
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

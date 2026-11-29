@@ -1630,6 +1630,59 @@ TEST_CASE_METHOD(BinaryWriterFixture, "Binary validates all real polyline coordi
     requireOutput(before);
 }
 
+
+TEST_CASE("Writers emit real VDC markers and polygons", "[vdc]")
+{
+    using namespace std::string_literals;
+    const bool binary = GENERATE(false, true);
+    const bool polygon = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->vdcType(cgm::VdcType::Real);
+    std::vector<cgm::RealVdcPoint> points{{0.25, 0.5}};
+    if (polygon)
+    {
+        points.push_back({0.75, 0.125});
+        points.push_back({0.0, 1.0});
+    }
+    const std::string prefix = stream.str();
+
+    if (polygon)
+        writer->polygonReal(points);
+    else
+        writer->polymarkerReal(points);
+
+    const std::string expected = polygon
+        ? (binary ? "\x40\xf8\x00\x00\x40\x00\x00\x00\x80\x00\x00\x00\xc0\x00"
+                    "\x00\x00\x20\x00\x00\x00\x00\x00\x00\x01\x00\x00"s
+                  : "Polygon 0.25,0.5 0.75,0.125 0,1;\n"s)
+        : (binary ? "\x40\x68\x00\x00\x40\x00\x00\x00\x80\x00"s : "Marker 0.25,0.5;\n"s);
+    CHECK(stream.str() == prefix + expected);
+}
+
+TEST_CASE("Writers reject short marker and polygon lists", "[vdc]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool real = GENERATE(false, true);
+    const bool polygon = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(stream, encoding);
+    writer->vdcType(real ? cgm::VdcType::Real : cgm::VdcType::Integer);
+    const std::string before = stream.str();
+
+    if (polygon && real)
+        CHECK_THROWS_AS(writer->polygonReal({{0.0, 0.0}, {1.0, 1.0}}), std::invalid_argument);
+    else if (polygon)
+        CHECK_THROWS_AS(writer->polygon({{0, 0}, {1, 1}}), std::invalid_argument);
+    else if (real)
+        CHECK_THROWS_AS(writer->polymarkerReal({}), std::invalid_argument);
+    else
+        CHECK_THROWS_AS(writer->polymarker({}), std::invalid_argument);
+
+    CHECK(stream.str() == before);
+}
+
 // disjoint polyline
 TEST_CASE_METHOD(BinaryWriterFixture, "Binary encodes polymarker", "[binary]")
 {

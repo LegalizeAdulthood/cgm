@@ -578,18 +578,20 @@ void ClearTextMetafileWriter::clipIndicator(bool enabled)
     flushElement();
 }
 
-void ClearTextMetafileWriter::polyline(const std::vector<Point<int>> &points)
+void ClearTextMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
+    const Point<int> *points, std::size_t count)
 {
     if (m_vdcType != VdcType::Integer)
-        throw std::logic_error("Integer polyline coordinates require integer VDC TYPE");
-    startElement(4, (int) PolyLine);
-
-    for (const Point<int> &point : points)
-    {
-        writeIntPoint(point.x, point.y);
-    }
-
+        throw std::logic_error("Integer coordinates require integer VDC TYPE");
+    startElement(elementClass, elementCode);
+    for (std::size_t i = 0; i < count; ++i)
+        writeIntPoint(points[i].x, points[i].y);
     flushElement();
+}
+
+void ClearTextMetafileWriter::polyline(const std::vector<Point<int>> &points)
+{
+    writeIntegerPoints(4, PolyLine, points.data(), points.size());
 }
 
 void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
@@ -618,14 +620,16 @@ void ClearTextMetafileWriter::polylineReal(const std::vector<RealVdcPoint> &poin
 
 void ClearTextMetafileWriter::polymarker(const std::vector<Point<int>> &points)
 {
-    startElement(4, (int) PolyMarker);
+    if (points.empty())
+        throw std::invalid_argument("A polymarker requires at least one point");
+    writeIntegerPoints(4, PolyMarker, points.data(), points.size());
+}
 
-    for (const Point<int> &i : points)
-    {
-        writeIntPoint(i.x, i.y);
-    }
-
-    flushElement();
+void ClearTextMetafileWriter::polymarkerReal(const std::vector<RealVdcPoint> &points)
+{
+    if (points.size() < 1)
+        throw std::invalid_argument("A polymarker requires at least one point");
+    writeRealPoints(4, PolyMarker, points.data(), points.size());
 }
 
 void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, const char *text)
@@ -643,14 +647,16 @@ void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, const char *
 
 void ClearTextMetafileWriter::polygon(const std::vector<Point<int>> &points)
 {
-    startElement(4, (int) C_Polygon);
+    if (points.size() < 3)
+        throw std::invalid_argument("A polygon requires at least three points");
+    writeIntegerPoints(4, C_Polygon, points.data(), points.size());
+}
 
-    for (const Point<int> &i : points)
-    {
-        writeIntPoint(i.x, i.y);
-    }
-
-    flushElement();
+void ClearTextMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)
+{
+    if (points.size() < 3)
+        throw std::invalid_argument("A polygon requires at least three points");
+    writeRealPoints(4, C_Polygon, points.data(), points.size());
 }
 
 void ClearTextMetafileWriter::cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors)
