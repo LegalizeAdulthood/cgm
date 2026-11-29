@@ -152,6 +152,8 @@ std::optional<cgm::MetafileElementSet> clearTextMetafileElementSet(std::string_v
 const char *clearTextMetafileElementSetName(cgm::MetafileElementSet set);
 inline constexpr std::uint32_t defaultMaximumColorIndex = 63;
 bool isMetafileDefaultElement(int elementClass, int elementId);
+extern const int aspectAttributeIds[18];
+void validateAspectSourceFlags(const std::vector<cgm::AspectSourceFlag> &flags);
 bool isSizeSpecificationModeElement(int elementId);
 bool supportsSizeSpecificationMode(cgm::SpecificationMode mode, int version);
 bool isSupportedBinaryIntegerWidth(std::int64_t width);

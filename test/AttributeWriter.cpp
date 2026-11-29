@@ -124,3 +124,34 @@ TEST_CASE("Edge visibility emits the on or off enumeration", "[attributes]")
     else
         CHECK(output.str() == (enabled ? "EdgeVis On;\n" : "EdgeVis Off;\n"));
 }
+
+TEST_CASE("Aspect source flags write ordered identifier and source pairs", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    const std::vector<cgm::AspectSourceFlag> flags{
+        {cgm::Aspect::EdgeColor, cgm::AspectSource::Bundled},
+        {cgm::Aspect::LineType, cgm::AspectSource::Individual}};
+
+    writer->aspectSourceFlags(flags);
+
+    CHECK(output.str() == (encoding == cgm::Encoding::Binary
+        ? "\x54\x68\x00\x11\x00\x01\x00\x00\x00\x00"s : "ASF EdgeColr Bundled LineType Indiv;\n"));
+}
+
+TEST_CASE("Aspect source flags validate every pair before emitting", "[attributes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    const bool invalidAspect = GENERATE(false, true);
+    std::ostringstream output;
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    const std::vector<cgm::AspectSourceFlag> flags{
+        {cgm::Aspect::LineType, cgm::AspectSource::Individual},
+        {invalidAspect ? static_cast<cgm::Aspect>(18) : cgm::Aspect::MarkerType,
+            invalidAspect ? cgm::AspectSource::Bundled : static_cast<cgm::AspectSource>(2)}};
+
+    CHECK_THROWS_AS(writer->aspectSourceFlags(flags), std::invalid_argument);
+
+    CHECK(output.str().empty());
+}

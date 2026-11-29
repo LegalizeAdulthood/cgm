@@ -103,6 +103,21 @@ enum class InteriorStyle
     Empty
 };
 
+enum class Aspect
+{
+    LineType, LineWidth, LineColor, MarkerType, MarkerSize, MarkerColor,
+    TextFontIndex, TextPrecision, CharacterExpansion, CharacterSpacing, TextColor,
+    InteriorStyle, FillColor, HatchIndex, PatternIndex, EdgeType, EdgeWidth, EdgeColor
+};
+
+enum class AspectSource { Individual, Bundled };
+
+struct AspectSourceFlag
+{
+    Aspect aspect;
+    AspectSource source;
+};
+
 enum class RealPrecision
 {
     Floating,
@@ -338,6 +353,7 @@ public:
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) = 0;
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert);
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, FloatingPointReal contHoriz, FloatingPointReal contVert);
+    virtual void aspectSourceFlags(const std::vector<AspectSourceFlag> &flags);
     virtual void interiorStyle(InteriorStyle value) = 0;
     virtual void fillColor(int value) = 0;
     virtual void fillColor(ColorValue color);

@@ -92,6 +92,7 @@ public:
     void charOrientationReal(const RealVdcPoint &up, const RealVdcPoint &base) override;
     void textPath(TextPath value) override;
     void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) override;
+    void aspectSourceFlags(const std::vector<AspectSourceFlag> &flags) override;
     void interiorStyle(InteriorStyle value) override;
     void fillColor(int value) override;
     void fillColor(ColorValue color) override;

@@ -1136,6 +1136,19 @@ void ClearTextMetafileWriter::textAlignment(HorizAlign horiz, VertAlign vert, fl
     flushElement();
 }
 
+void ClearTextMetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag> &flags)
+{
+    validateAspectSourceFlags(flags);
+    startElement(5, AspsFlags);
+    for (const AspectSourceFlag &flag : flags)
+    {
+        appendBufferByte(' ');
+        writeString(cgmt_attr[aspectAttributeIds[static_cast<std::size_t>(flag.aspect)]]);
+        writeString(flag.source == AspectSource::Individual ? " Indiv" : " Bundled");
+    }
+    flushElement();
+}
+
 void ClearTextMetafileWriter::interiorStyle(InteriorStyle value)
 {
     startElement(5, (int) IntStyle);

@@ -275,6 +275,25 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
         || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags);
 }
 
+const int aspectAttributeIds[] = {
+    LType, LWidth, LColour, MType, MSize, MColour,
+    TFIndex, TPrec, CExpFac, CSpace, TColour, IntStyle, FillColour, HatchIndex, PatIndex,
+    EType, EdWidth, EdColour
+};
+
+void validateAspectSourceFlags(const std::vector<cgm::AspectSourceFlag> &flags)
+{
+    if (flags.empty() || flags.size() > std::size(aspectAttributeIds))
+        throw std::invalid_argument("Invalid number of aspect source flags");
+    for (const cgm::AspectSourceFlag &flag : flags)
+    {
+        const std::size_t aspect = static_cast<std::size_t>(flag.aspect);
+        if (aspect >= std::size(aspectAttributeIds)
+            || (flag.source != cgm::AspectSource::Individual && flag.source != cgm::AspectSource::Bundled))
+            throw std::invalid_argument("Invalid aspect source flag");
+    }
+}
+
 bool isSizeSpecificationModeElement(int elementId)
 {
     return elementId == LWidSpecMode || elementId == MarkSizSpecMode || elementId == EdWidSpecMode;

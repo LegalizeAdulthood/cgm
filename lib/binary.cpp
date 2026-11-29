@@ -1345,6 +1345,19 @@ void BinaryMetafileWriter::writeRealTextAlignment(
     flushBuffer();
 }
 
+void BinaryMetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag> &flags)
+{
+    validateAspectSourceFlags(flags);
+    startElement(5, AspsFlags);
+    for (const AspectSourceFlag &flag : flags)
+    {
+        writeEnumeration(static_cast<int>(flag.aspect));
+        writeEnumeration(static_cast<int>(flag.source));
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::interiorStyle(InteriorStyle value)
 {
     startElement(5, (int) IntStyle);

@@ -275,6 +275,11 @@ void MetafileWriter::patternSizeReal(const RealVdcPoint &height, const RealVdcPo
     throw std::logic_error("Fill geometry is unsupported by this writer");
 }
 
+void MetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag> &flags)
+{
+    throw std::logic_error("Aspect source flags are unsupported by this writer");
+}
+
 void MetafileWriter::patternTable(int index, const ColorGrid &grid)
 {
     throw std::logic_error("Pattern tables are unsupported by this writer");
