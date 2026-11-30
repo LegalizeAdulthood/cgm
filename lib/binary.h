@@ -161,6 +161,8 @@ public:
     void polySymbol(int index, const std::vector<VdcPoint> &positions) override;
     void beginTileArray(const TileArrayDefinition &definition) override;
     void endTileArray() override;
+    void bitonalTile(const BitonalTile &tile) override;
+    void tile(const ColorTile &tile) override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;
@@ -329,6 +331,7 @@ private:
     void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
     void writeSpline(int id, const SplineCurve &curve, const std::vector<RealOperand> &weights);
+    void writeTile(int id, const TilePayload &payload, std::uint32_t precision, const BitonalTile *bitonal);
     void writeConic(int id, std::initializer_list<VdcPoint> points);
     Point<std::uint64_t> encodeVdcOperandPoint(const VdcPoint &point) const;
     std::string encodeSdr(const StructuredDataRecord &record, std::size_t depth) const;

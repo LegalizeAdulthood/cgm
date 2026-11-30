@@ -2208,6 +2208,54 @@ void BinaryMetafileWriter::endTileArray()
     flushBuffer();
 }
 
+void BinaryMetafileWriter::bitonalTile(const BitonalTile &tile)
+{
+    writeTile(BitonalTileId, tile.payload, 0, &tile);
+}
+
+void BinaryMetafileWriter::tile(const ColorTile &tile)
+{
+    writeTile(TileId, tile.payload, tile.localColorPrecision, nullptr);
+}
+
+void BinaryMetafileWriter::writeTile(int id, const TilePayload &payload, std::uint32_t precision, const BitonalTile *bitonal)
+{
+    if (!m_tileArray || m_tilesRemaining == 0)
+        throw std::logic_error("Tile requires an open array with unused positions");
+    const int method = static_cast<int>(payload.compression);
+    if (method >= signedIntegerLimit(m_indexPrecision) || payload.rowPadding >= signedIntegerLimit(m_intPrecision))
+        throw std::out_of_range("Tile metadata exceeds binary precision");
+    const int width = bitonal ? 1 : rasterWidth(precision);
+    const unsigned components = bitonal || m_modes.color == ColorMode::Indexed
+        ? 1 : static_cast<unsigned>(directColorComponentCount(m_colorModel));
+    validateTilePayload(payload, *m_tileArray, components * static_cast<unsigned>(width), 1);
+    if (bitonal)
+    {
+        const std::uint32_t limit = m_modes.color == ColorMode::Indexed ? colorIndexLimit() : colorComponentLimit();
+        validateColorOperand(bitonal->background, limit);
+        validateColorOperand(bitonal->foreground, limit);
+    }
+    const std::string parameters = encodeStructuredDataRecord(payload.parameters);
+
+    startElement(4, id);
+    writeSignedIndex(method);
+    writeSignedInt(static_cast<int>(payload.rowPadding));
+    if (bitonal)
+    {
+        writeColorOperand(bitonal->background);
+        writeColorOperand(bitonal->foreground);
+    }
+    else
+        writeSignedInt(static_cast<int>(precision));
+    writeString(parameters);
+    if (!payload.cells.bytes.empty())
+        writeByteRange(reinterpret_cast<const char *>(payload.cells.bytes.data()), payload.cells.bytes.size());
+    if (payload.cells.bytes.size() % 2)
+        writeByte(0);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

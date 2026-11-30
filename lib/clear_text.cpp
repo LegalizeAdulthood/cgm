@@ -1954,6 +1954,59 @@ void ClearTextMetafileWriter::endTileArray()
     flushElement();
 }
 
+void ClearTextMetafileWriter::bitonalTile(const BitonalTile &tile)
+{
+    writeTile(BitonalTileId, tile.payload, 0, &tile);
+}
+
+void ClearTextMetafileWriter::tile(const ColorTile &tile)
+{
+    writeTile(TileId, tile.payload, tile.localColorPrecision, nullptr);
+}
+
+void ClearTextMetafileWriter::writeTile(int id, const TilePayload &payload, std::uint32_t precision, const BitonalTile *bitonal)
+{
+    if (!m_tileArray || m_tilesRemaining == 0)
+        throw std::logic_error("Tile requires an open array with unused positions");
+    const int method = static_cast<int>(payload.compression);
+    const int width = bitonal ? 1 : componentBitWidth(rasterColorLimit(precision));
+    const unsigned components = bitonal || m_modes.color == ColorMode::Indexed
+        ? 1 : static_cast<unsigned>(directColorComponentCount(m_colorModel));
+    validateTilePayload(payload, *m_tileArray, components * static_cast<unsigned>(width), 1);
+    if (bitonal)
+    {
+        const std::uint32_t limit = m_modes.color == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit;
+        validateColorOperand(bitonal->background, limit);
+        validateColorOperand(bitonal->foreground, limit);
+    }
+    const std::string parameters = encodeStructuredDataRecord(payload.parameters);
+
+    startElement(4, id);
+    writeSignedInt(method);
+    writeSignedInt(static_cast<int>(payload.rowPadding));
+    if (bitonal)
+    {
+        writeColorOperand(bitonal->background);
+        writeColorOperand(bitonal->foreground);
+    }
+    else
+        writeUnsignedColorValue(precision);
+    writeQuotedString(parameters);
+    constexpr char digits[] = "0123456789ABCDEF";
+    const std::size_t count = payload.cells.bitCount / 4 + (payload.cells.bitCount % 4 != 0);
+    for (std::size_t offset = 0; offset < count;)
+    {
+        std::string token(1, ' ');
+        for (unsigned i = 0; offset < count && i < 16; ++i, ++offset)
+        {
+            const unsigned shift = offset % 2 == 0 ? 4 : 0;
+            token += digits[(payload.cells.bytes[offset / 2] >> shift) & 15];
+        }
+        writeString(token);
+    }
+    flushElement();
+}
+
 void ClearTextMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

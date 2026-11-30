@@ -570,6 +570,108 @@ static bool validTileArrayAxis(const cgm::TileArrayAxis &axis)
         && std::isfinite(cellSize) && cellSize > 0;
 }
 
+int componentBitWidth(std::uint32_t limit)
+{
+    int width = 0;
+    while (limit)
+    {
+        ++width;
+        limit >>= 1;
+    }
+    return std::max(width, 1);
+}
+
+static bool tileBit(const cgm::TileBitstream &bits, std::size_t position)
+{
+    return ((bits.bytes[position / 8] >> (7 - position % 8)) & 1) != 0;
+}
+
+static bool zeroTileBits(const cgm::TileBitstream &bits, std::size_t start, std::size_t end)
+{
+    for (; start < end; ++start)
+        if (tileBit(bits, start))
+            return false;
+    return true;
+}
+
+static int tileRunPrecision(const cgm::StructuredDataRecord &parameters)
+{
+    if (parameters.members.size() == 1)
+    {
+        const cgm::SdrMember &member = parameters.members.front();
+        if (member.type == cgm::SdrType::Integer && member.values.size() == 1)
+            if (const std::int64_t *width = std::get_if<std::int64_t>(&member.values.front()); width && *width > 0 && *width <= 64)
+                return static_cast<int>(*width);
+    }
+    throw std::invalid_argument("Run length tile requires one integer run count precision");
+}
+
+std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::TileArrayDefinition &array,
+    unsigned colorBits, unsigned alignment)
+{
+    using cgm::TileCompression;
+    const cgm::TileBitstream &bits = payload.cells;
+    if (payload.rowPadding < 0 || payload.rowPadding > INT32_MAX || static_cast<int>(payload.compression) < 0
+        || bits.bytes.size() != bits.bitCount / 8 + (bits.bitCount % 8 != 0)
+        || (bits.bitCount % 8 && (bits.bytes.back() & ((1u << (8 - bits.bitCount % 8)) - 1))))
+        throw std::invalid_argument("Invalid tile compression, row padding, or bitstream size");
+    const int method = static_cast<int>(payload.compression);
+    if (method <= 5 && !payload.parameters.members.empty())
+        throw std::invalid_argument("This tile compression requires an empty parameter record");
+    if (method <= 1)
+    {
+        if (bits.bitCount != 0)
+            throw std::invalid_argument("Null-compressed tiles have no bitstream");
+        return 0;
+    }
+    if (bits.bitCount == 0)
+        throw std::invalid_argument("Expected a nonempty tile bitstream");
+    if (payload.compression != TileCompression::Bitmap && payload.compression != TileCompression::RunLength)
+        return bits.bitCount;
+
+    const std::uint64_t columns = static_cast<std::uint64_t>(array.path.cellsPerTile);
+    const std::uint64_t rows = static_cast<std::uint64_t>(array.line.cellsPerTile);
+    const std::uint64_t multiple = static_cast<std::uint64_t>(payload.rowPadding);
+    const std::uint64_t rowWidth = multiple ? ((columns + multiple - 1) / multiple) * multiple : columns;
+    const std::uint64_t cellCount = rowWidth * rows;
+    std::size_t logical = 0;
+    if (payload.compression == TileCompression::Bitmap)
+    {
+        if (cellCount > bits.bitCount / colorBits)
+            throw std::invalid_argument("Truncated bitmap tile");
+        logical = static_cast<std::size_t>(cellCount * colorBits);
+        if (rowWidth != columns)
+            for (std::uint64_t row = 0; row < rows; ++row)
+                if (!zeroTileBits(bits, static_cast<std::size_t>((row * rowWidth + columns) * colorBits),
+                    static_cast<std::size_t>((row + 1) * rowWidth * colorBits)))
+                    throw std::invalid_argument("Tile row padding must be zero");
+    }
+    else
+    {
+        const unsigned precision = static_cast<unsigned>(tileRunPrecision(payload.parameters));
+        std::uint64_t cells = 0;
+        while (cells < cellCount)
+        {
+            if (bits.bitCount - logical < precision + colorBits)
+                throw std::invalid_argument("Truncated tile run");
+            std::uint64_t length = 0;
+            for (unsigned bit = 0; bit < precision; ++bit)
+                length = (length << 1) | tileBit(bits, logical++);
+            if (length == 0 || length > cellCount - cells)
+                throw std::invalid_argument("Tile run exceeds the array dimensions");
+            const bool zero = zeroTileBits(bits, logical, logical + colorBits);
+            if (rowWidth != columns && !zero && length > columns - std::min(columns, cells % rowWidth))
+                throw std::invalid_argument("Tile run contains nonzero row padding");
+            logical += colorBits;
+            cells += length;
+        }
+    }
+    const std::size_t padding = (alignment - logical % alignment) % alignment;
+    if (bits.bitCount - logical != padding || !zeroTileBits(bits, logical, bits.bitCount))
+        throw std::invalid_argument("Invalid trailing tile padding");
+    return logical;
+}
+
 bool validTileArray(const cgm::TileArrayDefinition &definition)
 {
     const int path = static_cast<int>(definition.pathDirection);

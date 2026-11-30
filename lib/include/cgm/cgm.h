@@ -447,6 +447,37 @@ struct TileArrayDefinition
     TileArrayAxis line;
 };
 
+enum class TileCompression { NullBackground, NullForeground, T6, T4OneDimensional, T4TwoDimensional, Bitmap, RunLength };
+
+struct TileBitstream
+{
+    // Most significant bit first. Low unused bits in the final byte are zero.
+    std::vector<std::uint8_t> bytes;
+    std::size_t bitCount;
+};
+
+struct TilePayload
+{
+    TileCompression compression;
+    std::int64_t rowPadding;
+    StructuredDataRecord parameters;
+    TileBitstream cells;
+};
+
+struct BitonalTile
+{
+    TilePayload payload;
+    ColorValue background;
+    ColorValue foreground;
+};
+
+struct ColorTile
+{
+    TilePayload payload;
+    // Binary uses a bit width. Clear text uses the maximum component value.
+    std::uint32_t localColorPrecision;
+};
+
 class MetafileWriter
 {
 public:
@@ -617,6 +648,8 @@ public:
     virtual void polySymbol(int index, const std::vector<VdcPoint> &positions);
     virtual void beginTileArray(const TileArrayDefinition &definition);
     virtual void endTileArray();
+    virtual void bitonalTile(const BitonalTile &tile);
+    virtual void tile(const ColorTile &tile);
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);

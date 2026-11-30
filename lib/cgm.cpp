@@ -335,6 +335,16 @@ void MetafileWriter::endTileArray()
     throw std::logic_error("endTileArray is not supported");
 }
 
+void MetafileWriter::bitonalTile(const BitonalTile &tile)
+{
+    throw std::logic_error("bitonalTile is not supported");
+}
+
+void MetafileWriter::tile(const ColorTile &tile)
+{
+    throw std::logic_error("tile is not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

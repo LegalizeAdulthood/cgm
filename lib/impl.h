@@ -221,6 +221,9 @@ bool validInterpolationGeometry(const std::vector<std::variant<Operands...>> &ge
 bool positiveVdc(const cgm::NumericOperand &operand);
 cgm::VdcPoint vdcPair(const cgm::NumericOperand &first, const cgm::NumericOperand &second);
 bool validSymbolOrientation(const cgm::VdcPoint &up, const cgm::VdcPoint &base);
+std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::TileArrayDefinition &array,
+    unsigned colorBits, unsigned alignment);
+int componentBitWidth(std::uint32_t limit);
 bool validTileArray(const cgm::TileArrayDefinition &definition);
 std::uint64_t tileArrayCount(const cgm::TileArrayDefinition &definition);
 bool isTileElement(int elementClass, int id);

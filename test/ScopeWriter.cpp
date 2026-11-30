@@ -776,3 +776,51 @@ TEST_CASE("A tile array cannot end until its declared tile count is written", "[
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Bitmap tiles encode zero row padding and the native terminal alignment", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    const cgm::TileArrayDefinition array{cgm::Point<std::int64_t>{0, 0}, cgm::TilePathDirection::Degrees0,
+        cgm::TileLineDirection::Degrees90, {1, 3, 1.0, 0, 3}, {1, 1, 1.0, 0, 1}};
+    out.writer->beginTileArray(array);
+    out.stream.str("");
+
+    out.writer->bitonalTile({{cgm::TileCompression::Bitmap, 4, {}, {{0xa0}, 4}},
+        cgm::ColorIndex{0}, cgm::ColorIndex{1}});
+
+    CHECK(out.stream.str() == (binary ? "\x43\x89\x00\x05\x00\x04\x00\x01\x00\xa0\x00\x00"s
+        : "BitonalTile 5 4 0 1 \"\" A;\n"));
+}
+
+TEST_CASE("Writing the final tile permits the tile array to close", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    const cgm::TileArrayDefinition array{cgm::Point<std::int64_t>{0, 0}, cgm::TilePathDirection::Degrees0,
+        cgm::TileLineDirection::Degrees90, {1, 1, 1.0, 0, 1}, {1, 1, 1.0, 0, 1}};
+    out.writer->beginTileArray(array);
+    out.writer->tile({{cgm::TileCompression::NullBackground, 0, {}, {{}, 0}}, 0});
+
+    CHECK_NOTHROW(out.writer->endTileArray());
+}
+
+TEST_CASE("Opaque compressed tile payloads are emitted byte for byte", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    const cgm::TileArrayDefinition array{cgm::Point<std::int64_t>{0, 0}, cgm::TilePathDirection::Degrees0,
+        cgm::TileLineDirection::Degrees90, {1, 1, 1.0, 0, 1}, {1, 1, 1.0, 0, 1}};
+    out.writer->beginTileArray(array);
+    out.stream.str("");
+
+    out.writer->bitonalTile({{cgm::TileCompression::T6, 0, {}, {{0x12, 0x34, 0x56, 0x78}, 32}},
+        cgm::ColorIndex{0}, cgm::ColorIndex{1}});
+
+    CHECK(out.stream.str() == (binary
+        ? "\x43\x8b\x00\x02\x00\x00\x00\x01\x00\x12\x34\x56\x78\x00"s
+        : "BitonalTile 2 0 0 1 \"\" 12345678;\n"));
+}
