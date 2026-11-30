@@ -63,7 +63,7 @@ enum enum_cgm_fun {
 /* class 0, delimiter elements */
 
 enum cgm_class_0 {
-    No_Op = 0, B_Mf, E_Mf, B_Pic, B_Pic_Body, E_Pic, B_Seg, E_Seg, B_Figure, E_Figure };
+    No_Op = 0, B_Mf, E_Mf, B_Pic, B_Pic_Body, E_Pic, B_Seg, E_Seg, B_Figure, E_Figure, B_ProtRegion = 13, E_ProtRegion };
 
 
 /* class 1, metafile descriptor elements */
@@ -84,7 +84,7 @@ enum cgm_class_2 {
 /* class 3, control elements */
 
 enum cgm_class_3 {
-    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion, TranspCellColor = 20 };
+    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion, ProtRegion = 17, TranspCellColor = 20 };
 
 
 /* class 4, graphical primitives */
@@ -181,7 +181,7 @@ struct SegmentState
     unsigned int seenAttributes = 0;
 };
 
-enum class PrimitiveScope { None, Figure };
+enum class PrimitiveScope { None, Figure, ProtectionRegion };
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
 PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
 int scopeElementVersion(int elementClass, int id);

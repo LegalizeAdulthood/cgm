@@ -494,6 +494,21 @@ void MetafileWriter::transparentCellColor(bool enabled, const ColorValue &color)
     throw std::logic_error("This CGM element is unsupported by the writer");
 }
 
+void MetafileWriter::beginProtectionRegion(int index)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::endProtectionRegion()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::protectionRegionIndicator(int index, ProtectionRegionMode mode)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::beginFigure()
 {
     throw std::logic_error("This CGM element is unsupported by the writer");

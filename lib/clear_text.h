@@ -32,6 +32,9 @@ public:
     void auxiliaryColor(const ColorValue &color) override;
     void transparency(bool enabled) override;
     void transparentCellColor(bool enabled, const ColorValue &color) override;
+    void beginProtectionRegion(int index) override;
+    void endProtectionRegion() override;
+    void protectionRegionIndicator(int index, ProtectionRegionMode mode) override;
     void beginFigure() override;
     void endFigure() override;
     void newRegion() override;

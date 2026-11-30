@@ -633,6 +633,35 @@ void BinaryMetafileWriter::transparentCellColor(bool enabled, const ColorValue &
     flushBuffer();
 }
 
+void BinaryMetafileWriter::beginProtectionRegion(int index)
+{
+    if (index <= 0)
+        throw std::invalid_argument("Protection region index must be positive");
+    startElement(0, B_ProtRegion);
+    writeSignedIndex(index);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::endProtectionRegion()
+{
+    startElement(0, E_ProtRegion);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::protectionRegionIndicator(int index, ProtectionRegionMode mode)
+{
+    const int ordinal = static_cast<int>(mode);
+    if (index <= 0 || ordinal < 1 || ordinal > 3)
+        throw std::invalid_argument("Invalid protection region indicator");
+    startElement(3, ProtRegion);
+    writeSignedIndex(index);
+    writeSignedIndex(ordinal);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);

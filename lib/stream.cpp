@@ -220,8 +220,8 @@ void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
         throw std::logic_error("Element requires a later metafile version");
     if (!allowsPrimitiveScope(m_primitiveScope, elementClass, elementId))
         throw std::logic_error("Element is illegal in the current primitive scope");
-    if (elementClass == 0 && elementId == B_Figure && m_pictureState != PictureState::Body && !m_segments.active)
-        throw std::logic_error("BEGIN FIGURE requires a picture body");
+    if (elementClass == 0 && (elementId == B_Figure || elementId == B_ProtRegion) && m_pictureState != PictureState::Body && !m_segments.active)
+        throw std::logic_error("A primitive scope requires a picture body or open segment");
     if (elementClass == 0 && elementId == B_Seg
         && (!m_metafileOpen || m_segments.active
             || (m_pictureState == PictureState::Outside && m_hasPictures)
@@ -271,7 +271,8 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
 {
     if (m_segments.active)
     {
-        const bool delimiter = elementClass == 0 && (elementId == E_Seg || elementId == B_Figure || elementId == E_Figure || elementId == No_Op);
+        const bool delimiter = elementClass == 0 && (elementId == E_Seg || elementId == B_Figure || elementId == E_Figure
+            || elementId == B_ProtRegion || elementId == E_ProtRegion || elementId == No_Op);
         const bool mode = elementClass == 2 && (elementId == ColSelMode || isSizeSpecificationModeElement(elementId));
         if (!delimiter && !mode && elementClass < 3)
             throw std::logic_error("Element is illegal inside a segment");

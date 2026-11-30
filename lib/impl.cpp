@@ -272,7 +272,7 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
 {
     // These picture descriptors, controls and attributes have metafile defaults.
     return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId)))
-        || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == TranspCellColor))
+        || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == ProtRegion || elementId == TranspCellColor))
         || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags)
         || (elementClass == 6 && elementId == C_Escape)
         || (elementClass == 7 && (elementId == Message || elementId == Ap_Data))
@@ -465,7 +465,8 @@ void validateClipInheritance(cgm::ClipInheritance value)
 
 int scopeElementVersion(int elementClass, int id)
 {
-    if (elementClass == 3 && id == TranspCellColor)
+    if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion))
+        || (elementClass == 0 && (id == B_ProtRegion || id == E_ProtRegion)))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == SegPriExt))
         || (elementClass == 0 && (id == B_Seg || id == E_Seg || id == B_Figure || id == E_Figure))
@@ -484,9 +485,19 @@ static bool figurePrimitive(int id)
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id)
 {
     if (scope == PrimitiveScope::None)
-        return !(elementClass == 0 && id == E_Figure)
+        return !(elementClass == 0 && (id == E_Figure || id == E_ProtRegion))
             && !(elementClass == 3 && id == NewRegion)
             && !(elementClass == 4 && id == ConnectingEdge);
+    if (scope == PrimitiveScope::ProtectionRegion)
+    {
+        if (elementClass == 0)
+            return id == E_ProtRegion || id == No_Op;
+        if (elementClass == 3)
+            return id == vdcIntPrec || id == vdcRPrec || id == NewRegion;
+        if (elementClass == 4)
+            return figurePrimitive(id) && id != ConnectingEdge;
+        return elementClass == 6 || elementClass == 7;
+    }
     if (elementClass == 0)
         return id == E_Figure || id == No_Op;
     if (elementClass == 3)
@@ -502,7 +513,9 @@ PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id
 {
     if (elementClass == 0 && id == B_Figure)
         return PrimitiveScope::Figure;
-    if (elementClass == 0 && id == E_Figure)
+    if (elementClass == 0 && id == B_ProtRegion)
+        return PrimitiveScope::ProtectionRegion;
+    if (elementClass == 0 && (id == E_Figure || id == E_ProtRegion))
         return PrimitiveScope::None;
     return scope;
 }

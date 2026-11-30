@@ -238,3 +238,33 @@ TEST_CASE("Transparency controls retain the colour form even when disabled", "[s
         CHECK(out.stream.str() == (direct ? "AuxColr 2 4 6;\nTransparency Off;\nTranspCellColr Off 2 4 6;\n"
             : "AuxColr 5;\nTransparency Off;\nTranspCellColr Off 5;\n"));
 }
+
+TEST_CASE("Protection regions encode an index and restore the picture body", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->beginProtectionRegion(7);
+    out.writer->newRegion();
+    out.writer->endProtectionRegion();
+    out.writer->protectionRegionIndicator(7, cgm::ProtectionRegionMode::Shield);
+
+    CHECK(out.stream.str() == (binary ? "\x01\xa2\x00\x07\x31\x40\x01\xc0\x32\x24\x00\x07\x00\x03"s
+        : "BegProtRegion 7;\nNewRegion;\nEndProtRegion;\nProtRegion 7 3;\n"));
+}
+
+TEST_CASE("A protection region rejects a nested figure and marker", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.writer->beginProtectionRegion(7);
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->beginFigure(), std::logic_error);
+    CHECK_THROWS_AS(out.writer->polymarker({{1, 2}}), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

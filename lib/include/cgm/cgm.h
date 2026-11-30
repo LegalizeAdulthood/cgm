@@ -70,6 +70,8 @@ enum class SpecificationMode
     Millimetres
 };
 
+enum class ProtectionRegionMode { Off = 1, Clip, Shield };
+
 enum class ClippingMode { Locus, Shape, LocusThenShape };
 
 enum class MessageAction { NoAction, Action };
@@ -349,6 +351,9 @@ public:
     virtual void auxiliaryColor(const ColorValue &color);
     virtual void transparency(bool enabled);
     virtual void transparentCellColor(bool enabled, const ColorValue &color);
+    virtual void beginProtectionRegion(int index);
+    virtual void endProtectionRegion();
+    virtual void protectionRegionIndicator(int index, ProtectionRegionMode mode);
     virtual void beginFigure();
     virtual void endFigure();
     virtual void newRegion();

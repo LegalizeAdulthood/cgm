@@ -441,6 +441,32 @@ void ClearTextMetafileWriter::transparentCellColor(bool enabled, const ColorValu
     flushElement();
 }
 
+void ClearTextMetafileWriter::beginProtectionRegion(int index)
+{
+    if (index <= 0)
+        throw std::invalid_argument("Protection region index must be positive");
+    startElement(0, B_ProtRegion);
+    writeSignedInt(index);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::endProtectionRegion()
+{
+    startElement(0, E_ProtRegion);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::protectionRegionIndicator(int index, ProtectionRegionMode mode)
+{
+    const int ordinal = static_cast<int>(mode);
+    if (index <= 0 || ordinal < 1 || ordinal > 3)
+        throw std::invalid_argument("Invalid protection region indicator");
+    startElement(3, ProtRegion);
+    writeSignedInt(index);
+    writeSignedInt(ordinal);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);
