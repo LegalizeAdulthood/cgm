@@ -127,6 +127,8 @@ private:
     int clearEnumeration(const ClearToken &token, std::initializer_list<std::string_view> names) const;
     int binaryEnumeration(std::int64_t value, int maximum) const;
     const ClearToken &clearSingleOperand(const std::vector<ClearToken> &parameters) const;
+    GeneralizedDrawingPrimitive clearGdp(const std::vector<ClearToken> &parameters) const;
+    GeneralizedDrawingPrimitive binaryGdp(const std::vector<std::uint8_t> &data) const;
     Element clearExternal(int elementClass, int id, const std::vector<ClearToken> &parameters) const;
     Element binaryExternal(int elementClass, int id, const std::vector<std::uint8_t> &data) const;
     std::string clearTrailingString(const std::vector<ClearToken> &parameters, std::size_t position) const;
@@ -149,6 +151,8 @@ private:
     VdcType clearVdcType(const std::vector<ClearToken> &parameters);
     VdcPointList clearPointList(const std::vector<ClearToken> &parameters, std::size_t minimum,
         bool incremental = false) const;
+    VdcPointList clearPointList(const std::vector<ClearToken> &parameters, std::size_t minimum,
+        bool incremental, std::size_t start, std::size_t end) const;
     std::int64_t addDelta(std::int64_t value, std::int64_t delta) const;
     RealVdcCoordinate addDelta(const RealVdcCoordinate &value, const RealVdcCoordinate &delta) const;
     template<typename Coordinate>
@@ -183,7 +187,7 @@ private:
     double binaryFloating(const std::vector<std::uint8_t> &data, std::size_t &position, int width) const;
     template<typename Coordinate, typename ReadCoordinate>
     std::vector<Point<Coordinate>> clearPoints(const std::vector<ClearToken> &parameters,
-        ReadCoordinate readCoordinate, bool incremental) const;
+        ReadCoordinate readCoordinate, bool incremental, std::size_t start, std::size_t end) const;
     RealVdcCoordinate clearRealVdcCoordinate(const ClearToken &token) const;
     std::int64_t clearVdcCoordinate(const ClearToken &token) const;
     MetafileElementList clearElementList(std::string_view names) const;
@@ -197,8 +201,11 @@ private:
     VdcType binaryVdcType(const std::vector<std::uint8_t> &data);
     VdcIntegerPrecision binaryVdcIntegerPrecision(const std::vector<std::uint8_t> &data);
     VdcPointList binaryPointList(const std::vector<std::uint8_t> &data, std::size_t minimum) const;
+    VdcPointList binaryPointList(const std::vector<std::uint8_t> &data, std::size_t minimum,
+        std::size_t start, std::size_t end) const;
+    int binaryVdcWidth() const;
     template<typename Coordinate, typename ReadCoordinate>
-    std::vector<Point<Coordinate>> binaryPoints(std::size_t dataSize,
+    std::vector<Point<Coordinate>> binaryPoints(std::size_t start, std::size_t end,
         int coordinateWidth, std::size_t minimum, ReadCoordinate readCoordinate) const;
     RealVdcCoordinate binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
         std::size_t &position) const;
@@ -613,6 +620,8 @@ std::optional<Element> StreamReader::nextClear()
     if ((m_element->elementClass == 6 && id == C_Escape)
         || (m_element->elementClass == 7 && (id == Message || id == Ap_Data)))
         return clearExternal(m_element->elementClass, id, parameters);
+    if (m_element->elementClass == 4 && id == Gen_D_Prim)
+        return clearGdp(parameters);
     if (m_element->elementClass == 4 && id == Text)
         return clearText(parameters);
     if (m_element->elementClass == 4 && id == Rex_Text)
@@ -706,6 +715,37 @@ std::string StreamReader::clearTrailingString(const std::vector<ClearToken> &par
     if (position != parameters.size())
         fail(ReadErrorKind::Malformed, "Unexpected operands after the string");
     return value;
+}
+
+GeneralizedDrawingPrimitive StreamReader::clearGdp(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::int64_t identifier = clearInteger(clearOperand(parameters, position, false));
+    if (position == parameters.size() || parameters.back().kind != ClearKind::String)
+        fail(ReadErrorKind::Malformed, "Missing generalized primitive data record");
+    std::size_t end = parameters.size() - 1;
+    if (end > position && parameters[end - 1].kind == ClearKind::Comma)
+        --end;
+    VdcPointList points = clearPointList(parameters, 0, false, position, end);
+    return {identifier, std::move(points), clearTrailingString(parameters, end)};
+}
+
+GeneralizedDrawingPrimitive StreamReader::binaryGdp(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t identifier = binaryInteger(data, position, m_integerWidth);
+    const std::int64_t count = binaryInteger(data, position, m_integerWidth);
+    const std::size_t pairSize = static_cast<std::size_t>(2 * (binaryVdcWidth() / 8));
+    const std::size_t remaining = data.size() - position;
+    if (count < 0 || remaining == 0 || static_cast<std::uint64_t>(count) > (remaining - 1) / pairSize)
+        fail(ReadErrorKind::Malformed, "Invalid generalized primitive point count");
+    const std::size_t end = position + static_cast<std::size_t>(count) * pairSize;
+    VdcPointList points = binaryPointList(data, 0, position, end);
+    position = end;
+    std::string record = binaryString(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected data after the generalized primitive record");
+    return {identifier, std::move(points), std::move(record)};
 }
 
 Element StreamReader::clearExternal(int elementClass, int id, const std::vector<ClearToken> &parameters) const
@@ -960,17 +1000,19 @@ Point<Coordinate> StreamReader::applyDelta(const Point<Coordinate> &point, const
 
 template<typename Coordinate, typename ReadCoordinate>
 std::vector<Point<Coordinate>> StreamReader::clearPoints(const std::vector<ClearToken> &parameters,
-    ReadCoordinate readCoordinate, bool incremental) const
+    ReadCoordinate readCoordinate, bool incremental, std::size_t start, std::size_t end) const
 {
     std::vector<Point<Coordinate>> points;
-    std::size_t position = 0;
-    while (position < parameters.size())
+    std::size_t position = start;
+    while (position < end)
     {
         Point<Coordinate> point = clearPoint<Coordinate>(parameters, position, readCoordinate);
         if (incremental && !points.empty())
             point = applyDelta(points.back(), point);
         points.push_back(point);
     }
+    if (position != end)
+        fail(ReadErrorKind::Malformed, "Incomplete clear-text point before the record");
     return points;
 }
 
@@ -1095,16 +1137,22 @@ AppendText StreamReader::clearTextPiece(const std::vector<ClearToken> &parameter
 VdcPointList StreamReader::clearPointList(const std::vector<ClearToken> &parameters,
     std::size_t minimum, bool incremental) const
 {
+    return clearPointList(parameters, minimum, incremental, 0, parameters.size());
+}
+
+VdcPointList StreamReader::clearPointList(const std::vector<ClearToken> &parameters,
+    std::size_t minimum, bool incremental, std::size_t start, std::size_t end) const
+{
     VdcPointList points;
     if (m_vdcType == VdcType::Real)
     {
         points = clearPoints<RealVdcCoordinate>(parameters,
-            [this](const ClearToken &token) { return clearRealVdcCoordinate(token); }, incremental);
+            [this](const ClearToken &token) { return clearRealVdcCoordinate(token); }, incremental, start, end);
     }
     else
     {
         points = clearPoints<std::int64_t>(parameters,
-            [this](const ClearToken &token) { return clearVdcCoordinate(token); }, incremental);
+            [this](const ClearToken &token) { return clearVdcCoordinate(token); }, incremental, start, end);
     }
     if (std::visit([](const auto &values) { return values.size(); }, points) < minimum)
         fail(ReadErrorKind::Malformed, "Too few points in clear-text point list");
@@ -2189,30 +2237,43 @@ VdcIntegerPrecision StreamReader::binaryVdcIntegerPrecision(const std::vector<st
 }
 
 template<typename Coordinate, typename ReadCoordinate>
-std::vector<Point<Coordinate>> StreamReader::binaryPoints(std::size_t dataSize,
+std::vector<Point<Coordinate>> StreamReader::binaryPoints(std::size_t start, std::size_t end,
     int coordinateWidth, std::size_t minimum, ReadCoordinate readCoordinate) const
 {
     const std::size_t pairSize = static_cast<std::size_t>(2 * (coordinateWidth / 8));
+    const std::size_t dataSize = end - start;
     if (dataSize / pairSize < minimum || dataSize % pairSize != 0)
         fail(ReadErrorKind::Malformed, "Invalid binary point list size");
 
     std::vector<Point<Coordinate>> points;
     points.reserve(dataSize / pairSize);
-    std::size_t position = 0;
-    while (position < dataSize)
+    std::size_t position = start;
+    while (position < end)
         points.push_back({readCoordinate(position), readCoordinate(position)});
     return points;
 }
 
+int StreamReader::binaryVdcWidth() const
+{
+    if (m_vdcType == VdcType::Integer)
+        return m_picture.integerWidth;
+    return m_picture.realPrecision.exponentOrWholeWidth + m_picture.realPrecision.fractionWidth;
+}
+
 VdcPointList StreamReader::binaryPointList(const std::vector<std::uint8_t> &data, std::size_t minimum) const
+{
+    return binaryPointList(data, minimum, 0, data.size());
+}
+
+VdcPointList StreamReader::binaryPointList(const std::vector<std::uint8_t> &data, std::size_t minimum,
+    std::size_t start, std::size_t end) const
 {
     if (m_vdcType == VdcType::Real)
     {
-        const int width = m_picture.realPrecision.exponentOrWholeWidth + m_picture.realPrecision.fractionWidth;
-        return binaryPoints<RealVdcCoordinate>(data.size(), width, minimum,
+        return binaryPoints<RealVdcCoordinate>(start, end, binaryVdcWidth(), minimum,
             [this, &data](std::size_t &position) { return binaryRealVdcCoordinate(data, position); });
     }
-    return binaryPoints<std::int64_t>(data.size(), m_picture.integerWidth, minimum,
+    return binaryPoints<std::int64_t>(start, end, m_picture.integerWidth, minimum,
         [this, &data](std::size_t &position) { return binaryInteger(data, position, m_picture.integerWidth); });
 }
 
@@ -2602,6 +2663,8 @@ Element StreamReader::nextBinary()
     if ((m_element->elementClass == 6 && id == C_Escape)
         || (m_element->elementClass == 7 && (id == Message || id == Ap_Data)))
         return binaryExternal(m_element->elementClass, id, data);
+    if (m_element->elementClass == 4 && id == Gen_D_Prim)
+        return binaryGdp(data);
     if (m_element->elementClass == 4 && id == Text)
         return binaryText(data);
     if (m_element->elementClass == 4 && id == Rex_Text)

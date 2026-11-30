@@ -112,3 +112,62 @@ TEST_CASE("Application records can appear in metafile defaults", "[records]")
     CHECK(data.identifier == 3);
     CHECK(data.record.empty());
 }
+
+TEST_CASE("GDP readers retain the point list and the opaque record", "[records]")
+{
+    const bool binary = GENERATE(false, true);
+    const std::string command = binary
+        ? "\x41\x50\xff\xf9\x00\x02\x00\x01\xff\xfe\x00\x03\x00\x04\x03" "x\0y"s
+        : "GDP -7, (1,-2), 3,4, 'x\0y';"s;
+    RecordInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, command, true);
+
+    const cgm::GeneralizedDrawingPrimitive primitive = std::get<cgm::GeneralizedDrawingPrimitive>(*input.reader->next());
+
+    CHECK(primitive.identifier == -7);
+    const std::vector<cgm::Point<std::int64_t>> &points =
+        std::get<std::vector<cgm::Point<std::int64_t>>>(primitive.points);
+    REQUIRE(points.size() == 2);
+    CHECK(points[0].y == -2);
+    CHECK(points[1].x == 3);
+    CHECK(primitive.record == "x\0y"s);
+}
+
+TEST_CASE("Binary GDP rejects invalid counts before reading the opaque record", "[records]")
+{
+    const std::string count = GENERATE("\xff\xff"s, "\x00\x02"s);
+    RecordInput input(cgm::Encoding::Binary, "\x41\x49\xff\xf9"s + count + "\x00\x01\x00\x02\x00\x00"s, true);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("A real VDC generalized primitive round trips its record", "[records]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    writer->vdcType(cgm::VdcType::Real);
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    writer->generalizedDrawingPrimitiveReal(-2, {{0.25, 0.5}}, "\"z\0"s);
+    writer->endPicture();
+    writer->endMetafile();
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 6);
+
+    const cgm::GeneralizedDrawingPrimitive primitive = std::get<cgm::GeneralizedDrawingPrimitive>(*reader->next());
+
+    CHECK(primitive.identifier == -2);
+    CHECK(primitive.record == "\"z\0"s);
+    const std::vector<cgm::RealVdcPoint> &points = std::get<std::vector<cgm::RealVdcPoint>>(primitive.points);
+    REQUIRE(points.size() == 1);
+    if (encoding == cgm::Encoding::Binary)
+        CHECK(std::get<cgm::FixedPointReal>(points.front().x).fraction == 0x40000000);
+    else
+        CHECK(std::get<double>(points.front().x) == 0.25);
+}

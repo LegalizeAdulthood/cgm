@@ -331,6 +331,13 @@ struct PatternTable
     ColorGrid grid;
 };
 
+struct GeneralizedDrawingPrimitive
+{
+    std::int64_t identifier;
+    VdcPointList points;
+    std::string record;
+};
+
 struct EscapeRecord { std::int64_t identifier; std::string record; };
 struct MetafileMessage { MessageAction action; std::string text; };
 struct ApplicationData { std::int64_t identifier; std::string record; };
@@ -350,7 +357,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
-    EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
+    GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {
