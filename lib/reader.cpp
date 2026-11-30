@@ -323,6 +323,13 @@ private:
     BeginProtectionRegion beginProtectionRegion(std::int64_t index);
     EndProtectionRegion endProtectionRegion(bool hasParameters);
     ProtectionRegionIndicator protectionRegion(std::int64_t index, std::int64_t mode) const;
+    BeginTileArray clearTileArray(const std::vector<ClearToken> &parameters);
+    BeginTileArray binaryTileArray(const std::vector<std::uint8_t> &data);
+    BeginTileArray beginTileArray(TileArrayDefinition definition);
+    EndTileArray endTileArray(bool hasParameters);
+    template<typename ReadInteger, typename ReadReal>
+    TileArrayDefinition readTileArray(VdcPoint position, TilePathDirection path, TileLineDirection line,
+        ReadInteger integer, ReadReal real) const;
     Element figureElement(bool hasParameters);
     Element compoundElement(bool hasParameters);
     void validatePlacement();
@@ -350,6 +357,8 @@ private:
     SegmentState m_segments;
     int m_namePrecision = 16;
     ClearTextIntegerRange m_nameRange{-32767, 32767};
+    std::optional<TileArrayDefinition> m_tileArray;
+    std::uint64_t m_tilesRemaining = 0;
     PrimitiveScope m_primitiveScope = PrimitiveScope::None;
     bool m_textOpen = false;
     bool m_hasVersion = false;
@@ -644,6 +653,8 @@ std::optional<Element> StreamReader::nextClear()
         case B_Mf: return beginMetafile(clearString(parameters));
         case E_Mf: return endMetafile(!parameters.empty());
         case B_ProtRegion: return beginProtectionRegion(clearSingleInteger(parameters));
+        case B_TileArray: return clearTileArray(parameters);
+        case E_TileArray: return endTileArray(!parameters.empty());
         case E_ProtRegion: return endProtectionRegion(!parameters.empty());
         case B_Seg: return beginSegment(clearName(clearSingleOperand(parameters)));
         case E_Seg: return endSegment(!parameters.empty());
@@ -3337,6 +3348,74 @@ Element StreamReader::compoundElement(bool hasParameters)
     }
 }
 
+template<typename ReadInteger, typename ReadReal>
+TileArrayDefinition StreamReader::readTileArray(VdcPoint position, TilePathDirection path, TileLineDirection line,
+    ReadInteger integer, ReadReal real) const
+{
+    TileArrayDefinition definition{std::move(position), path, line, {}, {}};
+    definition.path.tiles = integer();
+    definition.line.tiles = integer();
+    definition.path.cellsPerTile = integer();
+    definition.line.cellsPerTile = integer();
+    definition.path.cellSize = real();
+    definition.line.cellSize = real();
+    definition.path.imageOffset = integer();
+    definition.line.imageOffset = integer();
+    definition.path.imageCells = integer();
+    definition.line.imageCells = integer();
+    return definition;
+}
+
+BeginTileArray StreamReader::beginTileArray(TileArrayDefinition definition)
+{
+    if (!validTileArray(definition))
+        fail(ReadErrorKind::Malformed, "Invalid tile array directions, sizes, or image bounds");
+    m_tileArray = definition;
+    m_tilesRemaining = tileArrayCount(definition);
+    m_primitiveScope = PrimitiveScope::TileArray;
+    return {std::move(definition)};
+}
+
+EndTileArray StreamReader::endTileArray(bool hasParameters)
+{
+    if (hasParameters || m_tilesRemaining != 0)
+        fail(ReadErrorKind::Malformed, "END TILE ARRAY has operands or is missing tiles");
+    m_primitiveScope = PrimitiveScope::None;
+    m_tileArray.reset();
+    return {};
+}
+
+BeginTileArray StreamReader::clearTileArray(const std::vector<ClearToken> &parameters)
+{
+    std::size_t position = 0;
+    VdcPoint origin = clearVdcPoint(parameters, position, true);
+    const auto integer = [&] { return clearInteger(clearOperand(parameters, position, true)); };
+    const std::int64_t path = integer();
+    const std::int64_t line = integer();
+    if (path < 0 || path > 270 || path % 90 != 0 || (line != 90 && line != 270))
+        fail(ReadErrorKind::Malformed, "Invalid tile array direction");
+    TileArrayDefinition definition = readTileArray(std::move(origin), static_cast<TilePathDirection>(path / 90),
+        line == 90 ? TileLineDirection::Degrees90 : TileLineDirection::Degrees270,
+        integer, [&] { return clearGeneralReal(clearOperand(parameters, position, true)); });
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected tile array operands");
+    return beginTileArray(std::move(definition));
+}
+
+BeginTileArray StreamReader::binaryTileArray(const std::vector<std::uint8_t> &data)
+{
+    std::size_t position = 0;
+    VdcPoint origin = binaryVdcPoint(data, position);
+    const TilePathDirection path = static_cast<TilePathDirection>(binaryEnumeration(binaryInteger(data, position, 16), 3));
+    const TileLineDirection line = static_cast<TileLineDirection>(binaryEnumeration(binaryInteger(data, position, 16), 1));
+    TileArrayDefinition definition = readTileArray(std::move(origin), path, line,
+        [&] { return binaryInteger(data, position, m_integerWidth); },
+        [&] { return binaryReal(data, position, m_generalRealPrecision); });
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected tile array operands");
+    return beginTileArray(std::move(definition));
+}
+
 Element StreamReader::figureElement(bool hasParameters)
 {
     if (hasParameters)
@@ -3364,6 +3443,10 @@ void StreamReader::validatePlacement()
             fail(ReadErrorKind::Malformed, "Element requires a later metafile version");
         m_requiredMetafileVersion = std::max(scopeVersion, m_requiredMetafileVersion);
     }
+    if (elementClass == 0 && id == B_TileArray && m_segments.active)
+        fail(ReadErrorKind::Malformed, "A tile array cannot appear in a segment");
+    if (isTileElement(elementClass, id) && m_tilesRemaining == 0)
+        fail(ReadErrorKind::Malformed, "Tile exceeds the array's declared count");
     if (!allowsPrimitiveScope(m_primitiveScope, elementClass, id))
         fail(ReadErrorKind::Malformed, "Element is illegal in the current primitive scope");
     if (elementClass == 2 && isVersionTwoPictureDescriptor(id))
@@ -3429,6 +3512,8 @@ void StreamReader::validatePlacement()
         case E_CompoundLine:
         case B_CompoundTextPath:
         case E_CompoundTextPath:
+        case B_TileArray:
+        case E_TileArray:
             valid = m_phase == Phase::PictureBody;
             break;
         }
@@ -4324,7 +4409,11 @@ std::optional<Element> StreamReader::next()
         std::optional<Element> event = m_encoding == Encoding::Binary
             ? std::optional<Element>{nextBinary()} : nextClear();
         if (event && m_element)
+        {
             m_segments.advance(m_element->elementClass, m_element->elementId);
+            if (isTileElement(m_element->elementClass, m_element->elementId))
+                --m_tilesRemaining;
+        }
         return event;
     }
     catch (const ReadError &)
@@ -4369,6 +4458,8 @@ Element StreamReader::nextBinary()
             return endMetafile(!data.empty());
         case B_ProtRegion:
             return beginProtectionRegion(binarySingleInteger(data, m_indexWidth));
+        case B_TileArray: return binaryTileArray(data);
+        case E_TileArray: return endTileArray(!data.empty());
         case E_ProtRegion:
             return endProtectionRegion(!data.empty());
         case B_Seg:

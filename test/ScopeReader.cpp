@@ -945,3 +945,19 @@ TEST_CASE("Symbol positions are decoded without resolving their content", "[scop
     CHECK(positions[1].x == 5);
     CHECK(positions[1].y == 6);
 }
+
+TEST_CASE("Tile array readers preserve the grid metadata", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x02\x7f\x00\x20\x00\x01\x00\x02\x00\x01\x00\x01\x00\x02\x00\x01\x00\x03\x00\x02"
+          "\x00\x01\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x06\x00\x02\x02\x80"s
+        : "BEGTILEARRAY 1,2 90 270 2 1 3 2 1 2 0 0 6 2; ENDTILEARRAY;", 3);
+
+    const cgm::BeginTileArray begin = std::get<cgm::BeginTileArray>(*input.reader->next());
+
+    CHECK(begin.definition.path.tiles == 2);
+    CHECK(begin.definition.path.cellsPerTile == 3);
+    CHECK(begin.definition.lineDirection == cgm::TileLineDirection::Degrees270);
+    CHECK(readFailure(*input.reader).kind == cgm::ReadErrorKind::Malformed);
+}
