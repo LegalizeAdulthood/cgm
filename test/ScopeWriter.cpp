@@ -601,3 +601,25 @@ TEST_CASE("Glyph mapping encodes a multioctet code and the parallel glyph run", 
         "\x00\x12\x00\x03\x03\x01\x02\x00\x13\x00\x01\x00\x00\x01\x01"s
         : "GlyphMap 2 Std94 \"B\" 2 1 \"18 2 3 258 19 1 257\";\n"));
 }
+
+TEST_CASE("Picture directories encode explicitly supplied locations", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 4);
+    out.stream.str("");
+
+    out.writer->pictureDirectory(cgm::DirectoryLocationType::Unsigned16, {{"p", 258, 0}});
+
+    CHECK(out.stream.str() == (binary ? "\x13\x08\x00\x01\x01p\x01\x02\x00\x00"s : "PicDir UI16 \"p\" 258 0;\n"));
+}
+
+TEST_CASE("Maximum VDC extents encode two VDC points", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.stream.str("");
+
+    out.writer->maximumVdcExtent(cgm::Point<std::int64_t>{-1, -2}, cgm::Point<std::int64_t>{3, 4});
+
+    CHECK(out.stream.str() == (binary ? "\x12\x28\xff\xff\xff\xfe\x00\x03\x00\x04"s : "MaxVDCExt -1 -2 3 4;\n"));
+}

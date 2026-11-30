@@ -404,6 +404,15 @@ struct GlyphMapping
     std::vector<GlyphRun> runs;
 };
 
+enum class DirectoryLocationType { Unsigned8, Unsigned16, Unsigned32 };
+
+struct PictureDirectoryEntry
+{
+    std::string identifier;
+    std::uint32_t pictureLocation;
+    std::uint32_t applicationStructureDirectoryLocation;
+};
+
 class MetafileWriter
 {
 public:
@@ -466,6 +475,8 @@ public:
     virtual void maximumColorIndex(int max) = 0;
     virtual void maximumColorIndex(ColorIndex max);
     virtual void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) = 0;
+    virtual void maximumVdcExtent(const VdcPoint &first, const VdcPoint &second);
+    virtual void pictureDirectory(DirectoryLocationType type, const std::vector<PictureDirectoryEntry> &entries);
     virtual void colorCalibration(const ColorCalibration &calibration);
     virtual void colorModel(ColorModel model);
     virtual void colorValueExtent(const std::array<ColorScaleOffset, 3> &components);

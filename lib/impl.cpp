@@ -659,6 +659,32 @@ std::vector<std::uint8_t> glyphCodeBytes(std::string_view number, std::size_t wi
     return std::vector<std::uint8_t>(reversed.rbegin(), reversed.rend());
 }
 
+int directoryLocationWidth(cgm::DirectoryLocationType type)
+{
+    switch (type)
+    {
+    case cgm::DirectoryLocationType::Unsigned8: return 8;
+    case cgm::DirectoryLocationType::Unsigned16: return 16;
+    case cgm::DirectoryLocationType::Unsigned32: return 32;
+    }
+    throw std::invalid_argument("Invalid directory location data type");
+}
+
+std::uint32_t directoryLocationLimit(cgm::DirectoryLocationType type)
+{
+    return static_cast<std::uint32_t>((std::uint64_t{1} << directoryLocationWidth(type)) - 1);
+}
+
+void validatePictureDirectory(cgm::DirectoryLocationType type, const std::vector<cgm::PictureDirectoryEntry> &entries)
+{
+    const std::uint32_t limit = directoryLocationLimit(type);
+    if (entries.empty())
+        throw std::invalid_argument("Picture directory requires at least one entry");
+    for (const cgm::PictureDirectoryEntry &entry : entries)
+        if (entry.pictureLocation > limit || entry.applicationStructureDirectoryLocation > limit)
+            throw std::out_of_range("Picture directory location exceeds the selected width");
+}
+
 bool validColorCalibration(const cgm::ColorCalibration &calibration, cgm::ColorModel model)
 {
     const int selection = static_cast<int>(calibration.selection);
@@ -705,6 +731,8 @@ bool validStrokeReal(int id, const cgm::RealOperand &value)
 
 int scopeElementVersion(int elementClass, int id)
 {
+    if (elementClass == 1 && id == PictureDirectoryId)
+        return 4;
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
         || (elementClass == 1 && id >= ColorModelId && id <= GlyphMappingId)
@@ -712,7 +740,7 @@ int scopeElementVersion(int elementClass, int id)
         || (elementClass == 5 && id >= TextScore && id <= InterpInterior)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;
-    if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == SegPriExt))
+    if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == MaxVdcExt || id == SegPriExt))
         || (elementClass == 0 && (id == B_Seg || id == E_Seg || id == B_Figure || id == E_Figure))
         || (elementClass == 3 && id >= LineClipMode && id <= NewRegion)
         || (elementClass == 4 && id == ConnectingEdge) || (elementClass == 5 && id == PickId)

@@ -254,6 +254,16 @@ void MetafileWriter::maximumColorIndex(ColorIndex max)
     throw std::logic_error("Typed colour operands are unsupported by this writer");
 }
 
+void MetafileWriter::maximumVdcExtent(const VdcPoint &first, const VdcPoint &second)
+{
+    throw std::logic_error("Maximum VDC extent is not supported");
+}
+
+void MetafileWriter::pictureDirectory(DirectoryLocationType type, const std::vector<PictureDirectoryEntry> &entries)
+{
+    throw std::logic_error("Picture directory is not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

@@ -708,6 +708,31 @@ void ClearTextMetafileWriter::colorValueExtent(int redMin, int redMax, int green
         {checkedColorValue(redMax), checkedColorValue(greenMax), checkedColorValue(blueMax)});
 }
 
+void ClearTextMetafileWriter::maximumVdcExtent(const VdcPoint &first, const VdcPoint &second)
+{
+    const std::string firstCorner = formatVdcOperandPoint(first);
+    const std::string secondCorner = formatVdcOperandPoint(second);
+    startElement(1, MaxVdcExt);
+    writeString(firstCorner);
+    writeString(secondCorner);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::pictureDirectory(DirectoryLocationType type, const std::vector<PictureDirectoryEntry> &entries)
+{
+    validatePictureDirectory(type, entries);
+    startElement(1, PictureDirectoryId);
+    constexpr const char *names[]{" UI8", " UI16", " UI32"};
+    writeString(names[static_cast<int>(type)]);
+    for (const PictureDirectoryEntry &entry : entries)
+    {
+        writeQuotedString(entry.identifier);
+        writeUnsignedColorValue(entry.pictureLocation);
+        writeUnsignedColorValue(entry.applicationStructureDirectoryLocation);
+    }
+    flushElement();
+}
+
 void ClearTextMetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     if (!validColorCalibration(calibration, m_colorModel))

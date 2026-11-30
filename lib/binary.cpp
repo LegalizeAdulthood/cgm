@@ -929,6 +929,36 @@ void BinaryMetafileWriter::colorValueExtent(int redMin, int redMax, int greenMin
         {checkedColorValue(redMax), checkedColorValue(greenMax), checkedColorValue(blueMax)});
 }
 
+void BinaryMetafileWriter::maximumVdcExtent(const VdcPoint &first, const VdcPoint &second)
+{
+    const Point<std::uint64_t> firstCorner = encodeVdcOperandPoint(first);
+    const Point<std::uint64_t> secondCorner = encodeVdcOperandPoint(second);
+    startElement(1, MaxVdcExt);
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    writeUnsignedInt(firstCorner.x, width);
+    writeUnsignedInt(firstCorner.y, width);
+    writeUnsignedInt(secondCorner.x, width);
+    writeUnsignedInt(secondCorner.y, width);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::pictureDirectory(DirectoryLocationType type, const std::vector<PictureDirectoryEntry> &entries)
+{
+    validatePictureDirectory(type, entries);
+    startElement(1, PictureDirectoryId);
+    const int width = directoryLocationWidth(type);
+    writeEnumeration(static_cast<int>(type));
+    for (const PictureDirectoryEntry &entry : entries)
+    {
+        writeString(entry.identifier);
+        writeUnsignedInt(entry.pictureLocation, width);
+        writeUnsignedInt(entry.applicationStructureDirectoryLocation, width);
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     if (!validColorCalibration(calibration, m_colorModel))
