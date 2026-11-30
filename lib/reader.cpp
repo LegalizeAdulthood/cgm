@@ -243,6 +243,9 @@ private:
     BeginSegment beginSegment(std::int64_t name);
     EndSegment endSegment(bool hasParameters);
     SegmentPriorityExtent segmentPriorityExtent(std::int64_t minimum, std::int64_t maximum) const;
+    BeginProtectionRegion beginProtectionRegion(std::int64_t index);
+    EndProtectionRegion endProtectionRegion(bool hasParameters);
+    ProtectionRegionIndicator protectionRegion(std::int64_t index, std::int64_t mode) const;
     Element figureElement(bool hasParameters);
     void validatePlacement();
     void requireDescriptor() const;
@@ -553,6 +556,8 @@ std::optional<Element> StreamReader::nextClear()
         {
         case B_Mf: return beginMetafile(clearString(parameters));
         case E_Mf: return endMetafile(!parameters.empty());
+        case B_ProtRegion: return beginProtectionRegion(clearSingleInteger(parameters));
+        case E_ProtRegion: return endProtectionRegion(!parameters.empty());
         case B_Seg: return beginSegment(clearName(clearSingleOperand(parameters)));
         case E_Seg: return endSegment(!parameters.empty());
         case B_Pic: return beginPicture(clearString(parameters));
@@ -680,6 +685,16 @@ std::optional<Element> StreamReader::nextClear()
     {
         if (id == ClipRect)
             return pictureClipRectangle(rectangle(clearPointList(parameters, 2)));
+        if (id == ProtRegion)
+        {
+            std::size_t position = 0;
+            const std::int64_t index = clearInteger(clearOperand(parameters, position, false));
+            clearPointSeparator(parameters, position);
+            const std::int64_t mode = clearInteger(clearOperand(parameters, position, false));
+            if (position != parameters.size())
+                fail(ReadErrorKind::Malformed, "Unexpected protection region operands");
+            return protectionRegion(index, mode);
+        }
         if (id == AuxCol || id == Transp || id == TranspCellColor)
             return clearTransparencyControl(id, parameters);
         if (id == ClipIndic)
@@ -2570,6 +2585,29 @@ SegmentPriorityExtent StreamReader::segmentPriorityExtent(std::int64_t minimum, 
     return {minimum, maximum};
 }
 
+BeginProtectionRegion StreamReader::beginProtectionRegion(std::int64_t index)
+{
+    if (index <= 0)
+        fail(ReadErrorKind::Malformed, "Protection region index must be positive");
+    m_primitiveScope = PrimitiveScope::ProtectionRegion;
+    return {index};
+}
+
+EndProtectionRegion StreamReader::endProtectionRegion(bool hasParameters)
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "END PROTECTION REGION takes no operands");
+    m_primitiveScope = PrimitiveScope::None;
+    return {};
+}
+
+ProtectionRegionIndicator StreamReader::protectionRegion(std::int64_t index, std::int64_t mode) const
+{
+    if (index <= 0 || mode < 1 || mode > 3)
+        fail(ReadErrorKind::Malformed, "Invalid protection region indicator");
+    return {index, static_cast<ProtectionRegionMode>(mode)};
+}
+
 Element StreamReader::figureElement(bool hasParameters)
 {
     if (hasParameters)
@@ -2630,7 +2668,8 @@ void StreamReader::validatePlacement()
         fail(ReadErrorKind::Malformed, "END SEGMENT requires an open segment");
     if (m_segments.active)
     {
-        const bool delimiter = elementClass == 0 && (id == E_Seg || id == B_Figure || id == E_Figure || id == No_Op);
+        const bool delimiter = elementClass == 0 && (id == E_Seg || id == B_Figure || id == E_Figure
+            || id == B_ProtRegion || id == E_ProtRegion || id == No_Op);
         const bool mode = elementClass == 2 && (id == ColSelMode || isSizeSpecificationModeElement(id));
         if (!delimiter && !mode && elementClass < 3)
             fail(ReadErrorKind::Malformed, "Element is illegal inside a segment");
@@ -2656,6 +2695,8 @@ void StreamReader::validatePlacement()
         case E_Pic:
         case B_Figure:
         case E_Figure:
+        case B_ProtRegion:
+        case E_ProtRegion:
             valid = m_phase == Phase::PictureBody;
             break;
         }
@@ -3115,6 +3156,10 @@ Element StreamReader::nextBinary()
             return beginMetafile(binaryString(data));
         case E_Mf:
             return endMetafile(!data.empty());
+        case B_ProtRegion:
+            return beginProtectionRegion(binarySingleInteger(data, m_indexWidth));
+        case E_ProtRegion:
+            return endProtectionRegion(!data.empty());
         case B_Seg:
             return beginSegment(binarySingleInteger(data, m_namePrecision));
         case E_Seg:
@@ -3266,6 +3311,15 @@ Element StreamReader::nextBinary()
     {
         if (id == ClipRect)
             return pictureClipRectangle(rectangle(binaryPointList(data, 2)));
+        if (id == ProtRegion)
+        {
+            std::size_t position = 0;
+            const std::int64_t index = binaryInteger(data, position, m_indexWidth);
+            const std::int64_t mode = binaryInteger(data, position, m_indexWidth);
+            if (position != data.size())
+                fail(ReadErrorKind::Malformed, "Unexpected protection region operands");
+            return protectionRegion(index, mode);
+        }
         if (id == AuxCol || id == Transp || id == TranspCellColor)
             return binaryTransparencyControl(id, data);
         if (id == ClipIndic)

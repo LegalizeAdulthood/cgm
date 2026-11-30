@@ -343,3 +343,56 @@ TEST_CASE("A direct transparent-cell colour round trips when disabled", "[scopes
     CHECK_FALSE(cell.enabled);
     CHECK(std::get<cgm::DirectColor>(cell.color).blue == 6);
 }
+
+TEST_CASE("Protection regions restore the outer state and retain their indicator", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x01\xa2\x00\x07\x31\x40\x01\xc0\x32\x24\x00\x07\x00\x03"s
+        : "BEGPROTREGION 7; NEWREGION; ENDPROTREGION; PROTREGION 7 3;", 3);
+
+    const cgm::BeginProtectionRegion region = std::get<cgm::BeginProtectionRegion>(*input.reader->next());
+    const cgm::Element next = *input.reader->next();
+    const cgm::Element end = *input.reader->next();
+    const cgm::ProtectionRegionIndicator indicator = std::get<cgm::ProtectionRegionIndicator>(*input.reader->next());
+
+    CHECK(region.index == 7);
+    CHECK(std::holds_alternative<cgm::NewRegion>(next));
+    CHECK(std::holds_alternative<cgm::EndProtectionRegion>(end));
+    CHECK(indicator.index == 7);
+    CHECK(indicator.mode == cgm::ProtectionRegionMode::Shield);
+}
+
+TEST_CASE("A figure cannot nest inside a protection region", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x01\xa2\x00\x07\x01\x00"s : "BEGPROTREGION 7; BEGFIGURE;", 3);
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("A protection region round trips its line boundary", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(3);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+
+    writer->beginProtectionRegion(9);
+    writer->polyline({{1, 2}, {3, 4}});
+    writer->endProtectionRegion();
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    CHECK(std::get<cgm::BeginProtectionRegion>(*reader->next()).index == 9);
+    CHECK(std::holds_alternative<cgm::IntegerPolyline>(*reader->next()));
+    CHECK(std::holds_alternative<cgm::EndProtectionRegion>(*reader->next()));
+}
