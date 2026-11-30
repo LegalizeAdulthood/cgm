@@ -153,6 +153,11 @@ public:
     void nonUniformBSpline(const SplineCurve &curve) override;
     void nonUniformRationalBSpline(const SplineCurve &curve, const std::vector<RealOperand> &weights) override;
     void polyBezier(BezierContinuity continuity, const std::vector<VdcPoint> &points) override;
+    void symbolLibraryList(const std::vector<std::string> &libraries) override;
+    void symbolLibraryIndex(int index) override;
+    void symbolColor(const ColorValue &color) override;
+    void symbolSize(SymbolScale scale, const NumericOperand &height, const NumericOperand &width) override;
+    void symbolOrientation(const VdcPoint &up, const VdcPoint &base) override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;

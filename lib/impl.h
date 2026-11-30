@@ -107,7 +107,7 @@ enum cgm_class_5 {
     TPath, TAlign, CSetIndex, AltCSetIndex, FillBIndex, IntStyle, FillColour,
     HatchIndex,  PatIndex, EdBIndex, EType, EdWidth, EdColour, EdVis, FillRef,
     PatTab,  PatSize, ColTab,  AspsFlags, PickId, LCap, LJoin, LTypeCont, LTypeOffset,
-    TextScore, RestrictedTextTypeId, InterpInterior, ECap, EJoin, ETypeCont, ETypeOffset };
+    TextScore, RestrictedTextTypeId, InterpInterior, ECap, EJoin, ETypeCont, ETypeOffset, SymbolLibIndex, SymbolColorId, SymbolSizeId, SymbolOrientationId };
 
 
 /* class 6, escape element */
@@ -218,6 +218,9 @@ bool validInterpolationGeometry(const std::vector<std::variant<Operands...>> &ge
     return (nextX != 0 || nextY != 0) && (nextX != x || nextY != y);
 }
 
+bool positiveVdc(const cgm::NumericOperand &operand);
+cgm::VdcPoint vdcPair(const cgm::NumericOperand &first, const cgm::NumericOperand &second);
+bool validSymbolOrientation(const cgm::VdcPoint &up, const cgm::VdcPoint &base);
 bool validSpline(const cgm::SplineCurve &curve, bool rational, const std::vector<cgm::RealOperand> &weights);
 bool validBezier(cgm::BezierContinuity continuity, std::size_t points);
 bool validConicPoints(std::initializer_list<cgm::VdcPoint> points);

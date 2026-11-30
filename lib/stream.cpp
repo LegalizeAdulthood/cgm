@@ -28,6 +28,7 @@ MetafileStreamWriter::MetafileStreamWriter(int fd)
 
 void MetafileStreamWriter::resetMetafileDefaults()
 {
+    m_symbolLibraryCount = 0;
     m_fontCount = 0;
     m_characterSetCount = 0;
     m_glyphIndices.clear();

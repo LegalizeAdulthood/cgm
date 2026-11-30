@@ -274,7 +274,7 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
     // These picture descriptors, controls and attributes have metafile defaults.
     return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId) || (elementId >= InteriorModeId && elementId <= GeoPatternDef)))
         || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == ProtRegion || elementId == GenTextMode || elementId == MitreLimitId || elementId == TranspCellColor))
-        || (elementClass == 5 && ((elementId >= LBIndex && elementId <= PickId) || isAdvancedStrokeAttribute(elementId) || (elementId >= TextScore && elementId <= InterpInterior)))
+        || (elementClass == 5 && ((elementId >= LBIndex && elementId <= PickId) || isAdvancedStrokeAttribute(elementId) || (elementId >= TextScore && elementId <= SymbolOrientationId)))
         || (elementClass == 6 && elementId == C_Escape)
         || (elementClass == 7 && (elementId == Message || elementId == Ap_Data))
         || (elementClass == 8 && (elementId == InhFilter || elementId == ClipInh));
@@ -515,6 +515,50 @@ bool validInterpolationStages(cgm::InterpolationStyle style, const std::vector<c
         previous = value;
     }
     return !stages.empty();
+}
+
+bool positiveVdc(const cgm::NumericOperand &operand)
+{
+    return std::visit([](auto value) {
+        if constexpr (std::is_same_v<decltype(value), cgm::FixedPointReal>)
+            return value.whole > 0 || (value.whole == 0 && value.fraction != 0);
+        else
+            return std::isfinite(static_cast<double>(value)) && value > 0;
+    }, operand);
+}
+
+cgm::VdcPoint vdcPair(const cgm::NumericOperand &first, const cgm::NumericOperand &second)
+{
+    const std::int64_t *x = std::get_if<std::int64_t>(&first);
+    const std::int64_t *y = std::get_if<std::int64_t>(&second);
+    if (x && y)
+        return cgm::Point<std::int64_t>{*x, *y};
+    if (x || y)
+        throw std::invalid_argument("VDC coordinate types must match");
+    const auto real = [](const cgm::NumericOperand &value) -> cgm::RealOperand {
+        if (const double *number = std::get_if<double>(&value))
+            return *number;
+        return std::get<cgm::FixedPointReal>(value);
+    };
+    return cgm::RealVdcPoint{real(first), real(second)};
+}
+
+bool validSymbolOrientation(const cgm::VdcPoint &up, const cgm::VdcPoint &base)
+{
+    if (up.index() != base.index())
+        return false;
+    const auto vector = [](const cgm::VdcPoint &point) -> cgm::Point<double> {
+        if (const cgm::Point<std::int64_t> *integer = std::get_if<cgm::Point<std::int64_t>>(&point))
+            return {static_cast<double>(integer->x), static_cast<double>(integer->y)};
+        const cgm::RealVdcPoint &real = std::get<cgm::RealVdcPoint>(point);
+        return {realValue(real.x), realValue(real.y)};
+    };
+    const cgm::Point<double> u = vector(up);
+    const cgm::Point<double> b = vector(base);
+    const double us = std::max(std::abs(u.x), std::abs(u.y));
+    const double bs = std::max(std::abs(b.x), std::abs(b.y));
+    return std::isfinite(us) && std::isfinite(bs) && us > 0 && bs > 0
+        && (u.x / us) * (b.y / bs) != (u.y / us) * (b.x / bs);
 }
 
 bool validSpline(const cgm::SplineCurve &curve, bool rational, const std::vector<cgm::RealOperand> &weights)
@@ -781,9 +825,9 @@ int scopeElementVersion(int elementClass, int id)
         return 4;
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
-        || (elementClass == 1 && id >= ColorModelId && id <= GlyphMappingId)
+        || (elementClass == 1 && id >= ColorModelId && id <= SymbolLibraryListId)
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
-        || (elementClass == 5 && id >= TextScore && id <= InterpInterior)
+        || (elementClass == 5 && id >= TextScore && id <= SymbolOrientationId)
         || (elementClass == 4 && id >= HyperbolicArcId && id <= PolyBezierId)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;

@@ -198,8 +198,6 @@ struct PictureScaling
 
 enum class SizeAttribute { LineWidth, MarkerSize, EdgeWidth, Interior };
 
-using NumericOperand = std::variant<std::int64_t, double, FixedPointReal>;
-
 struct SizeSpecification
 {
     SizeAttribute attribute;

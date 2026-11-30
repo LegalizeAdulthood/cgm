@@ -2086,6 +2086,64 @@ void BinaryMetafileWriter::polyBezier(BezierContinuity continuity, const std::ve
     flushBuffer();
 }
 
+void BinaryMetafileWriter::symbolLibraryList(const std::vector<std::string> &libraries)
+{
+    if (libraries.empty())
+        throw std::invalid_argument("A symbol library list must have at least one name");
+    startElement(1, SymbolLibraryListId);
+    for (const std::string &library : libraries)
+        writeString(library);
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_symbolLibraryCount = libraries.size();
+}
+
+void BinaryMetafileWriter::symbolLibraryIndex(int index)
+{
+    if (index <= 0 || static_cast<std::size_t>(index) > m_symbolLibraryCount || index >= signedIntegerLimit(m_indexPrecision))
+        throw std::out_of_range("Symbol library index does not name a declared library");
+    startElement(5, SymbolLibIndex);
+    writeSignedIndex(index);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::symbolColor(const ColorValue &color)
+{
+    writeColorAttribute(SymbolColorId, color);
+}
+
+void BinaryMetafileWriter::symbolSize(SymbolScale scale, const NumericOperand &height, const NumericOperand &width)
+{
+    const int ordinal = static_cast<int>(scale);
+    if (ordinal < 0 || ordinal > 2 || !positiveVdc(height) || !positiveVdc(width))
+        throw std::invalid_argument("Invalid symbol scale or dimensions");
+    const Point<std::uint64_t> encoded = encodeVdcOperandPoint(vdcPair(height, width));
+    startElement(5, SymbolSizeId);
+    writeEnumeration(ordinal);
+    const int precision = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    writeUnsignedInt(encoded.x, precision);
+    writeUnsignedInt(encoded.y, precision);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::symbolOrientation(const VdcPoint &up, const VdcPoint &base)
+{
+    if (!validSymbolOrientation(up, base))
+        throw std::invalid_argument("Symbol orientation requires non-collinear vectors");
+    const Point<std::uint64_t> first = encodeVdcOperandPoint(up);
+    const Point<std::uint64_t> second = encodeVdcOperandPoint(base);
+    startElement(5, SymbolOrientationId);
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    writeUnsignedInt(first.x, width);
+    writeUnsignedInt(first.y, width);
+    writeUnsignedInt(second.x, width);
+    writeUnsignedInt(second.y, width);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

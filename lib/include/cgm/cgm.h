@@ -163,6 +163,8 @@ struct FixedPointReal
 };
 
 using RealOperand = std::variant<double, FixedPointReal>;
+using NumericOperand = std::variant<std::int64_t, double, FixedPointReal>;
+enum class SymbolScale { Height, Width, Both };
 using BundleSize = std::variant<int, double, FixedPointReal>;
 
 // A binary real operand supplied with full double precision.
@@ -585,6 +587,11 @@ public:
     virtual void nonUniformBSpline(const SplineCurve &curve);
     virtual void nonUniformRationalBSpline(const SplineCurve &curve, const std::vector<RealOperand> &weights);
     virtual void polyBezier(BezierContinuity continuity, const std::vector<VdcPoint> &points);
+    virtual void symbolLibraryList(const std::vector<std::string> &libraries);
+    virtual void symbolLibraryIndex(int index);
+    virtual void symbolColor(const ColorValue &color);
+    virtual void symbolSize(SymbolScale scale, const NumericOperand &height, const NumericOperand &width);
+    virtual void symbolOrientation(const VdcPoint &up, const VdcPoint &base);
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);

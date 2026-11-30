@@ -290,6 +290,31 @@ void MetafileWriter::polyBezier(BezierContinuity continuity, const std::vector<V
     throw std::logic_error("polyBezier is not supported");
 }
 
+void MetafileWriter::symbolLibraryList(const std::vector<std::string> &libraries)
+{
+    throw std::logic_error("symbolLibraryList is not supported");
+}
+
+void MetafileWriter::symbolLibraryIndex(int index)
+{
+    throw std::logic_error("symbolLibraryIndex is not supported");
+}
+
+void MetafileWriter::symbolColor(const ColorValue &color)
+{
+    throw std::logic_error("symbolColor is not supported");
+}
+
+void MetafileWriter::symbolSize(SymbolScale scale, const NumericOperand &height, const NumericOperand &width)
+{
+    throw std::logic_error("symbolSize is not supported");
+}
+
+void MetafileWriter::symbolOrientation(const VdcPoint &up, const VdcPoint &base)
+{
+    throw std::logic_error("symbolOrientation is not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

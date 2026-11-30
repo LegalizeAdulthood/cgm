@@ -1841,6 +1841,56 @@ void ClearTextMetafileWriter::polyBezier(BezierContinuity continuity, const std:
     flushElement();
 }
 
+void ClearTextMetafileWriter::symbolLibraryList(const std::vector<std::string> &libraries)
+{
+    if (libraries.empty())
+        throw std::invalid_argument("A symbol library list must have at least one name");
+    startElement(1, SymbolLibraryListId);
+    for (const std::string &library : libraries)
+        writeQuotedString(library);
+    flushElement();
+    m_symbolLibraryCount = libraries.size();
+}
+
+void ClearTextMetafileWriter::symbolLibraryIndex(int index)
+{
+    if (index <= 0 || static_cast<std::size_t>(index) > m_symbolLibraryCount)
+        throw std::out_of_range("Symbol library index does not name a declared library");
+    startElement(5, SymbolLibIndex);
+    writeSignedInt(index);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::symbolColor(const ColorValue &color)
+{
+    writeColorAttribute(SymbolColorId, color);
+}
+
+void ClearTextMetafileWriter::symbolSize(SymbolScale scale, const NumericOperand &height, const NumericOperand &width)
+{
+    const int ordinal = static_cast<int>(scale);
+    if (ordinal < 0 || ordinal > 2 || !positiveVdc(height) || !positiveVdc(width))
+        throw std::invalid_argument("Invalid symbol scale or dimensions");
+    const std::string encoded = formatVdcOperandPoint(vdcPair(height, width));
+    startElement(5, SymbolSizeId);
+    constexpr const char *names[]{" Height", " Width", " Both"};
+    writeString(names[ordinal]);
+    writeString(encoded);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::symbolOrientation(const VdcPoint &up, const VdcPoint &base)
+{
+    if (!validSymbolOrientation(up, base))
+        throw std::invalid_argument("Symbol orientation requires non-collinear vectors");
+    const std::string first = formatVdcOperandPoint(up);
+    const std::string second = formatVdcOperandPoint(base);
+    startElement(5, SymbolOrientationId);
+    writeString(first);
+    writeString(second);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

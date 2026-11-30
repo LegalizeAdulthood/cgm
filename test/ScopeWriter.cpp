@@ -696,3 +696,27 @@ TEST_CASE("Continuous Bezier chains require three points after the first curve",
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Symbol libraries write length-aware fixed names", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.stream.str("");
+
+    out.writer->symbolLibraryList({"A \"B\"", "C"});
+
+    CHECK(out.stream.str() == (binary ? "\x12\xe8\x05" "A \"B\"\x01" "C"s
+        : "SymbolLibList \"A \"\"B\"\"\" \"C\";\n"));
+}
+
+TEST_CASE("Symbol size writes the scale flag and two VDC dimensions", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->symbolSize(cgm::SymbolScale::Both, std::int64_t{3}, std::int64_t{4});
+
+    CHECK(out.stream.str() == (binary ? "\x56\x46\x00\x02\x00\x03\x00\x04"s : "SymbolSize Both 3 4;\n"));
+}
