@@ -62,6 +62,9 @@ public:
 
 private:
     std::vector<ClearToken> tokenizeSdr(std::string_view encoded) const;
+    PictureDirectory clearPictureDirectory(const std::vector<ClearToken> &parameters) const;
+    PictureDirectory binaryPictureDirectory(const std::vector<std::uint8_t> &data) const;
+    std::uint32_t directoryLocation(const ClearToken &token, DirectoryLocationType type) const;
     FontProperties clearFontProperties(const std::vector<ClearToken> &parameters) const;
     FontProperties binaryFontProperties(const std::vector<std::uint8_t> &data) const;
     GlyphMapping clearGlyphMapping(const std::vector<ClearToken> &parameters);
@@ -672,6 +675,10 @@ std::optional<Element> StreamReader::nextClear()
                 {"BASIC7BIT", "BASIC8BIT", "EXTD7BIT", "EXTD8BIT"}));
         }
     }
+    if (m_element->elementClass == 1 && id == MaxVdcExt)
+        return MaximumVdcExtent{rectangle(clearPointList(parameters, 2))};
+    if (m_element->elementClass == 1 && id == PictureDirectoryId)
+        return clearPictureDirectory(parameters);
     if (m_element->elementClass == 1 && id == FontPropertiesId)
         return clearFontProperties(parameters);
     if (m_element->elementClass == 1 && id == GlyphMappingId)
@@ -3740,6 +3747,48 @@ SdrValue StreamReader::clearSdrOperand(SdrType type, const std::vector<ClearToke
     }
 }
 
+std::uint32_t StreamReader::directoryLocation(const ClearToken &token, DirectoryLocationType type) const
+{
+    const std::int64_t value = clearInteger(token);
+    if (value < 0 || static_cast<std::uint64_t>(value) > directoryLocationLimit(type))
+        fail(ReadErrorKind::Malformed, "Picture directory location exceeds the selected type");
+    return static_cast<std::uint32_t>(value);
+}
+
+PictureDirectory StreamReader::clearPictureDirectory(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const DirectoryLocationType type = static_cast<DirectoryLocationType>(
+        clearEnumeration(clearOperand(parameters, position, false), {"UI8", "UI16", "UI32"}));
+    PictureDirectory result{type, DirectoryLocationUnit::Characters, {}};
+    do
+    {
+        clearPointSeparator(parameters, position);
+        std::string identifier = clearQuotedOperand(parameters, position);
+        const std::uint32_t picture = directoryLocation(clearOperand(parameters, position, true), type);
+        const std::uint32_t application = directoryLocation(clearOperand(parameters, position, true), type);
+        result.entries.push_back({std::move(identifier), picture, application});
+    } while (position < parameters.size());
+    return result;
+}
+
+PictureDirectory StreamReader::binaryPictureDirectory(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const DirectoryLocationType type = static_cast<DirectoryLocationType>(
+        binaryEnumeration(binaryInteger(data, position, 16), 2));
+    const int width = directoryLocationWidth(type);
+    PictureDirectory result{type, DirectoryLocationUnit::Octets, {}};
+    do
+    {
+        std::string identifier = binaryString(data, position);
+        const std::uint32_t picture = static_cast<std::uint32_t>(binaryBits(data, position, width));
+        const std::uint32_t application = static_cast<std::uint32_t>(binaryBits(data, position, width));
+        result.entries.push_back({std::move(identifier), picture, application});
+    } while (position < data.size());
+    return result;
+}
+
 FontProperties StreamReader::clearFontProperties(const std::vector<ClearToken> &parameters) const
 {
     FontProperties result;
@@ -4151,6 +4200,10 @@ Element StreamReader::nextBinary()
             return static_cast<CharCodeAnnouncer>(binaryEnumeration(binarySingleInteger(data, 16), 3));
         }
     }
+    if (m_element->elementClass == 1 && id == MaxVdcExt)
+        return MaximumVdcExtent{rectangle(binaryPointList(data, 2))};
+    if (m_element->elementClass == 1 && id == PictureDirectoryId)
+        return binaryPictureDirectory(data);
     if (m_element->elementClass == 1 && id == FontPropertiesId)
         return binaryFontProperties(data);
     if (m_element->elementClass == 1 && id == GlyphMappingId)

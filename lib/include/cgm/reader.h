@@ -165,6 +165,16 @@ struct Polygon
     VdcPointList points;
 };
 
+struct MaximumVdcExtent { VdcRectangle corners; };
+
+enum class DirectoryLocationUnit { Octets, Characters };
+struct PictureDirectory
+{
+    DirectoryLocationType type;
+    DirectoryLocationUnit unit;
+    std::vector<PictureDirectoryEntry> entries;
+};
+
 struct VdcExtent
 {
     VdcRectangle corners;
@@ -516,7 +526,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, DisjointPolyline, PolygonSet, Rectangle, Circle, Ellipse,
-    CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
+    CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, VdcExtent, MaximumVdcExtent, PictureDirectory, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorScaleOffsetExtent, ColorModel, ColorCalibration, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, FontProperties, GlyphMapping, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment, TextScoreType, RestrictedTextType,

@@ -806,3 +806,33 @@ TEST_CASE("Glyph mapping preserves the code and glyph bases of a run", "[scopes]
     CHECK(mapping.runs.front().firstCode == std::vector<std::uint8_t>{1, 2});
     CHECK(mapping.runs.front().firstGlyph == 257);
 }
+
+TEST_CASE("Picture directories preserve locations and leave sequential reading available", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x13\x08\x00\x01\x01p\x01\x02\x00\x00\x00\x62\x01p"s
+        : "PICDIR UI16 'p' 258 0; BEGPIC 'p';", 4, false);
+
+    const cgm::PictureDirectory directory = std::get<cgm::PictureDirectory>(*input.reader->next());
+
+    CHECK(directory.unit == (binary ? cgm::DirectoryLocationUnit::Octets : cgm::DirectoryLocationUnit::Characters));
+    CHECK(directory.type == cgm::DirectoryLocationType::Unsigned16);
+    REQUIRE(directory.entries.size() == 1);
+    CHECK(directory.entries.front().pictureLocation == 258);
+    CHECK(directory.entries.front().applicationStructureDirectoryLocation == 0);
+    CHECK(std::holds_alternative<cgm::BeginPicture>(*input.reader->next()));
+}
+
+TEST_CASE("Maximum VDC extents preserve corners without changing the picture extent", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x12\x28\xff\xff\xff\xfe\x00\x03\x00\x04"s
+        : "MAXVDCEXT -1,-2 3,4;", 2, false);
+
+    const cgm::MaximumVdcExtent extent = std::get<cgm::MaximumVdcExtent>(*input.reader->next());
+
+    const cgm::IntegerVdcRectangle &corners = std::get<cgm::IntegerVdcRectangle>(extent.corners);
+    CHECK(corners[0].x == -1);
+    CHECK(corners[1].y == 4);
+}

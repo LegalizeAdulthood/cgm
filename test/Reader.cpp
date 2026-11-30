@@ -390,7 +390,7 @@ TEST_CASE("The reader requires exactly one version and one element list", "[read
 
 TEST_CASE("The reader reports unsupported versions and commands", "[reader]")
 {
-    const std::string command = GENERATE("MFVERSION 5;"s, "MAXVDCEXT 0 0 32767 32767;"s);
+    const std::string command = GENERATE("MFVERSION 5;"s, "SYMBOLLIBLIST 'library';"s);
     std::istringstream stream(clearBegin + command);
     std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
     REQUIRE(reader->next().has_value());
