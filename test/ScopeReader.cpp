@@ -517,3 +517,25 @@ TEST_CASE("A primitive context round trips at declared name precision", "[scopes
     CHECK(save.name == -80000);
     CHECK(restore.name == -80000);
 }
+
+TEST_CASE("Line cap events preserve endpoint and dash caps", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x54\xa4\x00\x03\x00\x02"s : "LINECAP 3,2;", 3);
+
+    const cgm::StrokeCap cap = std::get<cgm::StrokeCap>(*input.reader->next());
+
+    CHECK(cap.target == cgm::StrokeTarget::Line);
+    CHECK(cap.cap == 3);
+    CHECK(cap.dashCap == 2);
+}
+
+TEST_CASE("Stroke offsets cannot exceed one", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x55\x04\x00\x01\x80\x00"s : "LINETYPEINITOFFSET 1.5;", 3);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

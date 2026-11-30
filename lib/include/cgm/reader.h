@@ -265,6 +265,13 @@ struct CellArray
 struct CharacterExpansion { RealOperand factor; };
 struct CharacterSpacing { RealOperand spacing; };
 
+enum class StrokeTarget { Line, Edge };
+struct StrokeCap { StrokeTarget target; std::int64_t cap; std::int64_t dashCap; };
+struct StrokeJoin { StrokeTarget target; std::int64_t join; };
+struct StrokeContinuation { StrokeTarget target; std::int64_t mode; };
+struct StrokeInitialOffset { StrokeTarget target; RealOperand offset; };
+struct MitreLimit { RealOperand value; };
+
 struct TextAlignment
 {
     HorizAlign horizontal;
@@ -473,6 +480,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
+    StrokeCap, StrokeJoin, StrokeContinuation, StrokeInitialOffset, MitreLimit,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
     SavePrimitiveContext, RestorePrimitiveContext, PickIdentifier, AuxiliaryColor, Transparency, TransparentCellColor, ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,

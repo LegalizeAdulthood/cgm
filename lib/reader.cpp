@@ -145,6 +145,10 @@ private:
     double clearReal(const ClearToken &token) const;
     double clearGeneralReal(const ClearToken &token) const;
     RealOperand binaryGeneralReal(const std::vector<std::uint8_t> &data) const;
+    Element clearStroke(int id, const std::vector<ClearToken> &parameters) const;
+    Element binaryStroke(int id, const std::vector<std::uint8_t> &data) const;
+    Element strokeIndexes(int id, std::int64_t first, std::int64_t second) const;
+    Element strokeReal(int id, RealOperand value) const;
     Element textRealAttribute(int id, RealOperand value) const;
     TextAlignment clearTextAlignment(const std::vector<ClearToken> &parameters) const;
     TextAlignment binaryTextAlignment(const std::vector<std::uint8_t> &data) const;
@@ -656,6 +660,8 @@ std::optional<Element> StreamReader::nextClear()
             return static_cast<TextPrecision>(clearEnumeration(clearSingleOperand(parameters), {"STRING", "CHAR", "STROKE"}));
         if (id == TPath)
             return static_cast<TextPath>(clearEnumeration(clearSingleOperand(parameters), {"RIGHT", "LEFT", "UP", "DOWN"}));
+        if (isAdvancedStrokeAttribute(id))
+            return clearStroke(id, parameters);
         if (id == CExpFac || id == CSpace)
             return textRealAttribute(id, clearGeneralReal(clearSingleOperand(parameters)));
         if (id == TAlign)
@@ -696,6 +702,8 @@ std::optional<Element> StreamReader::nextClear()
             return pictureClipRectangle(rectangle(clearPointList(parameters, 2)));
         if (id == SavePrimCtx || id == RestorePrimCtx)
             return primitiveContext(id, clearName(clearSingleOperand(parameters)));
+        if (id == MitreLimitId)
+            return strokeReal(id, clearGeneralReal(clearSingleOperand(parameters)));
         if (id == GenTextMode)
             return GeneralizedTextPath{static_cast<GeneralizedTextPathMode>(clearEnumeration(
                 clearSingleOperand(parameters), {"OFF", "NONAXIS", "AXIS"}))};
@@ -1463,6 +1471,54 @@ RealOperand StreamReader::binaryGeneralReal(const std::vector<std::uint8_t> &dat
     if (position != data.size())
         fail(ReadErrorKind::Malformed, "Unexpected binary real operands");
     return value;
+}
+
+Element StreamReader::strokeIndexes(int id, std::int64_t first, std::int64_t second) const
+{
+    const StrokeTarget target = id >= ECap ? StrokeTarget::Edge : StrokeTarget::Line;
+    if (id == LCap || id == ECap)
+        return StrokeCap{target, attributeIndex(first, true), attributeIndex(second, true)};
+    if (id == LJoin || id == EJoin)
+        return StrokeJoin{target, attributeIndex(first, true)};
+    return StrokeContinuation{target, attributeIndex(first, true)};
+}
+
+Element StreamReader::strokeReal(int id, RealOperand value) const
+{
+    if (!validStrokeReal(id, value))
+        fail(ReadErrorKind::Malformed, "Stroke real operand is out of range");
+    if (id == MitreLimitId)
+        return MitreLimit{value};
+    return StrokeInitialOffset{id == ETypeOffset ? StrokeTarget::Edge : StrokeTarget::Line, value};
+}
+
+Element StreamReader::clearStroke(int id, const std::vector<ClearToken> &parameters) const
+{
+    if (id == LTypeOffset || id == ETypeOffset)
+        return strokeReal(id, clearGeneralReal(clearSingleOperand(parameters)));
+    if (id != LCap && id != ECap)
+        return strokeIndexes(id, clearSingleInteger(parameters), 0);
+    std::size_t position = 0;
+    const std::int64_t cap = clearInteger(clearOperand(parameters, position, false));
+    clearPointSeparator(parameters, position);
+    const std::int64_t dashCap = clearInteger(clearOperand(parameters, position, false));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected cap operands");
+    return strokeIndexes(id, cap, dashCap);
+}
+
+Element StreamReader::binaryStroke(int id, const std::vector<std::uint8_t> &data) const
+{
+    if (id == LTypeOffset || id == ETypeOffset)
+        return strokeReal(id, binaryGeneralReal(data));
+    if (id != LCap && id != ECap)
+        return strokeIndexes(id, binarySingleInteger(data, m_indexWidth), 0);
+    std::size_t position = 0;
+    const std::int64_t cap = binaryInteger(data, position, m_indexWidth);
+    const std::int64_t dashCap = binaryInteger(data, position, m_indexWidth);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected cap operands");
+    return strokeIndexes(id, cap, dashCap);
 }
 
 Element StreamReader::textRealAttribute(int id, RealOperand value) const
@@ -3341,6 +3397,8 @@ Element StreamReader::nextBinary()
             return static_cast<TextPrecision>(binaryEnumeration(binarySingleInteger(data, 16), 2));
         if (id == TPath)
             return static_cast<TextPath>(binaryEnumeration(binarySingleInteger(data, 16), 3));
+        if (isAdvancedStrokeAttribute(id))
+            return binaryStroke(id, data);
         if (id == CExpFac || id == CSpace)
             return textRealAttribute(id, binaryGeneralReal(data));
         if (id == TAlign)
@@ -3381,6 +3439,8 @@ Element StreamReader::nextBinary()
             return pictureClipRectangle(rectangle(binaryPointList(data, 2)));
         if (id == SavePrimCtx || id == RestorePrimCtx)
             return primitiveContext(id, binarySingleInteger(data, m_namePrecision));
+        if (id == MitreLimitId)
+            return strokeReal(id, binaryGeneralReal(data));
         if (id == GenTextMode)
             return GeneralizedTextPath{static_cast<GeneralizedTextPathMode>(binaryEnumeration(binarySingleInteger(data, 16), 2))};
         if (id == ProtRegion)
