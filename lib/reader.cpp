@@ -247,6 +247,7 @@ private:
     EndProtectionRegion endProtectionRegion(bool hasParameters);
     ProtectionRegionIndicator protectionRegion(std::int64_t index, std::int64_t mode) const;
     Element figureElement(bool hasParameters);
+    Element compoundElement(bool hasParameters);
     void validatePlacement();
     void requireDescriptor() const;
     BeginMetafile beginMetafile(std::string identifier);
@@ -685,6 +686,9 @@ std::optional<Element> StreamReader::nextClear()
     {
         if (id == ClipRect)
             return pictureClipRectangle(rectangle(clearPointList(parameters, 2)));
+        if (id == GenTextMode)
+            return GeneralizedTextPath{static_cast<GeneralizedTextPathMode>(clearEnumeration(
+                clearSingleOperand(parameters), {"OFF", "NONAXIS", "AXIS"}))};
         if (id == ProtRegion)
         {
             std::size_t position = 0;
@@ -724,6 +728,8 @@ std::optional<Element> StreamReader::nextClear()
         || (m_element->elementClass == 3 && id == ::NewRegion)
         || (m_element->elementClass == 4 && id == ::ConnectingEdge))
         return figureElement(!parameters.empty());
+    if (m_element->elementClass == 0 && id >= B_CompoundLine && id <= E_CompoundTextPath)
+        return compoundElement(!parameters.empty());
     if (m_element->elementClass == 8 && id >= CopySeg && id <= ClipInh)
         return clearSegmentControl(id, parameters);
     if (m_element->elementClass == 8 && id >= SegTran && id <= SegPickPri)
@@ -2608,6 +2614,21 @@ ProtectionRegionIndicator StreamReader::protectionRegion(std::int64_t index, std
     return {index, static_cast<ProtectionRegionMode>(mode)};
 }
 
+Element StreamReader::compoundElement(bool hasParameters)
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "Compound path delimiter takes no operands");
+    const int id = m_element->elementId;
+    m_primitiveScope = nextPrimitiveScope(m_primitiveScope, 0, id);
+    switch (id)
+    {
+    case B_CompoundLine: return BeginCompoundLine{};
+    case E_CompoundLine: return EndCompoundLine{};
+    case B_CompoundTextPath: return BeginCompoundTextPath{};
+    default: return EndCompoundTextPath{};
+    }
+}
+
 Element StreamReader::figureElement(bool hasParameters)
 {
     if (hasParameters)
@@ -2668,8 +2689,7 @@ void StreamReader::validatePlacement()
         fail(ReadErrorKind::Malformed, "END SEGMENT requires an open segment");
     if (m_segments.active)
     {
-        const bool delimiter = elementClass == 0 && (id == E_Seg || id == B_Figure || id == E_Figure
-            || id == B_ProtRegion || id == E_ProtRegion || id == No_Op);
+        const bool delimiter = elementClass == 0 && (id == E_Seg || isPrimitiveScopeDelimiter(id) || id == No_Op);
         const bool mode = elementClass == 2 && (id == ColSelMode || isSizeSpecificationModeElement(id));
         if (!delimiter && !mode && elementClass < 3)
             fail(ReadErrorKind::Malformed, "Element is illegal inside a segment");
@@ -2697,6 +2717,10 @@ void StreamReader::validatePlacement()
         case E_Figure:
         case B_ProtRegion:
         case E_ProtRegion:
+        case B_CompoundLine:
+        case E_CompoundLine:
+        case B_CompoundTextPath:
+        case E_CompoundTextPath:
             valid = m_phase == Phase::PictureBody;
             break;
         }
@@ -3311,6 +3335,8 @@ Element StreamReader::nextBinary()
     {
         if (id == ClipRect)
             return pictureClipRectangle(rectangle(binaryPointList(data, 2)));
+        if (id == GenTextMode)
+            return GeneralizedTextPath{static_cast<GeneralizedTextPathMode>(binaryEnumeration(binarySingleInteger(data, 16), 2))};
         if (id == ProtRegion)
         {
             std::size_t position = 0;
@@ -3345,6 +3371,8 @@ Element StreamReader::nextBinary()
         || (m_element->elementClass == 3 && id == ::NewRegion)
         || (m_element->elementClass == 4 && id == ::ConnectingEdge))
         return figureElement(!data.empty());
+    if (m_element->elementClass == 0 && id >= B_CompoundLine && id <= E_CompoundTextPath)
+        return compoundElement(!data.empty());
     if (m_element->elementClass == 8 && id >= CopySeg && id <= ClipInh)
         return binarySegmentControl(id, data);
     if (m_element->elementClass == 8 && id >= SegTran && id <= SegPickPri)

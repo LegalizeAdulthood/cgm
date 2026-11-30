@@ -396,3 +396,64 @@ TEST_CASE("A protection region round trips its line boundary", "[scopes]")
     CHECK(std::holds_alternative<cgm::IntegerPolyline>(*reader->next()));
     CHECK(std::holds_alternative<cgm::EndProtectionRegion>(*reader->next()));
 }
+
+TEST_CASE("Compound path readers restore the enclosing state", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool text = GENERATE(false, true);
+    const std::string command = binary
+        ? (text ? "\x02\x20"s : "\x01\xe0"s) + "\x40\x28\x00\x01\x00\x02\x00\x03\x00\x04"s
+          + (text ? "\x02\x40"s : "\x02\x00"s) + "\x32\x42\x00\x01"s
+        : (text ? "BEGCOMPOTEXTPATH;"s : "BEGCOMPOLINE;"s) + "LINE 1,2 3,4;"
+          + (text ? "ENDCOMPOTEXTPATH;" : "ENDCOMPOLINE;") + "GENTEXTPATHMODE NONAXIS;";
+    ScopeInput input(binary, command, 3);
+
+    const cgm::Element begin = *input.reader->next();
+    const cgm::Element line = *input.reader->next();
+    const cgm::Element end = *input.reader->next();
+    const cgm::GeneralizedTextPath path = std::get<cgm::GeneralizedTextPath>(*input.reader->next());
+
+    CHECK(std::holds_alternative<cgm::BeginCompoundTextPath>(begin) == text);
+    CHECK(std::holds_alternative<cgm::BeginCompoundLine>(begin) == !text);
+    CHECK(std::holds_alternative<cgm::IntegerPolyline>(line));
+    CHECK(std::holds_alternative<cgm::EndCompoundTextPath>(end) == text);
+    CHECK(std::holds_alternative<cgm::EndCompoundLine>(end) == !text);
+    CHECK(path.mode == cgm::GeneralizedTextPathMode::NonTangential);
+}
+
+TEST_CASE("Compound paths reject changes to line attributes", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x01\xe0\x50\x42\x00\x02"s : "BEGCOMPOLINE; LINETYPE 2;", 3);
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("A compound text path round trips before text resumes", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(3);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+
+    writer->beginCompoundTextPath();
+    writer->polyline({{1, 2}, {3, 4}});
+    writer->endCompoundTextPath();
+    writer->text({1, 2}, cgm::TextFlag::Final, "x");
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    CHECK(std::holds_alternative<cgm::BeginCompoundTextPath>(*reader->next()));
+    CHECK(std::holds_alternative<cgm::IntegerPolyline>(*reader->next()));
+    CHECK(std::holds_alternative<cgm::EndCompoundTextPath>(*reader->next()));
+    CHECK(std::get<cgm::TextElement>(*reader->next()).text == "x");
+}

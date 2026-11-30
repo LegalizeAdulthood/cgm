@@ -429,6 +429,12 @@ struct BeginProtectionRegion { std::int64_t index; };
 struct EndProtectionRegion {};
 struct ProtectionRegionIndicator { std::int64_t index; ProtectionRegionMode mode; };
 
+struct BeginCompoundLine {};
+struct EndCompoundLine {};
+struct BeginCompoundTextPath {};
+struct EndCompoundTextPath {};
+struct GeneralizedTextPath { GeneralizedTextPathMode mode; };
+
 struct BeginFigure {};
 struct EndFigure {};
 struct NewRegion {};
@@ -456,7 +462,8 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
     AuxiliaryColor, Transparency, TransparentCellColor, ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
-    CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginProtectionRegion, EndProtectionRegion, ProtectionRegionIndicator, BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
+    CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginProtectionRegion, EndProtectionRegion, ProtectionRegionIndicator, BeginCompoundLine, EndCompoundLine, BeginCompoundTextPath, EndCompoundTextPath, GeneralizedTextPath,
+    BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {
