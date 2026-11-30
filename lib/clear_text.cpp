@@ -1917,6 +1917,43 @@ void ClearTextMetafileWriter::polySymbolIncremental(int index, const Incremental
     writeSymbols(index, incrementalEntries(positions), true);
 }
 
+void ClearTextMetafileWriter::beginTileArray(const TileArrayDefinition &definition)
+{
+    if (!validTileArray(definition))
+        throw std::invalid_argument("Invalid tile array directions, sizes, or image bounds");
+    const TileArrayAxis &path = definition.path;
+    const TileArrayAxis &line = definition.line;
+    const std::array<std::int64_t, 8> integers{path.tiles, line.tiles, path.cellsPerTile, line.cellsPerTile,
+        path.imageOffset, line.imageOffset, path.imageCells, line.imageCells};
+    const std::string position = formatVdcOperandPoint(definition.position);
+    const auto encode = [](const RealOperand &value) {
+        const double *number = std::get_if<double>(&value);
+        return number ? formatReal(*number) : " " + formatFixedPoint(std::get<FixedPointReal>(value));
+    };
+    const std::string pathSize = encode(path.cellSize);
+    const std::string lineSize = encode(line.cellSize);
+
+    startElement(0, B_TileArray);
+    writeString(position);
+    writeSignedInt(90 * static_cast<int>(definition.pathDirection));
+    writeSignedInt(definition.lineDirection == TileLineDirection::Degrees90 ? 90 : 270);
+    for (std::size_t i = 0; i < 4; ++i)
+        writeSignedInt(static_cast<int>(integers[i]));
+    writeString(pathSize);
+    writeString(lineSize);
+    for (std::size_t i = 4; i < integers.size(); ++i)
+        writeSignedInt(static_cast<int>(integers[i]));
+    flushElement();
+    m_tileArray = definition;
+    m_tilesRemaining = tileArrayCount(definition);
+}
+
+void ClearTextMetafileWriter::endTileArray()
+{
+    startElement(0, E_TileArray);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

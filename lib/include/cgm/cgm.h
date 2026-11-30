@@ -426,6 +426,27 @@ struct SplineCurve
 
 enum class BezierContinuity { Discontinuous = 1, Continuous };
 
+enum class TilePathDirection { Degrees0, Degrees90, Degrees180, Degrees270 };
+enum class TileLineDirection { Degrees90, Degrees270 };
+
+struct TileArrayAxis
+{
+    std::int64_t tiles;
+    std::int64_t cellsPerTile;
+    RealOperand cellSize;
+    std::int64_t imageOffset;
+    std::int64_t imageCells;
+};
+
+struct TileArrayDefinition
+{
+    VdcPoint position;
+    TilePathDirection pathDirection;
+    TileLineDirection lineDirection;
+    TileArrayAxis path;
+    TileArrayAxis line;
+};
+
 class MetafileWriter
 {
 public:
@@ -594,6 +615,8 @@ public:
     virtual void symbolOrientation(const VdcPoint &up, const VdcPoint &base);
     virtual void polySymbolIncremental(int index, const IncrementalList<VdcPoint> &positions);
     virtual void polySymbol(int index, const std::vector<VdcPoint> &positions);
+    virtual void beginTileArray(const TileArrayDefinition &definition);
+    virtual void endTileArray();
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);

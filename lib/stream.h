@@ -85,6 +85,8 @@ protected:
     std::set<int> m_pictureContexts;
     std::set<int> m_segmentContexts;
     std::set<int> &contextNames();
+    std::optional<TileArrayDefinition> m_tileArray;
+    std::uint64_t m_tilesRemaining = 0;
     PrimitiveScope m_primitiveScope = PrimitiveScope::None;
     bool m_textOpen = false;
     bool m_metafileOpen = false;

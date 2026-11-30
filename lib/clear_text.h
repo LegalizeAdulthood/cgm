@@ -171,6 +171,8 @@ public:
     void symbolOrientation(const VdcPoint &up, const VdcPoint &base) override;
     void polySymbolIncremental(int index, const IncrementalList<VdcPoint> &positions) override;
     void polySymbol(int index, const std::vector<VdcPoint> &positions) override;
+    void beginTileArray(const TileArrayDefinition &definition) override;
+    void endTileArray() override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;

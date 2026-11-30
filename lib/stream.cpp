@@ -242,6 +242,12 @@ void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
     if (scopeVersion > 1 && m_metafileVersion < scopeVersion
         && (m_hasVersion || !m_metafileOpen || (elementClass != 1 && !m_defaultsOutput)))
         throw std::logic_error("Element requires a later metafile version");
+    if (elementClass == 0 && elementId == B_TileArray && (m_pictureState != PictureState::Body || m_segments.active))
+        throw std::logic_error("A tile array requires a picture body outside segments");
+    if (elementClass == 0 && elementId == E_TileArray && m_tilesRemaining != 0)
+        throw std::logic_error("Tile array is missing tiles");
+    if (isTileElement(elementClass, elementId) && m_tilesRemaining == 0)
+        throw std::logic_error("Tile exceeds the array's declared count");
     if (!allowsPrimitiveScope(m_primitiveScope, elementClass, elementId))
         throw std::logic_error("Element is illegal in the current primitive scope");
     if (elementClass == 0 && isPrimitiveScopeDelimiter(elementId) && m_pictureState != PictureState::Body && !m_segments.active)
@@ -346,6 +352,10 @@ void MetafileStreamWriter::recordElement()
 {
     if (m_elementClass == 1 && m_elementId == CVExtent)
         m_hasColorExtent = true;
+    if (isTileElement(m_elementClass, m_elementId))
+        --m_tilesRemaining;
+    if (m_elementClass == 0 && m_elementId == E_TileArray)
+        m_tileArray.reset();
     m_primitiveScope = nextPrimitiveScope(m_primitiveScope, m_elementClass, m_elementId);
     m_segments.advance(m_elementClass, m_elementId);
     if (m_elementClass == 1 || m_defaultsOutput)

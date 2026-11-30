@@ -2164,6 +2164,50 @@ void BinaryMetafileWriter::polySymbol(int index, const std::vector<VdcPoint> &po
     flushBuffer();
 }
 
+void BinaryMetafileWriter::beginTileArray(const TileArrayDefinition &definition)
+{
+    if (!validTileArray(definition))
+        throw std::invalid_argument("Invalid tile array directions, sizes, or image bounds");
+    const TileArrayAxis &path = definition.path;
+    const TileArrayAxis &line = definition.line;
+    const std::array<std::int64_t, 8> integers{path.tiles, line.tiles, path.cellsPerTile, line.cellsPerTile,
+        path.imageOffset, line.imageOffset, path.imageCells, line.imageCells};
+    for (std::int64_t number : integers)
+        if (number >= signedIntegerLimit(m_intPrecision))
+            throw std::out_of_range("Tile array geometry exceeds integer precision");
+    const Point<std::uint64_t> position = encodeVdcOperandPoint(definition.position);
+    const auto encode = [this](const RealOperand &value) {
+        const double *number = std::get_if<double>(&value);
+        return number ? encodeReal(*number) : encodeFixedPoint(std::get<FixedPointReal>(value));
+    };
+    const std::uint64_t pathSize = encode(path.cellSize);
+    const std::uint64_t lineSize = encode(line.cellSize);
+
+    startElement(0, B_TileArray);
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    writeUnsignedInt(position.x, width);
+    writeUnsignedInt(position.y, width);
+    writeEnumeration(static_cast<int>(definition.pathDirection));
+    writeEnumeration(static_cast<int>(definition.lineDirection));
+    for (std::size_t i = 0; i < 4; ++i)
+        writeSignedInt(static_cast<int>(integers[i]));
+    writeUnsignedInt(pathSize, m_realWidth);
+    writeUnsignedInt(lineSize, m_realWidth);
+    for (std::size_t i = 4; i < integers.size(); ++i)
+        writeSignedInt(static_cast<int>(integers[i]));
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_tileArray = definition;
+    m_tilesRemaining = tileArrayCount(definition);
+}
+
+void BinaryMetafileWriter::endTileArray()
+{
+    startElement(0, E_TileArray);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

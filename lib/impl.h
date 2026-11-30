@@ -66,7 +66,7 @@ enum enum_cgm_fun {
 
 enum cgm_class_0 {
     No_Op = 0, B_Mf, E_Mf, B_Pic, B_Pic_Body, E_Pic, B_Seg, E_Seg, B_Figure, E_Figure, B_ProtRegion = 13, E_ProtRegion,
-    B_CompoundLine, E_CompoundLine, B_CompoundTextPath, E_CompoundTextPath };
+    B_CompoundLine, E_CompoundLine, B_CompoundTextPath, E_CompoundTextPath, B_TileArray, E_TileArray };
 
 
 /* class 1, metafile descriptor elements */
@@ -96,7 +96,7 @@ enum cgm_class_4 {
     PolyLine = 1, Dis_Poly, PolyMarker, Text, Rex_Text, App_Text, C_Polygon, 
     Poly_Set, Cell_Array, Gen_D_Prim, C_Rectangle, Cgm_Circle, Circ_3, 
     Circ_3_Close, Circ_Centre, Circ_C_Close, C_Ellipse, Ellip_Arc,
-    El_Arc_Close, Circ_C_Reversed, ConnectingEdge, HyperbolicArcId, ParabolicArcId, NubId, NurbId, PolyBezierId, PolySymbolId };
+    El_Arc_Close, Circ_C_Reversed, ConnectingEdge, HyperbolicArcId, ParabolicArcId, NubId, NurbId, PolyBezierId, PolySymbolId, BitonalTileId, TileId };
 
 
 /* class 5, attribute elements */
@@ -185,7 +185,7 @@ struct SegmentState
     unsigned int seenAttributes = 0;
 };
 
-enum class PrimitiveScope { None, Figure, ProtectionRegion, CompoundLine, CompoundTextPath };
+enum class PrimitiveScope { None, Figure, ProtectionRegion, CompoundLine, CompoundTextPath, TileArray };
 bool isPrimitiveScopeDelimiter(int id);
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
 PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
@@ -221,6 +221,9 @@ bool validInterpolationGeometry(const std::vector<std::variant<Operands...>> &ge
 bool positiveVdc(const cgm::NumericOperand &operand);
 cgm::VdcPoint vdcPair(const cgm::NumericOperand &first, const cgm::NumericOperand &second);
 bool validSymbolOrientation(const cgm::VdcPoint &up, const cgm::VdcPoint &base);
+bool validTileArray(const cgm::TileArrayDefinition &definition);
+std::uint64_t tileArrayCount(const cgm::TileArrayDefinition &definition);
+bool isTileElement(int elementClass, int id);
 bool validSpline(const cgm::SplineCurve &curve, bool rational, const std::vector<cgm::RealOperand> &weights);
 bool validBezier(cgm::BezierContinuity continuity, std::size_t points);
 bool validConicPoints(std::initializer_list<cgm::VdcPoint> points);

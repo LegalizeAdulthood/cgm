@@ -744,3 +744,35 @@ TEST_CASE("Incremental symbols keep their first point and relative deltas", "[sc
 
     CHECK(out.stream.str() == "IncrSymbol 7 3 4 2 -1;\n");
 }
+
+TEST_CASE("Tile array metadata keeps path and line operands in wire order", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+    const cgm::TileArrayDefinition tile{cgm::Point<std::int64_t>{1, 2}, cgm::TilePathDirection::Degrees90,
+        cgm::TileLineDirection::Degrees270, {2, 3, 1.0, 0, 6}, {1, 2, 2.0, 0, 2}};
+
+    out.writer->beginTileArray(tile);
+
+    CHECK(out.stream.str() == (binary
+        ? "\x02\x7f\x00\x20\x00\x01\x00\x02\x00\x01\x00\x01\x00\x02\x00\x01\x00\x03\x00\x02"
+          "\x00\x01\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x06\x00\x02"s
+        : "BegTileArray 1 2 90 270 2 1 3 2 1 2 0 0 6 2;\n"));
+}
+
+TEST_CASE("A tile array cannot end until its declared tile count is written", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    const cgm::TileArrayDefinition tile{cgm::Point<std::int64_t>{0, 0}, cgm::TilePathDirection::Degrees0,
+        cgm::TileLineDirection::Degrees90, {1, 1, 1.0, 0, 1}, {1, 1, 1.0, 0, 1}};
+    out.writer->beginTileArray(tile);
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->endTileArray(), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

@@ -325,6 +325,16 @@ void MetafileWriter::polySymbol(int index, const std::vector<VdcPoint> &position
     throw std::logic_error("polySymbol is not supported");
 }
 
+void MetafileWriter::beginTileArray(const TileArrayDefinition &definition)
+{
+    throw std::logic_error("beginTileArray is not supported");
+}
+
+void MetafileWriter::endTileArray()
+{
+    throw std::logic_error("endTileArray is not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

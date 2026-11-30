@@ -561,6 +561,33 @@ bool validSymbolOrientation(const cgm::VdcPoint &up, const cgm::VdcPoint &base)
         && (u.x / us) * (b.y / bs) != (u.y / us) * (b.x / bs);
 }
 
+static bool validTileArrayAxis(const cgm::TileArrayAxis &axis)
+{
+    const double cellSize = realValue(axis.cellSize);
+    return axis.tiles > 0 && axis.tiles <= INT32_MAX && axis.cellsPerTile > 0 && axis.cellsPerTile <= INT32_MAX
+        && axis.imageOffset >= 0 && axis.imageOffset <= INT32_MAX && axis.imageCells > 0 && axis.imageCells <= INT32_MAX
+        && axis.imageOffset + axis.imageCells <= axis.tiles * axis.cellsPerTile
+        && std::isfinite(cellSize) && cellSize > 0;
+}
+
+bool validTileArray(const cgm::TileArrayDefinition &definition)
+{
+    const int path = static_cast<int>(definition.pathDirection);
+    const int line = static_cast<int>(definition.lineDirection);
+    return path >= 0 && path <= 3 && line >= 0 && line <= 1
+        && validTileArrayAxis(definition.path) && validTileArrayAxis(definition.line);
+}
+
+std::uint64_t tileArrayCount(const cgm::TileArrayDefinition &definition)
+{
+    return static_cast<std::uint64_t>(definition.path.tiles) * static_cast<std::uint64_t>(definition.line.tiles);
+}
+
+bool isTileElement(int elementClass, int id)
+{
+    return elementClass == 4 && (id == BitonalTileId || id == TileId);
+}
+
 bool validSpline(const cgm::SplineCurve &curve, bool rational, const std::vector<cgm::RealOperand> &weights)
 {
     const std::size_t count = curve.controlPoints.size();
@@ -828,8 +855,8 @@ int scopeElementVersion(int elementClass, int id)
         || (elementClass == 1 && id >= ColorModelId && id <= SymbolLibraryListId)
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
         || (elementClass == 5 && id >= TextScore && id <= SymbolOrientationId)
-        || (elementClass == 4 && id >= HyperbolicArcId && id <= PolySymbolId)
-        || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
+        || (elementClass == 4 && id >= HyperbolicArcId && id <= TileId)
+        || (elementClass == 0 && id >= B_ProtRegion && id <= E_TileArray))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == MaxVdcExt || id == SegPriExt))
         || (elementClass == 0 && (id == B_Seg || id == E_Seg || id == B_Figure || id == E_Figure))
@@ -848,7 +875,7 @@ static bool figurePrimitive(int id)
 
 bool isPrimitiveScopeDelimiter(int id)
 {
-    return id == B_Figure || id == E_Figure || (id >= B_ProtRegion && id <= E_CompoundTextPath);
+    return id == B_Figure || id == E_Figure || (id >= B_ProtRegion && id <= E_TileArray);
 }
 
 static bool compoundPrimitive(int id)
@@ -860,9 +887,13 @@ static bool compoundPrimitive(int id)
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id)
 {
     if (scope == PrimitiveScope::None)
-        return !(elementClass == 0 && (id == E_Figure || id == E_ProtRegion || id == E_CompoundLine || id == E_CompoundTextPath))
+        return !(elementClass == 0 && (id == E_Figure || id == E_ProtRegion || id == E_CompoundLine || id == E_CompoundTextPath || id == E_TileArray))
+            && !isTileElement(elementClass, id)
             && !(elementClass == 3 && id == NewRegion)
             && !(elementClass == 4 && id == ConnectingEdge);
+    if (scope == PrimitiveScope::TileArray)
+        return (elementClass == 0 && (id == No_Op || id == E_TileArray))
+            || isTileElement(elementClass, id) || elementClass == 6 || elementClass == 7;
     if (scope == PrimitiveScope::CompoundLine || scope == PrimitiveScope::CompoundTextPath)
     {
         if (elementClass == 0)
@@ -904,6 +935,8 @@ PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id
         return PrimitiveScope::CompoundLine;
     if (elementClass == 0 && id == B_CompoundTextPath)
         return PrimitiveScope::CompoundTextPath;
+    if (elementClass == 0 && id == B_TileArray)
+        return PrimitiveScope::TileArray;
     if (elementClass == 0 && isPrimitiveScopeDelimiter(id))
         return PrimitiveScope::None;
     return scope;
