@@ -84,7 +84,7 @@ enum cgm_class_2 {
 /* class 3, control elements */
 
 enum cgm_class_3 {
-    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion };
+    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion, TranspCellColor = 20 };
 
 
 /* class 4, graphical primitives */

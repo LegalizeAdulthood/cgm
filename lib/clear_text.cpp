@@ -417,6 +417,30 @@ void ClearTextMetafileWriter::edgeClippingMode(ClippingMode mode)
     writeClippingMode(EdgeClipMode, mode);
 }
 
+void ClearTextMetafileWriter::auxiliaryColor(const ColorValue &color)
+{
+    validateColorOperand(color, m_modes.color == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit);
+    startElement(3, AuxCol);
+    writeColorOperand(color);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::transparency(bool enabled)
+{
+    startElement(3, Transp);
+    writeString(enabled ? " On" : " Off");
+    flushElement();
+}
+
+void ClearTextMetafileWriter::transparentCellColor(bool enabled, const ColorValue &color)
+{
+    validateColorOperand(color, m_modes.color == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit);
+    startElement(3, TranspCellColor);
+    writeString(enabled ? " On" : " Off");
+    writeColorOperand(color);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);

@@ -479,6 +479,21 @@ void MetafileWriter::edgeClippingMode(ClippingMode mode)
     throw std::logic_error("This CGM element is unsupported by the writer");
 }
 
+void MetafileWriter::auxiliaryColor(const ColorValue &color)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::transparency(bool enabled)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::transparentCellColor(bool enabled, const ColorValue &color)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::beginFigure()
 {
     throw std::logic_error("This CGM element is unsupported by the writer");

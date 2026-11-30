@@ -346,6 +346,9 @@ public:
     virtual void lineClippingMode(ClippingMode mode);
     virtual void markerClippingMode(ClippingMode mode);
     virtual void edgeClippingMode(ClippingMode mode);
+    virtual void auxiliaryColor(const ColorValue &color);
+    virtual void transparency(bool enabled);
+    virtual void transparentCellColor(bool enabled, const ColorValue &color);
     virtual void beginFigure();
     virtual void endFigure();
     virtual void newRegion();

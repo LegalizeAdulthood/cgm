@@ -214,3 +214,27 @@ TEST_CASE("Clipping mode controls are out of place in the picture descriptor", "
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Transparency controls retain the colour form even when disabled", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool direct = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.writer->beginPicture("p");
+    out.writer->colorSelectionMode(direct ? cgm::ColorMode::Direct : cgm::ColorMode::Indexed);
+    out.writer->beginPictureBody();
+    out.stream.str("");
+    const cgm::ColorValue color = direct ? cgm::ColorValue{cgm::DirectColor{2, 4, 6}} : cgm::ColorValue{cgm::ColorIndex{5}};
+
+    out.writer->auxiliaryColor(color);
+    out.writer->transparency(false);
+    out.writer->transparentCellColor(false, color);
+
+    if (binary)
+        CHECK(out.stream.str() == (direct
+            ? "\x30\x63\x02\x04\x06\x00\x30\x82\x00\x00\x32\x85\x00\x00\x02\x04\x06\x00"s
+            : "\x30\x61\x05\x00\x30\x82\x00\x00\x32\x83\x00\x00\x05\x00"s));
+    else
+        CHECK(out.stream.str() == (direct ? "AuxColr 2 4 6;\nTransparency Off;\nTranspCellColr Off 2 4 6;\n"
+            : "AuxColr 5;\nTransparency Off;\nTranspCellColr Off 5;\n"));
+}

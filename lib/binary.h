@@ -30,6 +30,9 @@ public:
     void lineClippingMode(ClippingMode mode) override;
     void markerClippingMode(ClippingMode mode) override;
     void edgeClippingMode(ClippingMode mode) override;
+    void auxiliaryColor(const ColorValue &color) override;
+    void transparency(bool enabled) override;
+    void transparentCellColor(bool enabled, const ColorValue &color) override;
     void beginFigure() override;
     void endFigure() override;
     void newRegion() override;

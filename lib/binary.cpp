@@ -606,6 +606,33 @@ void BinaryMetafileWriter::edgeClippingMode(ClippingMode mode)
     writeClippingMode(EdgeClipMode, mode);
 }
 
+void BinaryMetafileWriter::auxiliaryColor(const ColorValue &color)
+{
+    validateColorOperand(color, m_modes.color == ColorMode::Indexed ? colorIndexLimit() : colorComponentLimit());
+    startElement(3, AuxCol);
+    writeColorOperand(color);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::transparency(bool enabled)
+{
+    startElement(3, Transp);
+    writeEnumeration(enabled ? 1 : 0);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::transparentCellColor(bool enabled, const ColorValue &color)
+{
+    validateColorOperand(color, m_modes.color == ColorMode::Indexed ? colorIndexLimit() : colorComponentLimit());
+    startElement(3, TranspCellColor);
+    writeEnumeration(enabled ? 1 : 0);
+    writeColorOperand(color);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);

@@ -309,6 +309,8 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
         if (!bodyMode)
             throw std::logic_error("Picture descriptor element is out of place");
     }
+    if (elementClass == 3 && elementId == TranspCellColor && m_pictureState == PictureState::Descriptor)
+        return;
     if (elementClass >= 3 && elementClass <= 5 && m_pictureState != PictureState::Body)
         throw std::logic_error("CGM element requires a picture body");
 }
