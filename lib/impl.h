@@ -77,7 +77,7 @@ enum cgm_class_1 {
 
 enum cgm_class_2 {
     ScalMode = 1, ColSelMode, LWidSpecMode, MarkSizSpecMode, EdWidSpecMode, 
-    vdcExtent, BackCol };
+    vdcExtent, BackCol, DevVP, DevVPMode, DevVPMap };
 
 
 /* class 3, control elements */
@@ -162,6 +162,10 @@ void validateDisjointPointCount(std::size_t count);
 const char *polygonEdgeName(cgm::PolygonEdge edge);
 void validatePolygonVertexCount(std::size_t count);
 void validateMessageAction(cgm::MessageAction action);
+bool isVersionTwoPictureDescriptor(int elementId);
+const char *viewportModeName(cgm::DeviceViewportMode mode);
+const char *viewportHorizontalName(cgm::ViewportHorizontalAlignment horizontal);
+const char *viewportVerticalName(cgm::ViewportVerticalAlignment vertical);
 bool allowsTextContinuation(int elementClass, int elementId);
 void validateTextFlag(cgm::TextFlag flag);
 bool equalVdc(const cgm::RealVdcCoordinate &a, const cgm::RealVdcCoordinate &b);

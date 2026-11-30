@@ -104,6 +104,12 @@ void MetafileStreamWriter::requireVdcType(VdcType type) const
         throw std::logic_error("Coordinate type conflicts with VDC TYPE");
 }
 
+void MetafileStreamWriter::requireViewportReal(bool real) const
+{
+    if (real != (m_modes.viewport == DeviceViewportMode::Fraction))
+        throw std::logic_error("Coordinate type conflicts with DEVICE VIEWPORT SPECIFICATION MODE");
+}
+
 int MetafileStreamWriter::integerVdcSize(double value)
 {
     if (!(value >= std::numeric_limits<int>::min() && value <= std::numeric_limits<int>::max())
@@ -156,10 +162,10 @@ int MetafileStreamWriter::validateElementList(const std::vector<MetafileElementE
     return required;
 }
 
-void MetafileStreamWriter::validateElementListVersion(int version) const
+void MetafileStreamWriter::validateMetafileVersion(int version) const
 {
-    if (m_requiredElementListVersion > 1 && version < m_requiredElementListVersion)
-        throw std::invalid_argument("Element list requires a later CGM metafile version");
+    if (m_requiredMetafileVersion > 1 && version < m_requiredMetafileVersion)
+        throw std::invalid_argument("Metafile descriptors require a later CGM version");
 }
 
 std::string MetafileStreamWriter::captureDefaults(const std::function<void(MetafileWriter &)> &write)
@@ -169,6 +175,7 @@ std::string MetafileStreamWriter::captureDefaults(const std::function<void(Metaf
         throw std::logic_error("Metafile defaults require the metafile descriptor");
 
     const PictureModes previous = m_modes;
+    const int previousRequiredVersion = m_requiredMetafileVersion;
     std::string payload;
     m_defaultsOutput = &payload;
     resetPictureModes();
@@ -184,6 +191,7 @@ std::string MetafileStreamWriter::captureDefaults(const std::function<void(Metaf
         m_defaultsOutput = nullptr;
         m_outputIndex = 0;
         m_modes = previous;
+        m_requiredMetafileVersion = previousRequiredVersion;
         throw;
     }
     m_defaultsOutput = nullptr;
@@ -194,6 +202,8 @@ std::string MetafileStreamWriter::captureDefaults(const std::function<void(Metaf
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();
+    if (elementClass == 2 && isVersionTwoPictureDescriptor(elementId) && (m_hasVersion || !m_metafileOpen) && m_metafileVersion < 2)
+        throw std::logic_error("Picture descriptor requires metafile version 2 or later");
     if (elementClass == 4 && elementId == Circ_C_Reversed && m_metafileVersion < 2)
         throw std::logic_error("CIRCULAR ARC CENTRE REVERSED requires metafile version 2 or later");
     if (elementClass == 4 && elementId == App_Text && !m_textOpen)
@@ -268,12 +278,14 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
 
 void MetafileStreamWriter::recordElement()
 {
+    if (m_elementClass == 2 && isVersionTwoPictureDescriptor(m_elementId))
+        m_requiredMetafileVersion = std::max(2, m_requiredMetafileVersion);
     if (m_elementClass == 0 && m_elementId == B_Mf)
     {
         m_metafileOpen = true;
         m_explicitMetafileWritten = true;
         m_metafileVersion = 1;
-        m_requiredElementListVersion = 1;
+        m_requiredMetafileVersion = 1;
         m_hasPictures = false;
         m_pictureState = PictureState::Outside;
         m_hasVersion = false;

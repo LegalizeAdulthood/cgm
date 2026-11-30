@@ -255,7 +255,7 @@ void ClearTextMetafileWriter::endPicture()
 
 void ClearTextMetafileWriter::metafileVersion(int value)
 {
-    validateElementListVersion(value);
+    validateMetafileVersion(value);
     startElement(1, MfVersion);
 
     writeSignedInt(value);
@@ -443,7 +443,7 @@ void ClearTextMetafileWriter::metafileElementListEntries(const std::vector<Metaf
     }
     appendBufferByte(quoteChar);
     flushElement();
-    m_requiredElementListVersion = required;
+    m_requiredMetafileVersion = std::max(m_requiredMetafileVersion, required);
 }
 
 void ClearTextMetafileWriter::metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write)
@@ -531,6 +531,54 @@ void ClearTextMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
     appendBufferByte(' ');
     writeString(announcerNames[static_cast<int>(value)]);
 
+    flushElement();
+}
+
+void ClearTextMetafileWriter::deviceViewport(Point<int> first, Point<int> second)
+{
+    requireViewportReal(false);
+    startElement(2, DevVP);
+    writeIntPoint(first.x, first.y);
+    writeIntPoint(second.x, second.y);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::deviceViewportReal(const RealViewportPoint &first, const RealViewportPoint &second)
+{
+    requireViewportReal(true);
+    const auto format = [](const RealVdcCoordinate &value) -> std::string {
+        if (const double *real = std::get_if<double>(&value))
+            return formatReal(*real).substr(1);
+        return formatFixedPoint(std::get<FixedPointReal>(value));
+    };
+    const std::string firstToken = " " + format(first.x) + "," + format(first.y);
+    const std::string secondToken = " " + format(second.x) + "," + format(second.y);
+    startElement(2, DevVP);
+    writeString(firstToken.c_str());
+    writeString(secondToken.c_str());
+    flushElement();
+}
+
+void ClearTextMetafileWriter::deviceViewportSpecificationMode(DeviceViewportMode mode, double scaleFactor)
+{
+    const char *name = viewportModeName(mode);
+    const std::string scale = formatReal(scaleFactor);
+    startElement(2, DevVPMode);
+    writeString(name);
+    writeString(scale.c_str());
+    flushElement();
+    m_modes.viewport = mode;
+}
+
+void ClearTextMetafileWriter::deviceViewportMapping(bool forceIsotropic, ViewportHorizontalAlignment horizontal,
+        ViewportVerticalAlignment vertical)
+{
+    const char *horizontalToken = viewportHorizontalName(horizontal);
+    const char *verticalToken = viewportVerticalName(vertical);
+    startElement(2, DevVPMap);
+    writeString(forceIsotropic ? " Forced" : " NotForced");
+    writeString(horizontalToken);
+    writeString(verticalToken);
     flushElement();
 }
 

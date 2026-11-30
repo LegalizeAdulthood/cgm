@@ -45,6 +45,10 @@ struct CharacterSetDesignator
     std::string designation;
 };
 
+enum class DeviceViewportMode { Fraction, Millimetres, PhysicalDeviceCoordinates };
+enum class ViewportHorizontalAlignment { Left, Center, Right };
+enum class ViewportVerticalAlignment { Bottom, Center, Top };
+
 enum class ScalingMode
 {
     Abstract,
@@ -210,6 +214,7 @@ struct Point
 
 using RealVdcCoordinate = std::variant<double, FixedPointReal>;
 using RealVdcPoint = Point<RealVdcCoordinate>;
+using RealViewportPoint = Point<std::variant<double, FixedPointReal>>;
 
 template<typename Entry>
 struct IncrementalList
@@ -321,6 +326,11 @@ public:
     virtual void characterSetIndex(int index);
     virtual void alternateCharacterSetIndex(int index);
     virtual void characterCodingAnnouncer(CharCodeAnnouncer value) = 0;
+    virtual void deviceViewport(Point<int> first, Point<int> second);
+    virtual void deviceViewportReal(const RealViewportPoint &first, const RealViewportPoint &second);
+    virtual void deviceViewportSpecificationMode(DeviceViewportMode mode, double scaleFactor);
+    virtual void deviceViewportMapping(bool forceIsotropic, ViewportHorizontalAlignment horizontal,
+        ViewportVerticalAlignment vertical);
     virtual void scalingMode(ScalingMode mode, float value) = 0;
     virtual void colorSelectionMode(ColorMode mode) = 0;
     virtual void lineWidthSpecificationMode(SpecificationMode mode) = 0;

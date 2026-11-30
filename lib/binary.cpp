@@ -445,7 +445,7 @@ void BinaryMetafileWriter::endPicture()
 
 void BinaryMetafileWriter::metafileVersion(int value)
 {
-    validateElementListVersion(value);
+    validateMetafileVersion(value);
     startElement(1, (int) MfVersion);
 
     writeSignedInt(value);
@@ -657,7 +657,7 @@ void BinaryMetafileWriter::metafileElementListEntries(const std::vector<Metafile
     }
     flushElement(Flush::Final);
     flushBuffer();
-    m_requiredElementListVersion = required;
+    m_requiredMetafileVersion = std::max(m_requiredMetafileVersion, required);
 }
 
 void BinaryMetafileWriter::metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write)
@@ -727,6 +727,63 @@ void BinaryMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
 
     writeEnumeration(static_cast<int>(value));
 
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::deviceViewport(Point<int> first, Point<int> second)
+{
+    requireViewportReal(false);
+    const std::int64_t limit = signedIntegerLimit(m_intPrecision);
+    for (int coordinate : {first.x, first.y, second.x, second.y})
+    {
+        if (coordinate < -limit || coordinate >= limit)
+            throw std::out_of_range("Viewport coordinate exceeds integer precision");
+    }
+    startElement(2, DevVP);
+    for (int coordinate : {first.x, first.y, second.x, second.y})
+        writeSignedInt(coordinate);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::deviceViewportReal(const RealViewportPoint &first, const RealViewportPoint &second)
+{
+    requireViewportReal(true);
+    const auto encode = [this](const RealVdcCoordinate &value) -> std::uint64_t {
+        if (const double *real = std::get_if<double>(&value))
+            return encodeReal(*real);
+        return encodeFixedPoint(std::get<FixedPointReal>(value));
+    };
+    const std::uint64_t operands[] = {encode(first.x), encode(first.y), encode(second.x), encode(second.y)};
+    startElement(2, DevVP);
+    for (const std::uint64_t operand : operands)
+        writeUnsignedInt(operand, m_realWidth);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::deviceViewportSpecificationMode(DeviceViewportMode mode, double scaleFactor)
+{
+    viewportModeName(mode);
+    const std::uint64_t scale = encodeFloatingPoint(scaleFactor, m_scalingWidth);
+    startElement(2, DevVPMode);
+    writeEnumeration(static_cast<int>(mode));
+    writeUnsignedInt(scale, m_scalingWidth);
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_modes.viewport = mode;
+}
+
+void BinaryMetafileWriter::deviceViewportMapping(bool forceIsotropic, ViewportHorizontalAlignment horizontal,
+        ViewportVerticalAlignment vertical)
+{
+    viewportHorizontalName(horizontal);
+    viewportVerticalName(vertical);
+    startElement(2, DevVPMap);
+    writeEnumeration(forceIsotropic ? 1 : 0);
+    writeEnumeration(static_cast<int>(horizontal));
+    writeEnumeration(static_cast<int>(vertical));
     flushElement(Flush::Final);
     flushBuffer();
 }

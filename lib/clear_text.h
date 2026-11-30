@@ -44,6 +44,11 @@ public:
     void characterSetIndex(int index) override;
     void alternateCharacterSetIndex(int index) override;
     void characterCodingAnnouncer(CharCodeAnnouncer value) override;
+    void deviceViewport(Point<int> first, Point<int> second) override;
+    void deviceViewportReal(const RealViewportPoint &first, const RealViewportPoint &second) override;
+    void deviceViewportSpecificationMode(DeviceViewportMode mode, double scaleFactor) override;
+    void deviceViewportMapping(bool forceIsotropic, ViewportHorizontalAlignment horizontal,
+        ViewportVerticalAlignment vertical) override;
     void scalingMode(ScalingMode mode, float value) override;
     void colorSelectionMode(ColorMode mode) override;
     void lineWidthSpecificationMode(SpecificationMode mode) override;

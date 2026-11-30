@@ -34,8 +34,9 @@ protected:
     void setColorExtent(DirectColor minimum, DirectColor maximum);
     void validateSizeMode(SpecificationMode mode) const;
     void requireVdcType(VdcType type) const;
+    void requireViewportReal(bool real) const;
     int validateElementList(const std::vector<MetafileElementEntry> &entries) const;
-    void validateElementListVersion(int version) const;
+    void validateMetafileVersion(int version) const;
     static int integerVdcSize(double value);
 
     std::vector<DirectColor> mapNormalizedColors(
@@ -49,6 +50,7 @@ protected:
         SpecificationMode markerSize = SpecificationMode::Scaled;
         SpecificationMode edgeWidth = SpecificationMode::Scaled;
         ColorMode color = ColorMode::Indexed;
+        DeviceViewportMode viewport = DeviceViewportMode::Fraction;
     };
     PictureModes m_modes;
     PictureModes m_defaultModes;
@@ -73,7 +75,7 @@ protected:
     bool m_explicitMetafileWritten = false;
     bool m_hasPictures = false;
     int m_metafileVersion = 1;
-    int m_requiredElementListVersion = 1;
+    int m_requiredMetafileVersion = 1;
     bool m_hasVersion = false;
     bool m_hasElementList = false;
     int m_elementClass = 0;

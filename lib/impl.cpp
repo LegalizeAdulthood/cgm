@@ -271,7 +271,7 @@ int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entr
 bool isMetafileDefaultElement(int elementClass, int elementId)
 {
     // These picture descriptors, controls and attributes have metafile defaults.
-    return (elementClass == 2 && elementId >= ScalMode && elementId <= BackCol)
+    return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId)))
         || (elementClass == 3 && elementId >= vdcIntPrec && elementId <= ClipIndic)
         || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags)
         || (elementClass == 6 && elementId == C_Escape)
@@ -343,6 +343,44 @@ void validateMessageAction(cgm::MessageAction action)
 {
     if (action != cgm::MessageAction::NoAction && action != cgm::MessageAction::Action)
         throw std::invalid_argument("Invalid message action");
+}
+
+bool isVersionTwoPictureDescriptor(int elementId)
+{
+    return elementId >= DevVP && elementId <= DevVPMap;
+}
+
+const char *viewportModeName(cgm::DeviceViewportMode mode)
+{
+    switch (mode)
+    {
+    case cgm::DeviceViewportMode::Fraction: return " Fraction";
+    case cgm::DeviceViewportMode::Millimetres: return " MM";
+    case cgm::DeviceViewportMode::PhysicalDeviceCoordinates: return " PhyDevCoord";
+    }
+    throw std::invalid_argument("Invalid device viewport specification mode");
+}
+
+const char *viewportHorizontalName(cgm::ViewportHorizontalAlignment horizontal)
+{
+    switch (horizontal)
+    {
+    case cgm::ViewportHorizontalAlignment::Left: return " Left";
+    case cgm::ViewportHorizontalAlignment::Center: return " Ctr";
+    case cgm::ViewportHorizontalAlignment::Right: return " Right";
+    }
+    throw std::invalid_argument("Invalid horizontal viewport alignment");
+}
+
+const char *viewportVerticalName(cgm::ViewportVerticalAlignment vertical)
+{
+    switch (vertical)
+    {
+    case cgm::ViewportVerticalAlignment::Bottom: return " Bottom";
+    case cgm::ViewportVerticalAlignment::Center: return " Ctr";
+    case cgm::ViewportVerticalAlignment::Top: return " Top";
+    }
+    throw std::invalid_argument("Invalid vertical viewport alignment");
 }
 
 bool allowsTextContinuation(int elementClass, int elementId)
