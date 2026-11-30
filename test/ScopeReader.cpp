@@ -298,3 +298,48 @@ TEST_CASE("Clipping control readers validate the enumeration", "[scopes]")
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Transparency readers retain control flags and selected colours", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x30\x61\x05\x00\x30\x82\x00\x00\x32\x83\x00\x01\x06\x00"s
+        : "AUXCOLR 5; TRANSPARENCY OFF; TRANSPCELLCOLR ON 6;", 3);
+
+    const cgm::AuxiliaryColor auxiliary = std::get<cgm::AuxiliaryColor>(*input.reader->next());
+    const cgm::Transparency transparency = std::get<cgm::Transparency>(*input.reader->next());
+    const cgm::TransparentCellColor cell = std::get<cgm::TransparentCellColor>(*input.reader->next());
+
+    CHECK(std::get<cgm::ColorIndex>(auxiliary.color).value == 5);
+    CHECK_FALSE(transparency.enabled);
+    CHECK(cell.enabled);
+    CHECK(std::get<cgm::ColorIndex>(cell.color).value == 6);
+}
+
+TEST_CASE("An off transparent-cell control still requires its colour operand", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x32\x82\x00\x00"s : "TRANSPCELLCOLR OFF;", 3);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("A direct transparent-cell colour round trips when disabled", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->metafileVersion(3);
+    output.str("");
+    writer->colorSelectionMode(cgm::ColorMode::Direct);
+    writer->transparentCellColor(false, cgm::DirectColor{2, 4, 6});
+    ScopeInput input(binary, (binary ? "\x00\x62\x01p"s : "BEGPIC 'p';"s) + output.str(), 3, false);
+    readElements(*input.reader, 2);
+
+    const cgm::TransparentCellColor cell = std::get<cgm::TransparentCellColor>(*input.reader->next());
+
+    CHECK_FALSE(cell.enabled);
+    CHECK(std::get<cgm::DirectColor>(cell.color).blue == 6);
+}

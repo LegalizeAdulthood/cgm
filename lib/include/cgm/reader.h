@@ -416,6 +416,10 @@ struct SegmentPickPriority { std::int64_t name; std::int64_t priority; };
 
 struct CopySegment { std::int64_t name; SegmentTransform transform; bool applySegmentTransform; };
 struct InheritanceFilter { std::vector<InheritanceSelector> selectors; InheritanceSource source; };
+struct AuxiliaryColor { ColorValue color; };
+struct Transparency { bool enabled; };
+struct TransparentCellColor { bool enabled; ColorValue color; };
+
 struct BeginSegment { std::int64_t name; };
 struct EndSegment {};
 struct NamePrecision { std::variant<BinaryIntegerPrecision, ClearTextIntegerRange> value; };
@@ -447,7 +451,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
-    ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
+    AuxiliaryColor, Transparency, TransparentCellColor, ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
     CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements

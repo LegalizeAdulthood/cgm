@@ -173,6 +173,8 @@ private:
     Element pointPrimitive(int id, VdcPointList points) const;
     VdcRectangle rectangle(VdcPointList points) const;
     VdcRectangle defaultClipRectangle() const;
+    Element clearTransparencyControl(int id, const std::vector<ClearToken> &parameters);
+    Element binaryTransparencyControl(int id, const std::vector<std::uint8_t> &data);
     ClippingModeControl setClippingMode(int id, ClippingMode mode);
     ClipIndicator clearClipIndicator(const std::vector<ClearToken> &parameters);
     ClipIndicator binaryClipIndicator(const std::vector<std::uint8_t> &data);
@@ -296,6 +298,8 @@ private:
             SpecificationMode::Scaled, SpecificationMode::Scaled};
         bool clippingEnabled = true;
         ClippingModes clippingModes;
+        std::optional<ColorValue> auxiliaryColor;
+        bool transparentBackground = true;
         std::optional<VdcRectangle> clipRectangle;
         std::optional<VdcRectangle> extent;
     };
@@ -676,6 +680,8 @@ std::optional<Element> StreamReader::nextClear()
     {
         if (id == ClipRect)
             return pictureClipRectangle(rectangle(clearPointList(parameters, 2)));
+        if (id == AuxCol || id == Transp || id == TranspCellColor)
+            return clearTransparencyControl(id, parameters);
         if (id == ClipIndic)
             return clearClipIndicator(parameters);
         if (id >= LineClipMode && id <= EdgeClipMode)
@@ -2253,6 +2259,47 @@ PictureScaling StreamReader::binaryScaling(const std::vector<std::uint8_t> &data
     return {static_cast<ScalingMode>(mode), factor};
 }
 
+Element StreamReader::clearTransparencyControl(int id, const std::vector<ClearToken> &parameters)
+{
+    if (id == Transp)
+    {
+        m_picture.transparentBackground = clearEnumeration(clearSingleOperand(parameters), {"OFF", "ON"}) != 0;
+        return Transparency{m_picture.transparentBackground};
+    }
+    std::size_t position = 0;
+    bool enabled = false;
+    if (id == TranspCellColor)
+    {
+        enabled = clearEnumeration(clearOperand(parameters, position, false), {"OFF", "ON"}) != 0;
+        clearPointSeparator(parameters, position);
+    }
+    const ColorValue color = clearColorOperand(parameters, position, clearPictureColorLimit());
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected transparency operands");
+    if (id == TranspCellColor)
+        return TransparentCellColor{enabled, color};
+    m_picture.auxiliaryColor = color;
+    return AuxiliaryColor{color};
+}
+
+Element StreamReader::binaryTransparencyControl(int id, const std::vector<std::uint8_t> &data)
+{
+    if (id == Transp)
+    {
+        m_picture.transparentBackground = binaryEnumeration(binarySingleInteger(data, 16), 1) != 0;
+        return Transparency{m_picture.transparentBackground};
+    }
+    std::size_t position = 0;
+    const bool enabled = id == TranspCellColor && binaryEnumeration(binaryInteger(data, position, 16), 1) != 0;
+    const ColorValue color = binaryColorOperand(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected transparency operands");
+    if (id == TranspCellColor)
+        return TransparentCellColor{enabled, color};
+    m_picture.auxiliaryColor = color;
+    return AuxiliaryColor{color};
+}
+
 ClippingModeControl StreamReader::setClippingMode(int id, ClippingMode mode)
 {
     if (id == LineClipMode)
@@ -2623,7 +2670,8 @@ void StreamReader::validatePlacement()
         valid = m_phase == Phase::PictureDescriptor
             || (m_phase == Phase::PictureBody && m_metafileVersion >= 2 && (isSizeSpecificationModeElement(id) || id == ColSelMode));
     else if (elementClass >= 3 && elementClass <= 5)
-        valid = m_phase == Phase::PictureBody;
+        valid = m_phase == Phase::PictureBody
+            || (elementClass == 3 && id == TranspCellColor && m_phase == Phase::PictureDescriptor);
 
     if (!valid)
         fail(ReadErrorKind::Malformed, "CGM element is out of order");
@@ -3218,6 +3266,8 @@ Element StreamReader::nextBinary()
     {
         if (id == ClipRect)
             return pictureClipRectangle(rectangle(binaryPointList(data, 2)));
+        if (id == AuxCol || id == Transp || id == TranspCellColor)
+            return binaryTransparencyControl(id, data);
         if (id == ClipIndic)
             return binaryClipIndicator(data);
         if (id >= LineClipMode && id <= EdgeClipMode)
