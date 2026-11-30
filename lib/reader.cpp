@@ -228,6 +228,11 @@ private:
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
     std::int64_t clearName(const ClearToken &token) const;
     std::int64_t binaryName(const std::vector<std::uint8_t> &data, std::size_t &position) const;
+    SegmentTransform clearSegmentMatrix(const std::vector<ClearToken> &parameters, std::size_t &position) const;
+    SegmentTransform binarySegmentMatrix(const std::vector<std::uint8_t> &data, std::size_t &position) const;
+    Element clearSegmentControl(int id, const std::vector<ClearToken> &parameters) const;
+    Element binarySegmentControl(int id, const std::vector<std::uint8_t> &data) const;
+    void validateSegmentReference(std::int64_t name) const;
     BeginSegment beginSegment(std::int64_t name);
     EndSegment endSegment(bool hasParameters);
     SegmentPriorityExtent segmentPriorityExtent(std::int64_t minimum, std::int64_t maximum) const;
@@ -689,6 +694,8 @@ std::optional<Element> StreamReader::nextClear()
         || (m_element->elementClass == 3 && id == ::NewRegion)
         || (m_element->elementClass == 4 && id == ::ConnectingEdge))
         return figureElement(!parameters.empty());
+    if (m_element->elementClass == 8 && id >= CopySeg && id <= ClipInh)
+        return clearSegmentControl(id, parameters);
     if (m_element->elementClass == 4 && id == Text)
         return clearText(parameters);
     if (m_element->elementClass == 4 && id == Rex_Text)
@@ -2327,6 +2334,94 @@ std::int64_t StreamReader::binaryName(const std::vector<std::uint8_t> &data, std
     return binaryInteger(data, position, m_namePrecision);
 }
 
+SegmentTransform StreamReader::clearSegmentMatrix(const std::vector<ClearToken> &parameters, std::size_t &position) const
+{
+    SegmentTransform matrix;
+    for (RealOperand &coefficient : matrix.linear)
+    {
+        clearPointSeparator(parameters, position);
+        coefficient = clearGeneralReal(clearOperand(parameters, position, false));
+    }
+    matrix.translation = clearVdcPoint(parameters, position, false);
+    return matrix;
+}
+
+SegmentTransform StreamReader::binarySegmentMatrix(const std::vector<std::uint8_t> &data, std::size_t &position) const
+{
+    SegmentTransform matrix;
+    for (RealOperand &coefficient : matrix.linear)
+        coefficient = binaryReal(data, position, m_generalRealPrecision);
+    matrix.translation = binaryVdcPoint(data, position);
+    return matrix;
+}
+
+void StreamReader::validateSegmentReference(std::int64_t name) const
+{
+    if (!m_segments.contains(name) || m_segments.active == name)
+        fail(ReadErrorKind::Malformed, "COPY SEGMENT requires an existing, closed segment");
+}
+
+Element StreamReader::clearSegmentControl(int id, const std::vector<ClearToken> &parameters) const
+{
+    if (id == ClipInh)
+        return static_cast<ClipInheritance>(clearEnumeration(clearSingleOperand(parameters), {"STLIST", "INTERSECTION"}));
+    std::size_t position = 0;
+    if (id == CopySeg)
+    {
+        const std::int64_t name = clearName(clearOperand(parameters, position, false));
+        validateSegmentReference(name);
+        SegmentTransform matrix = clearSegmentMatrix(parameters, position);
+        clearPointSeparator(parameters, position);
+        const bool apply = clearEnumeration(clearOperand(parameters, position, false), {"NO", "YES"}) != 0;
+        if (position != parameters.size())
+            fail(ReadErrorKind::Malformed, "Unexpected COPY SEGMENT operands");
+        return CopySegment{name, std::move(matrix), apply};
+    }
+    std::vector<InheritanceSelector> selectors;
+    while (position < parameters.size())
+    {
+        if (position != 0)
+            clearPointSeparator(parameters, position);
+        const ClearToken &token = clearOperand(parameters, position, false);
+        if (position == parameters.size())
+        {
+            if (selectors.empty())
+                break;
+            const auto source = static_cast<InheritanceSource>(clearEnumeration(token, {"STLIST", "SEG"}));
+            return InheritanceFilter{std::move(selectors), source};
+        }
+        const std::optional<InheritanceSelector> selector = inheritanceSelector(token.text);
+        if (!selector)
+            fail(ReadErrorKind::Malformed, "Invalid inheritance selector");
+        selectors.push_back(*selector);
+    }
+    fail(ReadErrorKind::Malformed, "Missing inheritance selector or setting");
+}
+
+Element StreamReader::binarySegmentControl(int id, const std::vector<std::uint8_t> &data) const
+{
+    if (id == ClipInh)
+        return static_cast<ClipInheritance>(binaryEnumeration(binarySingleInteger(data, 16), 1));
+    std::size_t position = 0;
+    if (id == CopySeg)
+    {
+        const std::int64_t name = binaryName(data, position);
+        validateSegmentReference(name);
+        SegmentTransform matrix = binarySegmentMatrix(data, position);
+        const bool apply = binaryEnumeration(binaryInteger(data, position, 16), 1) != 0;
+        if (position != data.size())
+            fail(ReadErrorKind::Malformed, "Unexpected COPY SEGMENT operands");
+        return CopySegment{name, std::move(matrix), apply};
+    }
+    if (data.size() < 4 || data.size() % 2 != 0)
+        fail(ReadErrorKind::Malformed, "Invalid inheritance filter operand count");
+    std::vector<InheritanceSelector> selectors;
+    while (position + 2 < data.size())
+        selectors.push_back(static_cast<InheritanceSelector>(binaryEnumeration(binaryInteger(data, position, 16), 86)));
+    const auto source = static_cast<InheritanceSource>(binaryEnumeration(binaryInteger(data, position, 16), 1));
+    return InheritanceFilter{std::move(selectors), source};
+}
+
 BeginSegment StreamReader::beginSegment(std::int64_t name)
 {
     if (m_segments.contains(name))
@@ -2375,7 +2470,7 @@ void StreamReader::validatePlacement()
     const int scopeVersion = scopeElementVersion(elementClass, id);
     if (scopeVersion > 1 && m_metafileVersion < scopeVersion)
     {
-        if (m_hasVersion || elementClass != 1)
+        if (m_hasVersion || (elementClass != 1 && !m_inDefaults))
             fail(ReadErrorKind::Malformed, "Element requires a later metafile version");
         m_requiredMetafileVersion = std::max(scopeVersion, m_requiredMetafileVersion);
     }
@@ -2418,6 +2513,8 @@ void StreamReader::validatePlacement()
             fail(ReadErrorKind::Malformed, "Element is illegal inside a segment");
         return;
     }
+    if (elementClass == 8 && m_phase != Phase::PictureBody)
+        fail(ReadErrorKind::Malformed, "Segment control requires a picture body or open segment");
     bool valid = m_phase != Phase::BeforeBegin;
     if (elementClass == 0)
     {
@@ -3064,6 +3161,8 @@ Element StreamReader::nextBinary()
         || (m_element->elementClass == 3 && id == ::NewRegion)
         || (m_element->elementClass == 4 && id == ::ConnectingEdge))
         return figureElement(!data.empty());
+    if (m_element->elementClass == 8 && id >= CopySeg && id <= ClipInh)
+        return binarySegmentControl(id, data);
     if (m_element->elementClass == 4 && id == Text)
         return binaryText(data);
     if (m_element->elementClass == 4 && id == Rex_Text)

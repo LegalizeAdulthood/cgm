@@ -397,6 +397,8 @@ struct GeneralizedDrawingPrimitive
     std::string record;
 };
 
+struct CopySegment { std::int64_t name; SegmentTransform transform; bool applySegmentTransform; };
+struct InheritanceFilter { std::vector<InheritanceSelector> selectors; InheritanceSource source; };
 struct BeginSegment { std::int64_t name; };
 struct EndSegment {};
 struct NamePrecision { std::variant<BinaryIntegerPrecision, ClearTextIntegerRange> value; };
@@ -428,7 +430,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
-    BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
+    CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {

@@ -154,3 +154,44 @@ TEST_CASE("The reader rejects a segment in a version two picture descriptor", "[
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("COPY SEGMENT retains the name and matrix in field order", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x00\xc2\xff\xfd\x00\xe0\x00\x62\x01p\x00\x80"
+          "\x80\x38\xff\xfd\x00\x01\x00\x00\x00\x00\x80\x00\xff\xff\xc0\x00\x00\x02\x00\x00"
+          "\x00\x07\xff\xf8\x00\x01"s
+        : "BEGSEG -3; ENDSEG; BEGPIC 'p'; BEGPICBODY; COPYSEG -3 1 .5 -.25 2 7 -8 YES;", 2, false);
+    readElements(*input.reader, 4);
+
+    const cgm::CopySegment copy = std::get<cgm::CopySegment>(*input.reader->next());
+
+    CHECK(copy.name == -3);
+    CHECK(copy.applySegmentTransform);
+    CHECK(std::get<cgm::Point<std::int64_t>>(copy.transform.translation).y == -8);
+    if (binary)
+    {
+        CHECK(std::get<cgm::FixedPointReal>(copy.transform.linear[1]).fraction == 0x80000000);
+        CHECK(std::get<cgm::FixedPointReal>(copy.transform.linear[2]).whole == -1);
+    }
+    else
+    {
+        CHECK(std::get<double>(copy.transform.linear[1]) == 0.5);
+        CHECK(std::get<double>(copy.transform.linear[2]) == -0.25);
+    }
+}
+
+TEST_CASE("Inheritance filter selectors keep their order", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x80\x46\x00\x01\x00\x40\x00\x01\x80\x62\x00\x01"s
+        : "INHFILTER LINETYPE, ALLLINE, SEG; CLIPINH INTERSECTION;");
+
+    const cgm::InheritanceFilter filter = std::get<cgm::InheritanceFilter>(*input.reader->next());
+
+    CHECK(filter.selectors == std::vector<cgm::InheritanceSelector>{cgm::InheritanceSelector::Linetype,
+        cgm::InheritanceSelector::AllLine});
+    CHECK(filter.source == cgm::InheritanceSource::Segment);
+    CHECK(std::get<cgm::ClipInheritance>(*input.reader->next()) == cgm::ClipInheritance::Intersection);
+}
