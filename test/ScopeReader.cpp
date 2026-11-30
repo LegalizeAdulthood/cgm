@@ -776,3 +776,33 @@ TEST_CASE("Colour calibration rejects a truncated lookup table", "[scopes]")
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Font properties decode a fixed-string font family", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x12\xae\x00\x04\x00\x02\x09\x00\x0e\x00\x01\x04Sans"s
+        : "FONTPROP 4 2 \"14 1 'Sans'\";", 3, false);
+
+    const cgm::FontProperties properties = std::get<cgm::FontProperties>(*input.reader->next());
+
+    REQUIRE(properties.values.size() == 1);
+    REQUIRE(properties.values.front().value.members.size() == 1);
+    const cgm::SdrMember &member = properties.values.front().value.members.front();
+    CHECK(member.type == cgm::SdrType::FixedString);
+    CHECK(std::get<std::string>(member.values.front()) == "Sans");
+}
+
+TEST_CASE("Glyph mapping preserves the code and glyph bases of a run", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x12\xda\x00\x02\x00\x00\x01" "B\x00\x02\x00\x01\x0f"
+        "\x00\x12\x00\x03\x03\x01\x02\x00\x13\x00\x01\x00\x00\x01\x01"s
+        : "GLYPHMAP 2 STD94 'B' 2 1 '18 2 3 258 19 1 257';", 3, false);
+
+    const cgm::GlyphMapping mapping = std::get<cgm::GlyphMapping>(*input.reader->next());
+
+    REQUIRE(mapping.runs.size() == 1);
+    CHECK(mapping.runs.front().count == 3);
+    CHECK(mapping.runs.front().firstCode == std::vector<std::uint8_t>{1, 2});
+    CHECK(mapping.runs.front().firstGlyph == 257);
+}

@@ -61,6 +61,16 @@ public:
     std::optional<Element> next() override;
 
 private:
+    std::vector<ClearToken> tokenizeSdr(std::string_view encoded) const;
+    FontProperties clearFontProperties(const std::vector<ClearToken> &parameters) const;
+    FontProperties binaryFontProperties(const std::vector<std::uint8_t> &data) const;
+    GlyphMapping clearGlyphMapping(const std::vector<ClearToken> &parameters);
+    GlyphMapping binaryGlyphMapping(const std::vector<std::uint8_t> &data);
+    void checkGlyphSource(std::int64_t source) const;
+    std::size_t glyphCodeWidth(std::int64_t octets) const;
+    GlyphMapping acceptGlyphMapping(GlyphMapping mapping);
+    std::vector<GlyphRun> clearGlyphAssociations(std::string_view payload, std::size_t octets) const;
+    std::vector<GlyphRun> binaryGlyphAssociations(const StructuredDataRecord &record, std::size_t octets) const;
     StructuredDataRecord clearSdr(std::string_view encoded, char outerQuote, std::size_t depth) const;
     StructuredDataRecord binarySdr(std::string_view encoded, std::size_t depth) const;
     SdrValue clearSdrOperand(SdrType type, const std::vector<ClearToken> &tokens,
@@ -155,10 +165,10 @@ private:
     Element binaryExternal(int elementClass, int id, const std::vector<std::uint8_t> &data) const;
     std::string clearTrailingString(const std::vector<ClearToken> &parameters, std::size_t position) const;
     std::string clearQuotedOperand(const std::vector<ClearToken> &parameters, std::size_t &position) const;
-    FontListDescriptor clearFontList(const std::vector<ClearToken> &parameters) const;
-    FontListDescriptor binaryFontList(const std::vector<std::uint8_t> &data) const;
-    CharacterSetList clearCharacterSetList(const std::vector<ClearToken> &parameters) const;
-    CharacterSetList binaryCharacterSetList(const std::vector<std::uint8_t> &data) const;
+    FontListDescriptor clearFontList(const std::vector<ClearToken> &parameters);
+    FontListDescriptor binaryFontList(const std::vector<std::uint8_t> &data);
+    CharacterSetList clearCharacterSetList(const std::vector<ClearToken> &parameters);
+    CharacterSetList binaryCharacterSetList(const std::vector<std::uint8_t> &data);
     AspectSourceFlags clearAspectSourceFlags(const std::vector<ClearToken> &parameters) const;
     AspectSourceFlags binaryAspectSourceFlags(const std::vector<std::uint8_t> &data) const;
     std::int64_t attributeIndex(std::int64_t value, bool positive) const;
@@ -336,6 +346,9 @@ private:
     BinaryRealPrecision m_generalRealPrecision = defaultBinaryVdcRealPrecision;
     ClearTextRealPrecision m_generalClearRealPrecision{-32767.0, 32767.0, 4};
     int m_indexWidth = 16;
+    std::size_t m_fontCount = 0;
+    std::size_t m_characterSetCount = 0;
+    std::set<std::int64_t> m_glyphIndices;
     ColorModel m_colorModel = ColorModel::RGB;
     bool m_hasColorModel = false;
     bool m_hasColorExtent = false;
@@ -659,6 +672,10 @@ std::optional<Element> StreamReader::nextClear()
                 {"BASIC7BIT", "BASIC8BIT", "EXTD7BIT", "EXTD8BIT"}));
         }
     }
+    if (m_element->elementClass == 1 && id == FontPropertiesId)
+        return clearFontProperties(parameters);
+    if (m_element->elementClass == 1 && id == GlyphMappingId)
+        return clearGlyphMapping(parameters);
     if (m_element->elementClass == 1 && id == ColorCalibrationId)
         return clearColorCalibration(parameters);
     if (m_element->elementClass == 1 && isColorDescriptor(id))
@@ -976,7 +993,7 @@ std::string StreamReader::clearQuotedOperand(const std::vector<ClearToken> &para
     return parameters[position++].text;
 }
 
-FontListDescriptor StreamReader::clearFontList(const std::vector<ClearToken> &parameters) const
+FontListDescriptor StreamReader::clearFontList(const std::vector<ClearToken> &parameters)
 {
     std::size_t position = 0;
     FontListDescriptor list{{clearQuotedOperand(parameters, position)}};
@@ -985,19 +1002,21 @@ FontListDescriptor StreamReader::clearFontList(const std::vector<ClearToken> &pa
         clearPointSeparator(parameters, position);
         list.names.push_back(clearQuotedOperand(parameters, position));
     }
+    m_fontCount = list.names.size();
     return list;
 }
 
-FontListDescriptor StreamReader::binaryFontList(const std::vector<std::uint8_t> &data) const
+FontListDescriptor StreamReader::binaryFontList(const std::vector<std::uint8_t> &data)
 {
     std::size_t position = 0;
     FontListDescriptor list{};
     while (position < data.size())
         list.names.push_back(binaryString(data, position));
+    m_fontCount = list.names.size();
     return list;
 }
 
-CharacterSetList StreamReader::clearCharacterSetList(const std::vector<ClearToken> &parameters) const
+CharacterSetList StreamReader::clearCharacterSetList(const std::vector<ClearToken> &parameters)
 {
     if (parameters.empty())
         fail(ReadErrorKind::Malformed, "Expected a character set declaration");
@@ -1016,10 +1035,14 @@ CharacterSetList StreamReader::clearCharacterSetList(const std::vector<ClearToke
             fail(ReadErrorKind::Malformed, "Expected a character set designation");
         list.sets.push_back({type, std::move(designation)});
     }
+
+    if (!m_glyphIndices.empty() && static_cast<std::uint64_t>(*m_glyphIndices.begin()) <= list.sets.size())
+        fail(ReadErrorKind::Malformed, "Character set list overlaps a glyph mapping");
+    m_characterSetCount = list.sets.size();
     return list;
 }
 
-CharacterSetList StreamReader::binaryCharacterSetList(const std::vector<std::uint8_t> &data) const
+CharacterSetList StreamReader::binaryCharacterSetList(const std::vector<std::uint8_t> &data)
 {
     if (data.empty())
         fail(ReadErrorKind::Malformed, "Expected a character set declaration");
@@ -1033,6 +1056,10 @@ CharacterSetList StreamReader::binaryCharacterSetList(const std::vector<std::uin
             fail(ReadErrorKind::Malformed, "Expected a character set designation");
         list.sets.push_back({type, std::move(designation)});
     }
+
+    if (!m_glyphIndices.empty() && static_cast<std::uint64_t>(*m_glyphIndices.begin()) <= list.sets.size())
+        fail(ReadErrorKind::Malformed, "Character set list overlaps a glyph mapping");
+    m_characterSetCount = list.sets.size();
     return list;
 }
 
@@ -3605,10 +3632,10 @@ SdrValue StreamReader::binarySdrOperand(SdrType type, const std::vector<std::uin
     }
 }
 
-StructuredDataRecord StreamReader::clearSdr(std::string_view encoded, char outerQuote, std::size_t depth) const
+std::vector<ClearToken> StreamReader::tokenizeSdr(std::string_view encoded) const
 {
-    if (depth >= maxSdrDepth || encoded.size() > maxSdrBytes)
-        fail(ReadErrorKind::Malformed, "SDR nesting or byte limit exceeded");
+    if (encoded.size() > maxSdrBytes)
+        fail(ReadErrorKind::Malformed, "SDR byte limit exceeded");
     std::istringstream stream(std::string(encoded) + ';');
     StreamReader lexer(stream, Encoding::ClearText);
     std::vector<ClearToken> tokens;
@@ -3635,6 +3662,14 @@ StructuredDataRecord StreamReader::clearSdr(std::string_view encoded, char outer
     {
         fail(ReadErrorKind::Malformed, "Invalid clear-text SDR framing");
     }
+    return tokens;
+}
+
+StructuredDataRecord StreamReader::clearSdr(std::string_view encoded, char outerQuote, std::size_t depth) const
+{
+    if (depth >= maxSdrDepth || encoded.size() > maxSdrBytes)
+        fail(ReadErrorKind::Malformed, "SDR nesting or byte limit exceeded");
+    const std::vector<ClearToken> tokens = tokenizeSdr(encoded);
 
     StructuredDataRecord record;
     std::size_t position = 0;
@@ -3703,6 +3738,163 @@ SdrValue StreamReader::clearSdrOperand(SdrType type, const std::vector<ClearToke
     case SdrType::Unsigned32: return static_cast<std::uint64_t>(boundedInteger(0, UINT32_MAX));
     default: fail(ReadErrorKind::Unsupported, "SDR operand requires element-specific framing");
     }
+}
+
+FontProperties StreamReader::clearFontProperties(const std::vector<ClearToken> &parameters) const
+{
+    FontProperties result;
+    std::size_t position = 0;
+    do
+    {
+        const std::int64_t indicator = clearInteger(clearOperand(parameters, position, position != 0));
+        const std::int64_t priority = clearInteger(clearOperand(parameters, position, true));
+        clearPointSeparator(parameters, position);
+        const std::string payload = clearQuotedOperand(parameters, position);
+        FontProperty property{indicator, priority, clearSdr(payload, parameters[position - 1].quote, 0)};
+        if (!validFontProperty(property, m_fontCount))
+            fail(ReadErrorKind::Malformed, "Invalid font property or undefined font");
+        result.values.push_back(std::move(property));
+    } while (position < parameters.size());
+    return result;
+}
+
+FontProperties StreamReader::binaryFontProperties(const std::vector<std::uint8_t> &data) const
+{
+    FontProperties result;
+    std::size_t position = 0;
+    do
+    {
+        const std::int64_t indicator = binaryInteger(data, position, m_indexWidth);
+        const std::int64_t priority = binaryInteger(data, position, m_integerWidth);
+        FontProperty property{indicator, priority, binarySdr(binaryString(data, position), 0)};
+        if (!validFontProperty(property, m_fontCount))
+            fail(ReadErrorKind::Malformed, "Invalid font property or undefined font");
+        result.values.push_back(std::move(property));
+    } while (position < data.size());
+    return result;
+}
+
+void StreamReader::checkGlyphSource(std::int64_t source) const
+{
+    if (source <= 0)
+        fail(ReadErrorKind::Malformed, "Invalid glyph source");
+    if (source != 1)
+        fail(ReadErrorKind::Unsupported, "Unrecognized registered glyph source");
+}
+
+std::size_t StreamReader::glyphCodeWidth(std::int64_t octets) const
+{
+    if (octets <= 0 || static_cast<std::uint64_t>(octets) > maxSdrBytes)
+        fail(ReadErrorKind::Malformed, "Invalid glyph code width");
+    return static_cast<std::size_t>(octets);
+}
+
+GlyphMapping StreamReader::acceptGlyphMapping(GlyphMapping mapping)
+{
+    if (!validGlyphMapping(mapping, m_characterSetCount))
+        fail(ReadErrorKind::Malformed, "Invalid glyph mapping or character set index");
+    m_glyphIndices.insert(mapping.characterSetIndex);
+    return mapping;
+}
+
+std::vector<GlyphRun> StreamReader::clearGlyphAssociations(std::string_view payload, std::size_t octets) const
+{
+    const std::vector<ClearToken> tokens = tokenizeSdr(payload);
+    std::size_t position = 0;
+    const auto operand = [&]() -> const ClearToken & {
+        return clearOperand(tokens, position, position != 0);
+    };
+    if (sdrType(clearInteger(operand())) != SdrType::Unsigned8)
+        fail(ReadErrorKind::Malformed, "Invalid glyph code SDR member type");
+    const std::int64_t count = clearInteger(operand());
+    const std::size_t values = sdrCount(count, tokens.size() - position);
+    if (values % 2 != 0 || values / 2 > maxSdrBytes / octets)
+        fail(ReadErrorKind::Malformed, "Invalid glyph code SDR member count");
+    std::vector<GlyphRun> runs;
+    for (std::size_t i = 0; i < values / 2; ++i)
+    {
+        const std::uint32_t length = clearUnsignedColor(operand(), UINT8_MAX);
+        const std::string &number = operand().text;
+        std::vector<std::uint8_t> code;
+        try
+        {
+            code = glyphCodeBytes(number, octets);
+        }
+        catch (const std::logic_error &)
+        {
+            fail(ReadErrorKind::Malformed, "Invalid glyph code value");
+        }
+        runs.push_back({static_cast<std::uint8_t>(length), std::move(code), 0});
+    }
+    if (sdrType(clearInteger(operand())) != SdrType::Unsigned32)
+        fail(ReadErrorKind::Malformed, "Invalid glyph-name SDR member type");
+    const std::int64_t nameCount = clearInteger(operand());
+    if (nameCount != static_cast<std::int64_t>(runs.size()))
+        fail(ReadErrorKind::Malformed, "Glyph name count does not match the run count");
+    for (GlyphRun &run : runs)
+        run.firstGlyph = clearUnsignedColor(operand(), UINT32_MAX);
+    if (position != tokens.size())
+        fail(ReadErrorKind::Malformed, "Unexpected glyph mapping operands");
+    return runs;
+}
+
+std::vector<GlyphRun> StreamReader::binaryGlyphAssociations(const StructuredDataRecord &record, std::size_t octets) const
+{
+    if (record.members.size() != 2 || record.members[0].type != SdrType::Unsigned8 || record.members[1].type != SdrType::Unsigned32)
+        fail(ReadErrorKind::Malformed, "Invalid glyph association SDR member types");
+    const std::vector<SdrValue> &codes = record.members[0].values;
+    const std::vector<SdrValue> &names = record.members[1].values;
+    const std::size_t stride = octets + 1;
+    if (codes.size() % stride != 0 || codes.size() / stride != names.size())
+        fail(ReadErrorKind::Malformed, "Glyph name count does not match the run count");
+
+    std::vector<GlyphRun> runs;
+    std::size_t position = 0;
+    for (const SdrValue &name : names)
+    {
+        GlyphRun run{static_cast<std::uint8_t>(std::get<std::uint64_t>(codes[position++])), {},
+            static_cast<std::uint32_t>(std::get<std::uint64_t>(name))};
+        for (std::size_t i = 0; i < octets; ++i)
+            run.firstCode.push_back(static_cast<std::uint8_t>(std::get<std::uint64_t>(codes[position++])));
+        runs.push_back(std::move(run));
+    }
+    return runs;
+}
+
+GlyphMapping StreamReader::clearGlyphMapping(const std::vector<ClearToken> &parameters)
+{
+    std::size_t position = 0;
+    const auto operand = [&]() -> const ClearToken & {
+        return clearOperand(parameters, position, position != 0);
+    };
+    const std::int64_t index = clearInteger(operand());
+    const CharacterSetType type = static_cast<CharacterSetType>(clearEnumeration(operand(),
+        {"STD94", "STD96", "STD94MULTIBYTE", "STD96MULTIBYTE", "COMPLETECODE"}));
+    clearPointSeparator(parameters, position);
+    std::string designation = clearQuotedOperand(parameters, position);
+    const std::int64_t octets = clearInteger(operand());
+    checkGlyphSource(clearInteger(operand()));
+    clearPointSeparator(parameters, position);
+    const std::string payload = clearQuotedOperand(parameters, position);
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected glyph mapping operands");
+    return acceptGlyphMapping({index, {type, std::move(designation)}, octets,
+        clearGlyphAssociations(payload, glyphCodeWidth(octets))});
+}
+
+GlyphMapping StreamReader::binaryGlyphMapping(const std::vector<std::uint8_t> &data)
+{
+    std::size_t position = 0;
+    const std::int64_t index = binaryInteger(data, position, m_indexWidth);
+    const CharacterSetType type = static_cast<CharacterSetType>(binaryEnumeration(binaryInteger(data, position, 16), 4));
+    std::string designation = binaryString(data, position);
+    const std::int64_t octets = binaryInteger(data, position, m_integerWidth);
+    checkGlyphSource(binaryInteger(data, position, m_indexWidth));
+    const StructuredDataRecord record = binarySdr(binaryString(data, position), 0);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected glyph mapping operands");
+    return acceptGlyphMapping({index, {type, std::move(designation)}, octets,
+        binaryGlyphAssociations(record, glyphCodeWidth(octets))});
 }
 
 std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data) const
@@ -3959,6 +4151,10 @@ Element StreamReader::nextBinary()
             return static_cast<CharCodeAnnouncer>(binaryEnumeration(binarySingleInteger(data, 16), 3));
         }
     }
+    if (m_element->elementClass == 1 && id == FontPropertiesId)
+        return binaryFontProperties(data);
+    if (m_element->elementClass == 1 && id == GlyphMappingId)
+        return binaryGlyphMapping(data);
     if (m_element->elementClass == 1 && id == ColorCalibrationId)
         return binaryColorCalibration(data);
     if (m_element->elementClass == 1 && isColorDescriptor(id))
