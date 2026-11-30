@@ -996,3 +996,21 @@ TEST_CASE("Tile readers preserve opaque compressed data across encoding boundari
     CHECK(tile.payload.cells.bitCount == 32);
     CHECK(tile.payload.cells.bytes == std::vector<std::uint8_t>{0x12, 0x34, 0x56, 0x78});
 }
+
+TEST_CASE("Application structures inside text return to the enclosing text continuation", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x40\x88\x00\x00\x00\x00\x00\x00\x01" "a\x02\xa6\x01s\x01t\x00\x00"
+          "\x90\x26\x04role\x00\x02\xc0\x40\xc4\x00\x00\x01" "b\x02\xe0\x40\xc4\x00\x01\x01" "c"s
+        : "TEXT 0,0 NOTFINAL 'a'; BEGAPS 's' 't' STLIST; APSATTR 'role' ''; BEGAPSBODY;"
+          "APNDTEXT NOTFINAL 'b'; ENDAPS; APNDTEXT FINAL 'c';", 4);
+    readElements(*input.reader, 1);
+
+    CHECK(std::holds_alternative<cgm::BeginApplicationStructure>(*input.reader->next()));
+    CHECK(std::get<cgm::ApplicationStructureAttribute>(*input.reader->next()).type == "role");
+    CHECK(std::holds_alternative<cgm::BeginApplicationStructureBody>(*input.reader->next()));
+    CHECK(std::get<cgm::AppendText>(*input.reader->next()).flag == cgm::TextFlag::NotFinal);
+    CHECK(std::holds_alternative<cgm::EndApplicationStructure>(*input.reader->next()));
+    CHECK(std::get<cgm::AppendText>(*input.reader->next()).flag == cgm::TextFlag::Final);
+}

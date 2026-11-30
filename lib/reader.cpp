@@ -329,6 +329,13 @@ private:
     TileCompression tileCompression(std::int64_t value) const;
     TileBitstream clearTileBits(const std::vector<ClearToken> &parameters, std::size_t position) const;
     void finishTile(TilePayload &payload, unsigned width, unsigned alignment) const;
+    BeginApplicationStructure clearApplication(const std::vector<ClearToken> &parameters);
+    BeginApplicationStructure binaryApplication(const std::vector<std::uint8_t> &data);
+    ApplicationStructureAttribute clearApplicationAttribute(const std::vector<ClearToken> &parameters) const;
+    ApplicationStructureAttribute binaryApplicationAttribute(const std::vector<std::uint8_t> &data) const;
+    BeginApplicationStructure beginApplication(std::string identifier, std::string type, ApplicationInheritance inheritance);
+    BeginApplicationStructureBody beginApplicationBody(bool hasParameters) const;
+    EndApplicationStructure endApplication(bool hasParameters);
     BeginTileArray clearTileArray(const std::vector<ClearToken> &parameters);
     BeginTileArray binaryTileArray(const std::vector<std::uint8_t> &data);
     BeginTileArray beginTileArray(TileArrayDefinition definition);
@@ -407,6 +414,8 @@ private:
         std::optional<VdcRectangle> clipRectangle;
         std::optional<VdcRectangle> extent;
     };
+    ApplicationScopes m_applications;
+    ApplicationContexts<PictureState> m_applicationContext;
     PictureState m_picture;
     PictureState m_defaultPicture;
     bool m_inDefaults = false;
@@ -659,6 +668,9 @@ std::optional<Element> StreamReader::nextClear()
         case B_Mf: return beginMetafile(clearString(parameters));
         case E_Mf: return endMetafile(!parameters.empty());
         case B_ProtRegion: return beginProtectionRegion(clearSingleInteger(parameters));
+        case B_Application: return clearApplication(parameters);
+        case B_ApplicationBody: return beginApplicationBody(!parameters.empty());
+        case E_Application: return endApplication(!parameters.empty());
         case B_TileArray: return clearTileArray(parameters);
         case E_TileArray: return endTileArray(!parameters.empty());
         case E_ProtRegion: return endProtectionRegion(!parameters.empty());
@@ -719,6 +731,8 @@ std::optional<Element> StreamReader::nextClear()
         return clearSymbolLibraries(parameters);
     if (m_element->elementClass == 5 && id >= SymbolLibIndex && id <= SymbolOrientationId)
         return clearSymbolAttribute(id, parameters);
+    if (m_element->elementClass == 9 && id == ApplicationAttributeId)
+        return clearApplicationAttribute(parameters);
     if (m_element->elementClass == 1 && id == FontPropertiesId)
         return clearFontProperties(parameters);
     if (m_element->elementClass == 1 && id == GlyphMappingId)
@@ -1417,6 +1431,8 @@ AppendText StreamReader::clearTextPiece(const std::vector<ClearToken> &parameter
     const TextFlag flag = static_cast<TextFlag>(clearEnumeration(
         clearOperand(parameters, position, false), {"NOTFINAL", "FINAL"}));
     std::string text = clearTrailingString(parameters, position);
+    if (flag == TextFlag::Final && !m_applications.finalAppendAllowed())
+        fail(ReadErrorKind::Malformed, "An application structure substring must leave text open");
     m_textOpen = flag == TextFlag::NotFinal;
     return {flag, std::move(text)};
 }
@@ -3508,6 +3524,78 @@ int StreamReader::effectiveTileColorWidth(std::uint32_t precision) const
     return static_cast<int>(precision);
 }
 
+BeginApplicationStructure StreamReader::beginApplication(std::string identifier, std::string type,
+    ApplicationInheritance inheritance)
+{
+    if (!m_applications.canBegin(identifier, type, inheritance))
+        fail(ReadErrorKind::Malformed, "Invalid application structure identity or inheritance");
+    m_applications.begin(identifier, type, inheritance, m_textOpen);
+    m_applicationContext.begin(m_applications.current(), m_picture);
+    return {std::move(identifier), std::move(type), inheritance};
+}
+
+BeginApplicationStructureBody StreamReader::beginApplicationBody(bool hasParameters) const
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "BEGIN APPLICATION STRUCTURE BODY takes no operands");
+    return {};
+}
+
+EndApplicationStructure StreamReader::endApplication(bool hasParameters)
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "END APPLICATION STRUCTURE takes no operands");
+    m_applicationContext.end(m_applications.current(), m_picture);
+    m_applications.end();
+    return {};
+}
+
+BeginApplicationStructure StreamReader::clearApplication(const std::vector<ClearToken> &parameters)
+{
+    std::size_t position = 0;
+    std::string identifier = clearQuotedOperand(parameters, position);
+    clearPointSeparator(parameters, position);
+    std::string type = clearQuotedOperand(parameters, position);
+    const ApplicationInheritance inheritance = static_cast<ApplicationInheritance>(
+        clearEnumeration(clearOperand(parameters, position, true), {"STLIST", "APS"}));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected BEGIN APPLICATION STRUCTURE operands");
+    return beginApplication(std::move(identifier), std::move(type), inheritance);
+}
+
+BeginApplicationStructure StreamReader::binaryApplication(const std::vector<std::uint8_t> &data)
+{
+    std::size_t position = 0;
+    std::string identifier = binaryString(data, position);
+    std::string type = binaryString(data, position);
+    const ApplicationInheritance inheritance = static_cast<ApplicationInheritance>(
+        binaryEnumeration(binaryInteger(data, position, 16), 1));
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected BEGIN APPLICATION STRUCTURE operands");
+    return beginApplication(std::move(identifier), std::move(type), inheritance);
+}
+
+ApplicationStructureAttribute StreamReader::clearApplicationAttribute(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    std::string type = clearQuotedOperand(parameters, position);
+    clearPointSeparator(parameters, position);
+    const std::string payload = clearQuotedOperand(parameters, position);
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected application structure attribute operands");
+    return {std::move(type), clearSdr(payload, parameters[position - 1].quote, 0)};
+}
+
+ApplicationStructureAttribute StreamReader::binaryApplicationAttribute(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    std::string type = binaryString(data, position);
+    const std::string payload = binaryString(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected application structure attribute operands");
+    return {std::move(type), binarySdr(payload, 0)};
+}
+
 BeginTileArray StreamReader::clearTileArray(const std::vector<ClearToken> &parameters)
 {
     std::size_t position = 0;
@@ -3570,6 +3658,9 @@ void StreamReader::validatePlacement()
         fail(ReadErrorKind::Malformed, "A tile array cannot appear in a segment");
     if (isTileElement(elementClass, id) && m_tilesRemaining == 0)
         fail(ReadErrorKind::Malformed, "Tile exceeds the array's declared count");
+    if (!m_applications.allows(elementClass, id, m_phase == Phase::PictureBody,
+        m_segments.active.has_value(), m_primitiveScope != PrimitiveScope::None, m_textOpen))
+        fail(ReadErrorKind::Malformed, "Element is out of place in an application structure");
     if (!allowsPrimitiveScope(m_primitiveScope, elementClass, id))
         fail(ReadErrorKind::Malformed, "Element is illegal in the current primitive scope");
     if (elementClass == 2 && isVersionTwoPictureDescriptor(id))
@@ -3588,7 +3679,7 @@ void StreamReader::validatePlacement()
         fail(ReadErrorKind::Malformed, "CIRCULAR ARC CENTRE REVERSED requires metafile version 2 or later");
     if (elementClass == 4 && id == App_Text && !m_textOpen)
         fail(ReadErrorKind::Malformed, "APPEND TEXT requires an open text run");
-    if (m_textOpen && !allowsTextContinuation(elementClass, id))
+    if (m_textOpen && !allowsTextContinuation(elementClass, id) && !isApplicationElement(elementClass, id))
         fail(ReadErrorKind::Malformed, "Element is illegal before the final APPEND TEXT");
     if (elementClass == 0 && id == No_Op)
         return;
@@ -3637,6 +3728,9 @@ void StreamReader::validatePlacement()
         case E_CompoundTextPath:
         case B_TileArray:
         case E_TileArray:
+        case B_Application:
+        case B_ApplicationBody:
+        case E_Application:
             valid = m_phase == Phase::PictureBody;
             break;
         }
@@ -3682,6 +3776,7 @@ EndMetafile StreamReader::endMetafile(bool hasParameters)
 BeginPicture StreamReader::beginPicture(std::string identifier)
 {
     requireDescriptor();
+    m_applications.nextPicture();
     m_segments.localNames.clear();
     m_pictureContexts.clear();
     m_phase = Phase::PictureDescriptor;
@@ -3694,6 +3789,7 @@ BeginPictureBody StreamReader::beginPictureBody(bool hasParameters)
     if (hasParameters)
         fail(ReadErrorKind::Malformed, "Unexpected BEGIN PICTURE BODY parameters");
     m_phase = Phase::PictureBody;
+    m_applicationContext.startPicture(m_picture);
     return BeginPictureBody{m_picture.clippingEnabled, defaultClipRectangle(), m_picture.clippingModes};
 }
 
@@ -4455,6 +4551,8 @@ AppendText StreamReader::binaryTextPiece(const std::vector<std::uint8_t> &data, 
     std::string text = binaryString(data, position);
     if (position != data.size())
         fail(ReadErrorKind::Malformed, "Unexpected data after text string");
+    if (flag == TextFlag::Final && !m_applications.finalAppendAllowed())
+        fail(ReadErrorKind::Malformed, "An application structure substring must leave text open");
     m_textOpen = flag == TextFlag::NotFinal;
     return {flag, std::move(text)};
 }
@@ -4533,6 +4631,7 @@ std::optional<Element> StreamReader::next()
             ? std::optional<Element>{nextBinary()} : nextClear();
         if (event && m_element)
         {
+            m_applications.advance(m_element->elementClass, m_element->elementId);
             m_segments.advance(m_element->elementClass, m_element->elementId);
             if (isTileElement(m_element->elementClass, m_element->elementId))
                 --m_tilesRemaining;
@@ -4581,6 +4680,9 @@ Element StreamReader::nextBinary()
             return endMetafile(!data.empty());
         case B_ProtRegion:
             return beginProtectionRegion(binarySingleInteger(data, m_indexWidth));
+        case B_Application: return binaryApplication(data);
+        case B_ApplicationBody: return beginApplicationBody(!data.empty());
+        case E_Application: return endApplication(!data.empty());
         case B_TileArray: return binaryTileArray(data);
         case E_TileArray: return endTileArray(!data.empty());
         case E_ProtRegion:
@@ -4662,6 +4764,8 @@ Element StreamReader::nextBinary()
         return binarySymbolLibraries(data);
     if (m_element->elementClass == 5 && id >= SymbolLibIndex && id <= SymbolOrientationId)
         return binarySymbolAttribute(id, data);
+    if (m_element->elementClass == 9 && id == ApplicationAttributeId)
+        return binaryApplicationAttribute(data);
     if (m_element->elementClass == 1 && id == FontPropertiesId)
         return binaryFontProperties(data);
     if (m_element->elementClass == 1 && id == GlyphMappingId)
