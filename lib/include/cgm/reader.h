@@ -331,6 +331,10 @@ struct PatternTable
     ColorGrid grid;
 };
 
+struct EscapeRecord { std::int64_t identifier; std::string record; };
+struct MetafileMessage { MessageAction action; std::string text; };
+struct ApplicationData { std::int64_t identifier; std::string record; };
+
 struct MetafileDefaultElements;
 
 struct MetafileDefaultsReplacement
@@ -346,7 +350,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
-    MetafileDefaultsReplacement>;
+    EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {

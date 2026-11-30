@@ -127,6 +127,9 @@ private:
     int clearEnumeration(const ClearToken &token, std::initializer_list<std::string_view> names) const;
     int binaryEnumeration(std::int64_t value, int maximum) const;
     const ClearToken &clearSingleOperand(const std::vector<ClearToken> &parameters) const;
+    Element clearExternal(int elementClass, int id, const std::vector<ClearToken> &parameters) const;
+    Element binaryExternal(int elementClass, int id, const std::vector<std::uint8_t> &data) const;
+    std::string clearTrailingString(const std::vector<ClearToken> &parameters, std::size_t position) const;
     std::string clearQuotedOperand(const std::vector<ClearToken> &parameters, std::size_t &position) const;
     FontListDescriptor clearFontList(const std::vector<ClearToken> &parameters) const;
     FontListDescriptor binaryFontList(const std::vector<std::uint8_t> &data) const;
@@ -607,6 +610,9 @@ std::optional<Element> StreamReader::nextClear()
     }
     if (m_element->elementClass == 4 && id == Cell_Array)
         return clearCellArray(parameters);
+    if ((m_element->elementClass == 6 && id == C_Escape)
+        || (m_element->elementClass == 7 && (id == Message || id == Ap_Data)))
+        return clearExternal(m_element->elementClass, id, parameters);
     if (m_element->elementClass == 4 && id == Text)
         return clearText(parameters);
     if (m_element->elementClass == 4 && id == Rex_Text)
@@ -690,6 +696,47 @@ int StreamReader::binaryEnumeration(std::int64_t value, int maximum) const
     if (value < 0 || value > maximum)
         fail(ReadErrorKind::Malformed, "Invalid binary enumeration");
     return static_cast<int>(value);
+}
+
+std::string StreamReader::clearTrailingString(const std::vector<ClearToken> &parameters, std::size_t position) const
+{
+    if (position < parameters.size() && parameters[position].kind == ClearKind::Comma)
+        ++position;
+    std::string value = clearQuotedOperand(parameters, position);
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected operands after the string");
+    return value;
+}
+
+Element StreamReader::clearExternal(int elementClass, int id, const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const ClearToken &operand = clearOperand(parameters, position, false);
+    if (elementClass == 7 && id == Message)
+    {
+        const MessageAction action = static_cast<MessageAction>(clearEnumeration(operand, {"NOACTION", "ACTION"}));
+        return MetafileMessage{action, clearTrailingString(parameters, position)};
+    }
+    const std::int64_t identifier = clearInteger(operand);
+    std::string record = clearTrailingString(parameters, position);
+    if (elementClass == 6)
+        return EscapeRecord{identifier, std::move(record)};
+    return ApplicationData{identifier, std::move(record)};
+}
+
+Element StreamReader::binaryExternal(int elementClass, int id, const std::vector<std::uint8_t> &data) const
+{
+    const bool message = elementClass == 7 && id == Message;
+    std::size_t position = 0;
+    const std::int64_t operand = binaryInteger(data, position, message ? 16 : m_integerWidth);
+    std::string record = binaryString(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected data after the external record");
+    if (message)
+        return MetafileMessage{static_cast<MessageAction>(binaryEnumeration(operand, 1)), std::move(record)};
+    if (elementClass == 6)
+        return EscapeRecord{operand, std::move(record)};
+    return ApplicationData{operand, std::move(record)};
 }
 
 std::string StreamReader::clearQuotedOperand(const std::vector<ClearToken> &parameters,
@@ -1040,11 +1087,7 @@ AppendText StreamReader::clearTextPiece(const std::vector<ClearToken> &parameter
 {
     const TextFlag flag = static_cast<TextFlag>(clearEnumeration(
         clearOperand(parameters, position, false), {"NOTFINAL", "FINAL"}));
-    if (position < parameters.size() && parameters[position].kind == ClearKind::Comma)
-        ++position;
-    std::string text = clearQuotedOperand(parameters, position);
-    if (position != parameters.size())
-        fail(ReadErrorKind::Malformed, "Unexpected data after text string");
+    std::string text = clearTrailingString(parameters, position);
     m_textOpen = flag == TextFlag::NotFinal;
     return {flag, std::move(text)};
 }
@@ -2556,6 +2599,9 @@ Element StreamReader::nextBinary()
     }
     if (m_element->elementClass == 4 && id == Cell_Array)
         return binaryCellArray(data);
+    if ((m_element->elementClass == 6 && id == C_Escape)
+        || (m_element->elementClass == 7 && (id == Message || id == Ap_Data)))
+        return binaryExternal(m_element->elementClass, id, data);
     if (m_element->elementClass == 4 && id == Text)
         return binaryText(data);
     if (m_element->elementClass == 4 && id == Rex_Text)
