@@ -144,8 +144,13 @@ private:
     TextAlignment binaryTextAlignment(const std::vector<std::uint8_t> &data) const;
     ClearTextRealPrecision clearRealPrecision(const std::vector<ClearToken> &parameters) const;
     VdcType clearVdcType(const std::vector<ClearToken> &parameters);
-    VdcPointList clearPointList(const std::vector<ClearToken> &parameters, std::size_t minimum) const;
-    PolygonSet clearPolygonSet(const std::vector<ClearToken> &parameters) const;
+    VdcPointList clearPointList(const std::vector<ClearToken> &parameters, std::size_t minimum,
+        bool incremental = false) const;
+    std::int64_t addDelta(std::int64_t value, std::int64_t delta) const;
+    RealVdcCoordinate addDelta(const RealVdcCoordinate &value, const RealVdcCoordinate &delta) const;
+    template<typename Coordinate>
+    Point<Coordinate> applyDelta(const Point<Coordinate> &point, const Point<Coordinate> &delta) const;
+    PolygonSet clearPolygonSet(const std::vector<ClearToken> &parameters, bool incremental) const;
     PolygonSet binaryPolygonSet(const std::vector<std::uint8_t> &data) const;
     PolygonSet polygonSet(std::vector<FlaggedVdcPoint> vertices) const;
     static std::size_t minimumPrimitivePoints(int id);
@@ -166,7 +171,7 @@ private:
     double binaryFloating(const std::vector<std::uint8_t> &data, std::size_t &position, int width) const;
     template<typename Coordinate, typename ReadCoordinate>
     std::vector<Point<Coordinate>> clearPoints(const std::vector<ClearToken> &parameters,
-        ReadCoordinate readCoordinate) const;
+        ReadCoordinate readCoordinate, bool incremental) const;
     RealVdcCoordinate clearRealVdcCoordinate(const ClearToken &token) const;
     std::int64_t clearVdcCoordinate(const ClearToken &token) const;
     MetafileElementList clearElementList(std::string_view names) const;
@@ -439,6 +444,8 @@ bool isColorDescriptor(int id)
     return id == ColPrec || id == CIndPrec || id == MaxCInd || id == CVExtent;
 }
 
+std::optional<ElementId> clearTextElementListId(std::string_view name);
+
 std::optional<Element> StreamReader::nextClear()
 {
     m_element.reset();
@@ -451,7 +458,8 @@ std::optional<Element> StreamReader::nextClear()
             fail(ReadErrorKind::Malformed, "Unexpected END METAFILE DEFAULTS");
         return std::nullopt;
     }
-    m_element = clearTextElementId(name.text);
+    const bool incremental = name.text.compare(0, 4, "INCR") == 0;
+    m_element = incremental ? clearTextElementListId(name.text) : clearTextElementId(name.text);
     if (!m_element)
         fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
     validatePlacement();
@@ -591,9 +599,9 @@ std::optional<Element> StreamReader::nextClear()
     if (m_element->elementClass == 4 && id == App_Text)
         return clearTextPiece(parameters, 0);
     if (m_element->elementClass == 4 && id == Poly_Set)
-        return clearPolygonSet(parameters);
+        return clearPolygonSet(parameters, incremental);
     if (m_element->elementClass == 4 && (id == PolyLine || id == Dis_Poly || id == PolyMarker || id == C_Polygon))
-        return pointPrimitive(id, clearPointList(parameters, minimumPrimitivePoints(id)));
+        return pointPrimitive(id, clearPointList(parameters, minimumPrimitivePoints(id), incremental));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 
@@ -858,14 +866,41 @@ RealVdcCoordinate StreamReader::clearRealVdcCoordinate(const ClearToken &token) 
     return value;
 }
 
+std::int64_t StreamReader::addDelta(std::int64_t value, std::int64_t delta) const
+{
+    if ((delta > 0 && value > std::numeric_limits<std::int64_t>::max() - delta)
+        || (delta < 0 && value < std::numeric_limits<std::int64_t>::min() - delta))
+        fail(ReadErrorKind::Malformed, "Incremental VDC integer overflow");
+    return value + delta;
+}
+
+RealVdcCoordinate StreamReader::addDelta(const RealVdcCoordinate &value, const RealVdcCoordinate &delta) const
+{
+    const double result = std::get<double>(value) + std::get<double>(delta);
+    if (!std::isfinite(result))
+        fail(ReadErrorKind::Malformed, "Nonfinite incremental VDC position");
+    return result;
+}
+
+template<typename Coordinate>
+Point<Coordinate> StreamReader::applyDelta(const Point<Coordinate> &point, const Point<Coordinate> &delta) const
+{
+    return {addDelta(point.x, delta.x), addDelta(point.y, delta.y)};
+}
+
 template<typename Coordinate, typename ReadCoordinate>
 std::vector<Point<Coordinate>> StreamReader::clearPoints(const std::vector<ClearToken> &parameters,
-    ReadCoordinate readCoordinate) const
+    ReadCoordinate readCoordinate, bool incremental) const
 {
     std::vector<Point<Coordinate>> points;
     std::size_t position = 0;
     while (position < parameters.size())
-        points.push_back(clearPoint<Coordinate>(parameters, position, readCoordinate));
+    {
+        Point<Coordinate> point = clearPoint<Coordinate>(parameters, position, readCoordinate);
+        if (incremental && !points.empty())
+            point = applyDelta(points.back(), point);
+        points.push_back(point);
+    }
     return points;
 }
 
@@ -992,18 +1027,18 @@ AppendText StreamReader::clearTextPiece(const std::vector<ClearToken> &parameter
 }
 
 VdcPointList StreamReader::clearPointList(const std::vector<ClearToken> &parameters,
-    std::size_t minimum) const
+    std::size_t minimum, bool incremental) const
 {
     VdcPointList points;
     if (m_vdcType == VdcType::Real)
     {
         points = clearPoints<RealVdcCoordinate>(parameters,
-            [this](const ClearToken &token) { return clearRealVdcCoordinate(token); });
+            [this](const ClearToken &token) { return clearRealVdcCoordinate(token); }, incremental);
     }
     else
     {
         points = clearPoints<std::int64_t>(parameters,
-            [this](const ClearToken &token) { return clearVdcCoordinate(token); });
+            [this](const ClearToken &token) { return clearVdcCoordinate(token); }, incremental);
     }
     if (std::visit([](const auto &values) { return values.size(); }, points) < minimum)
         fail(ReadErrorKind::Malformed, "Too few points in clear-text point list");
@@ -1032,13 +1067,20 @@ Element StreamReader::pointPrimitive(int id, VdcPointList points) const
     return IntegerPolyline{std::get<std::vector<Point<std::int64_t>>>(std::move(points))};
 }
 
-PolygonSet StreamReader::clearPolygonSet(const std::vector<ClearToken> &parameters) const
+PolygonSet StreamReader::clearPolygonSet(const std::vector<ClearToken> &parameters, bool incremental) const
 {
     std::size_t position = 0;
     std::vector<FlaggedVdcPoint> vertices;
     while (position < parameters.size())
     {
-        const VdcPoint point = clearVdcPoint(parameters, position, true);
+        VdcPoint point = clearVdcPoint(parameters, position, true);
+        if (incremental && !vertices.empty())
+        {
+            point = std::visit([this, &point](const auto &previous) -> VdcPoint {
+                using PointType = std::decay_t<decltype(previous)>;
+                return applyDelta(previous, std::get<PointType>(point));
+            }, vertices.back().point);
+        }
         clearPointSeparator(parameters, position);
         const PolygonEdge edge = static_cast<PolygonEdge>(clearEnumeration(
             clearOperand(parameters, position, false), {"INVIS", "VIS", "CLOSEINVIS", "CLOSEVIS"}));

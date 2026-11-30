@@ -108,3 +108,69 @@ TEST_CASE("A binary polygon set round trips a vertex split across partitions", "
     CHECK(std::get<cgm::Point<std::int64_t>>(polygon.vertices.back().point).y == 11);
     CHECK(polygon.vertices.back().edge == cgm::PolygonEdge::CloseVisible);
 }
+
+TEST_CASE("Incremental primitives accumulate deltas from the preceding point", "[shapes]")
+{
+    const std::string name = GENERATE("INCRLINE", "INCRDISJTLINE", "INCRMARKER", "INCRPOLYGON");
+    ShapeInput input(cgm::Encoding::ClearText, name + " (5,7), (2,-3) -1,4 (3,2);");
+
+    const cgm::Element primitive = *input.reader->next();
+
+    const auto points = [](const cgm::Element &element) -> std::vector<cgm::Point<std::int64_t>> {
+        if (const cgm::IntegerPolyline *line = std::get_if<cgm::IntegerPolyline>(&element))
+            return line->points;
+        if (const cgm::DisjointPolyline *line = std::get_if<cgm::DisjointPolyline>(&element))
+            return std::get<std::vector<cgm::Point<std::int64_t>>>(line->points);
+        if (const cgm::Polymarker *marks = std::get_if<cgm::Polymarker>(&element))
+            return std::get<std::vector<cgm::Point<std::int64_t>>>(marks->points);
+        return std::get<std::vector<cgm::Point<std::int64_t>>>(std::get<cgm::Polygon>(element).points);
+    }(primitive);
+    REQUIRE(points.size() == 4);
+    CHECK(points[0].x == 5);
+    CHECK(points[1].y == 4);
+    CHECK(points[2].x == 6);
+    CHECK(points[3].x == 9);
+    CHECK(points[3].y == 10);
+}
+
+TEST_CASE("Incremental polygon sets retain flags after reconstructing real coordinates", "[shapes]")
+{
+    ShapeInput input(cgm::Encoding::ClearText,
+        "INCRPOLYGONSET .125,.25 VIS .25,.125 INVIS .25,.5 CLOSEVIS;", true);
+
+    const cgm::PolygonSet set = std::get<cgm::PolygonSet>(*input.reader->next());
+
+    REQUIRE(set.vertices.size() == 3);
+    CHECK(set.vertices[0].edge == cgm::PolygonEdge::Visible);
+    CHECK(set.vertices[1].edge == cgm::PolygonEdge::Invisible);
+    CHECK(set.vertices[2].edge == cgm::PolygonEdge::CloseVisible);
+    CHECK(std::get<double>(std::get<cgm::RealVdcPoint>(set.vertices[1].point).x) == 0.375);
+    CHECK(std::get<double>(std::get<cgm::RealVdcPoint>(set.vertices[2].point).y) == 0.875);
+}
+
+TEST_CASE("Incremental integer points reject a coordinate sum that overflows", "[shapes]")
+{
+    ShapeInput input(cgm::Encoding::ClearText,
+        "VDCINTEGERPREC -9223372036854775808 9223372036854775807; INCRLINE 9223372036854775807,0 1,0;");
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("An incremental clear-text line round trips as absolute positions", "[shapes]")
+{
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, cgm::Encoding::ClearText);
+    writer->polylineIncremental({{2, 3}, {{1, 2}, {-1, -3}}});
+    ShapeInput input(cgm::Encoding::ClearText, output.str());
+
+    const cgm::IntegerPolyline line = std::get<cgm::IntegerPolyline>(*input.reader->next());
+
+    REQUIRE(line.points.size() == 3);
+    CHECK(line.points[1].x == 3);
+    CHECK(line.points[1].y == 5);
+    CHECK(line.points[2].x == 2);
+    CHECK(line.points[2].y == 2);
+}
