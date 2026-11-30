@@ -1147,6 +1147,34 @@ void BinaryMetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &cen
     writeRealPoints(4, Circ_C_Reversed, points, std::size(points), radius);
 }
 
+void BinaryMetafileWriter::escape(int identifier, std::string_view record)
+{
+    startElement(6, C_Escape);
+    writeSignedInt(identifier);
+    writeString(record);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::message(MessageAction action, std::string_view text)
+{
+    validateMessageAction(action);
+    startElement(7, Message);
+    writeEnumeration(static_cast<int>(action));
+    writeString(text);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::applicationData(int identifier, std::string_view record)
+{
+    startElement(7, Ap_Data);
+    writeSignedInt(identifier);
+    writeString(record);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure)
 {

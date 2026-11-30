@@ -78,6 +78,9 @@ public:
     void circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius) override;
     void circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
         const RealVdcPoint &endVector, const RealVdcCoordinate &radius) override;
+    void escape(int identifier, std::string_view record) override;
+    void message(MessageAction action, std::string_view text) override;
+    void applicationData(int identifier, std::string_view record) override;
     void circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure) override;
     void ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,

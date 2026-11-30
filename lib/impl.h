@@ -161,6 +161,7 @@ void validateAspectSourceFlags(const std::vector<cgm::AspectSourceFlag> &flags);
 void validateDisjointPointCount(std::size_t count);
 const char *polygonEdgeName(cgm::PolygonEdge edge);
 void validatePolygonVertexCount(std::size_t count);
+void validateMessageAction(cgm::MessageAction action);
 bool allowsTextContinuation(int elementClass, int elementId);
 void validateTextFlag(cgm::TextFlag flag);
 bool equalVdc(const cgm::RealVdcCoordinate &a, const cgm::RealVdcCoordinate &b);

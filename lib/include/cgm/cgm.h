@@ -65,6 +65,8 @@ enum class SpecificationMode
     Millimetres
 };
 
+enum class MessageAction { NoAction, Action };
+
 enum class TextFlag
 {
     NotFinal,
@@ -365,6 +367,9 @@ public:
     virtual void circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius);
     virtual void circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
         const RealVdcPoint &endVector, const RealVdcCoordinate &radius);
+    virtual void escape(int identifier, std::string_view record);
+    virtual void message(MessageAction action, std::string_view text);
+    virtual void applicationData(int identifier, std::string_view record);
     virtual void circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure = std::nullopt);
     virtual void ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,

@@ -987,6 +987,31 @@ void ClearTextMetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &
     writeRealPoints(4, Circ_C_Reversed, points, std::size(points), false, radius);
 }
 
+void ClearTextMetafileWriter::escape(int identifier, std::string_view record)
+{
+    startElement(6, C_Escape);
+    writeSignedInt(identifier);
+    writeQuotedString(record);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::message(MessageAction action, std::string_view text)
+{
+    validateMessageAction(action);
+    startElement(7, Message);
+    writeString(action == MessageAction::Action ? " Action" : " NoAction");
+    writeQuotedString(text);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::applicationData(int identifier, std::string_view record)
+{
+    startElement(7, Ap_Data);
+    writeSignedInt(identifier);
+    writeQuotedString(record);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure)
 {

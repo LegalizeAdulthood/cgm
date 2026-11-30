@@ -393,6 +393,21 @@ void MetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &center, c
     throw std::logic_error("Reversed centre arcs are unsupported by this writer");
 }
 
+void MetafileWriter::escape(int identifier, std::string_view record)
+{
+    throw std::logic_error("External records are unsupported by this writer");
+}
+
+void MetafileWriter::message(MessageAction action, std::string_view text)
+{
+    throw std::logic_error("External records are unsupported by this writer");
+}
+
+void MetafileWriter::applicationData(int identifier, std::string_view record)
+{
+    throw std::logic_error("External records are unsupported by this writer");
+}
+
 void MetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure)
 {

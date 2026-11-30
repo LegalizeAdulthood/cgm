@@ -273,7 +273,9 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
     // These picture descriptors, controls and attributes have metafile defaults.
     return (elementClass == 2 && elementId >= ScalMode && elementId <= BackCol)
         || (elementClass == 3 && elementId >= vdcIntPrec && elementId <= ClipIndic)
-        || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags);
+        || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags)
+        || (elementClass == 6 && elementId == C_Escape)
+        || (elementClass == 7 && (elementId == Message || elementId == Ap_Data));
 }
 
 const char *const characterSetTypeNames[] = {
@@ -335,6 +337,12 @@ void validatePolygonVertexCount(std::size_t count)
 {
     if (count < 3)
         throw std::invalid_argument("A polygon set requires at least three vertices");
+}
+
+void validateMessageAction(cgm::MessageAction action)
+{
+    if (action != cgm::MessageAction::NoAction && action != cgm::MessageAction::Action)
+        throw std::invalid_argument("Invalid message action");
 }
 
 bool allowsTextContinuation(int elementClass, int elementId)
