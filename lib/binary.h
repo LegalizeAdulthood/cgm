@@ -73,6 +73,12 @@ public:
     void disjointPolylineReal(const std::vector<RealVdcPoint> &endpoints) override;
     void polygonSet(const std::vector<PolygonVertex<int>> &vertices) override;
     void polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices) override;
+    void rectangle(Point<int> first, Point<int> second) override;
+    void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
+    void circle(Point<int> center, int radius) override;
+    void circleReal(const RealVdcPoint &center, const RealVdcCoordinate &radius) override;
+    void ellipse(Point<int> center, Point<int> firstAxis, Point<int> secondAxis) override;
+    void ellipseReal(const RealVdcPoint &center, const RealVdcPoint &firstAxis, const RealVdcPoint &secondAxis) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid) override;
     void cellArrayRuns(Point<int> p, Point<int> q, Point<int> r, const ColorRunGrid &grid) override;
@@ -194,8 +200,10 @@ private:
     void validateIntegerVdc(int value) const;
     Point<std::uint64_t> encodeVdcPoint(const RealVdcPoint &point) const;
     void writeEncodedVdcPoint(const Point<std::uint64_t> &point);
-    void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count);
-    void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count);
+    void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count,
+        std::optional<int> radius = std::nullopt);
+    void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count,
+        std::optional<RealVdcCoordinate> radius = std::nullopt);
 
     int m_intPrecision = 16;
     int m_indexPrecision = 16;

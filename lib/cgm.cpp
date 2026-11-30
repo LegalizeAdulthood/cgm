@@ -376,6 +376,36 @@ void MetafileWriter::polygonSetIncrementalReal(const IncrementalList<PolygonVert
     throw std::logic_error("Incremental point lists require clear-text encoding");
 }
 
+void MetafileWriter::rectangle(Point<int> first, Point<int> second)
+{
+    throw std::logic_error("This VDC primitive is unsupported by this writer");
+}
+
+void MetafileWriter::rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    throw std::logic_error("This VDC primitive is unsupported by this writer");
+}
+
+void MetafileWriter::circle(Point<int> center, int radius)
+{
+    throw std::logic_error("This VDC primitive is unsupported by this writer");
+}
+
+void MetafileWriter::circleReal(const RealVdcPoint &center, const RealVdcCoordinate &radius)
+{
+    throw std::logic_error("This VDC primitive is unsupported by this writer");
+}
+
+void MetafileWriter::ellipse(Point<int> center, Point<int> firstAxis, Point<int> secondAxis)
+{
+    throw std::logic_error("This VDC primitive is unsupported by this writer");
+}
+
+void MetafileWriter::ellipseReal(const RealVdcPoint &center, const RealVdcPoint &firstAxis, const RealVdcPoint &secondAxis)
+{
+    throw std::logic_error("This VDC primitive is unsupported by this writer");
+}
+
 void MetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag> &flags)
 {
     throw std::logic_error("Aspect source flags are unsupported by this writer");

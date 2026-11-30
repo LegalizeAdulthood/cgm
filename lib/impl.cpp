@@ -1,6 +1,7 @@
 #include "impl.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <stdexcept>
 
@@ -363,6 +364,27 @@ void validateTextFlag(cgm::TextFlag flag)
 {
     if (flag != cgm::TextFlag::Final && flag != cgm::TextFlag::NotFinal)
         throw std::invalid_argument("Invalid text finality");
+}
+
+static bool equalFixedToDouble(cgm::FixedPointReal fixed, double value)
+{
+    const double whole = std::floor(value);
+    return whole == fixed.whole && std::ldexp(value - whole, 32) == fixed.fraction;
+}
+
+bool equalVdc(const cgm::RealVdcCoordinate &a, const cgm::RealVdcCoordinate &b)
+{
+    if (const double *first = std::get_if<double>(&a))
+    {
+        if (const double *second = std::get_if<double>(&b))
+            return *first == *second;
+        return equalFixedToDouble(std::get<cgm::FixedPointReal>(b), *first);
+    }
+    const cgm::FixedPointReal first = std::get<cgm::FixedPointReal>(a);
+    if (const double *second = std::get_if<double>(&b))
+        return equalFixedToDouble(first, *second);
+    const cgm::FixedPointReal second = std::get<cgm::FixedPointReal>(b);
+    return first.whole == second.whole && first.fraction == second.fraction;
 }
 
 bool isNegativeVdc(const cgm::RealVdcCoordinate &coordinate)

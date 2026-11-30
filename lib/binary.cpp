@@ -876,9 +876,16 @@ void BinaryMetafileWriter::writeEncodedVdcPoint(const Point<std::uint64_t> &poin
 }
 
 void BinaryMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
-    const Point<int> *points, std::size_t count)
+    const Point<int> *points, std::size_t count,
+    std::optional<int> radius)
 {
     requireVdcType(VdcType::Integer);
+    if (radius)
+    {
+        if (*radius < 0)
+            throw std::invalid_argument("Radius must be nonnegative");
+        validateIntegerVdc(*radius);
+    }
     for (std::size_t i = 0; i < count; ++i)
     {
         validateIntegerVdc(points[i].x);
@@ -891,6 +898,8 @@ void BinaryMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
         writeVDCSignedInt(points[i].x);
         writeVDCSignedInt(points[i].y);
     }
+    if (radius)
+        writeVDCSignedInt(*radius);
     flushElement(Flush::Final);
     flushBuffer();
 }
@@ -908,18 +917,31 @@ void BinaryMetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
 }
 
 void BinaryMetafileWriter::writeRealPoints(int elementClass, int elementCode,
-    const RealVdcPoint *points, std::size_t count)
+    const RealVdcPoint *points, std::size_t count,
+    std::optional<RealVdcCoordinate> radius)
 {
     requireVdcType(VdcType::Real);
 
+    std::optional<std::uint64_t> encodedRadius;
+    if (radius)
+    {
+        if (isNegativeVdc(*radius))
+            throw std::invalid_argument("Radius must be nonnegative");
+        encodedRadius = encodeVdcReal(*radius);
+    }
     std::vector<Point<std::uint64_t>> encoded;
     encoded.reserve(count);
     for (std::size_t i = 0; i < count; ++i)
         encoded.push_back(encodeVdcPoint(points[i]));
+    if (elementClass == 4 && elementCode == C_Ellipse
+        && !distinctEllipsePoints(encoded[0], encoded[1], encoded[2]))
+        throw std::invalid_argument("Encoded ellipse points must be distinct");
 
     startElement(elementClass, elementCode);
     for (const Point<std::uint64_t> &point : encoded)
         writeEncodedVdcPoint(point);
+    if (encodedRadius)
+        writeUnsignedInt(*encodedRadius, m_vdcPrecision.realWidth);
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -1068,6 +1090,44 @@ void BinaryMetafileWriter::polygonSetReal(const std::vector<PolygonVertex<RealVd
     }
     flushElement(Flush::Final);
     flushBuffer();
+}
+
+void BinaryMetafileWriter::rectangle(Point<int> first, Point<int> second)
+{
+    const Point<int> points[] = {first, second};
+    writeIntegerPoints(4, C_Rectangle, points, std::size(points));
+}
+
+void BinaryMetafileWriter::rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    const RealVdcPoint points[] = {first, second};
+    writeRealPoints(4, C_Rectangle, points, std::size(points));
+}
+
+void BinaryMetafileWriter::circle(Point<int> center, int radius)
+{
+    writeIntegerPoints(4, Cgm_Circle, &center, 1, radius);
+}
+
+void BinaryMetafileWriter::circleReal(const RealVdcPoint &center, const RealVdcCoordinate &radius)
+{
+    writeRealPoints(4, Cgm_Circle, &center, 1, radius);
+}
+
+void BinaryMetafileWriter::ellipse(Point<int> center, Point<int> firstAxis, Point<int> secondAxis)
+{
+    if (!distinctEllipsePoints(center, firstAxis, secondAxis))
+        throw std::invalid_argument("Ellipse points must be distinct");
+    const Point<int> points[] = {center, firstAxis, secondAxis};
+    writeIntegerPoints(4, C_Ellipse, points, std::size(points));
+}
+
+void BinaryMetafileWriter::ellipseReal(const RealVdcPoint &center, const RealVdcPoint &firstAxis, const RealVdcPoint &secondAxis)
+{
+    if (!distinctEllipsePoints(center, firstAxis, secondAxis))
+        throw std::invalid_argument("Ellipse points must be distinct");
+    const RealVdcPoint points[] = {center, firstAxis, secondAxis};
+    writeRealPoints(4, C_Ellipse, points, std::size(points));
 }
 
 void BinaryMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)

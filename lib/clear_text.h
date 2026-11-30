@@ -84,6 +84,12 @@ public:
     void polygonIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list) override;
     void polygonSetIncremental(const IncrementalList<PolygonVertex<int>> &list) override;
     void polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list) override;
+    void rectangle(Point<int> first, Point<int> second) override;
+    void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
+    void circle(Point<int> center, int radius) override;
+    void circleReal(const RealVdcPoint &center, const RealVdcCoordinate &radius) override;
+    void ellipse(Point<int> center, Point<int> firstAxis, Point<int> secondAxis) override;
+    void ellipseReal(const RealVdcPoint &center, const RealVdcPoint &firstAxis, const RealVdcPoint &secondAxis) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid) override;
     void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid) override;
@@ -178,9 +184,9 @@ private:
     std::string formatVdcPoint(const RealVdcPoint &point) const;
     void startPointList(int elementClass, int elementCode, bool incremental);
     void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count,
-        bool incremental = false);
+        bool incremental = false, std::optional<int> radius = std::nullopt);
     void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count,
-        bool incremental = false);
+        bool incremental = false, std::optional<RealVdcCoordinate> radius = std::nullopt);
     void writePolygonSet(const std::vector<PolygonVertex<int>> &vertices, bool incremental);
     void writePolygonSet(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices, bool incremental);
     std::string formatVdcCoordinate(const RealVdcCoordinate &coordinate) const;

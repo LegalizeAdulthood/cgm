@@ -675,13 +675,18 @@ void ClearTextMetafileWriter::startPointList(int elementClass, int elementCode, 
 }
 
 void ClearTextMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
-    const Point<int> *points, std::size_t count, bool incremental)
+    const Point<int> *points, std::size_t count, bool incremental,
+    std::optional<int> radius)
 {
     if (m_vdcType != VdcType::Integer)
         throw std::logic_error("Integer coordinates require integer VDC TYPE");
+    if (radius && *radius < 0)
+        throw std::invalid_argument("Radius must be nonnegative");
     startPointList(elementClass, elementCode, incremental);
     for (std::size_t i = 0; i < count; ++i)
         writeIntPoint(points[i].x, points[i].y);
+    if (radius)
+        writeSignedInt(*radius);
     flushElement();
 }
 
@@ -696,11 +701,19 @@ std::string ClearTextMetafileWriter::formatVdcPoint(const RealVdcPoint &point) c
 }
 
 void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
-    const RealVdcPoint *points, std::size_t count, bool incremental)
+    const RealVdcPoint *points, std::size_t count, bool incremental,
+    std::optional<RealVdcCoordinate> radius)
 {
     if (m_vdcType != VdcType::Real)
         throw std::logic_error("Real coordinates require real VDC TYPE");
 
+    std::optional<std::string> radiusToken;
+    if (radius)
+    {
+        if (isNegativeVdc(*radius))
+            throw std::invalid_argument("Radius must be nonnegative");
+        radiusToken = " " + formatVdcCoordinate(*radius);
+    }
     std::vector<std::string> tokens;
     tokens.reserve(count);
     for (std::size_t i = 0; i < count; ++i)
@@ -709,6 +722,8 @@ void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     startPointList(elementClass, elementCode, incremental);
     for (const std::string &token : tokens)
         writeString(token.c_str());
+    if (radiusToken)
+        writeString(radiusToken->c_str());
     flushElement();
 }
 
@@ -939,6 +954,44 @@ void ClearTextMetafileWriter::polygonSetIncremental(const IncrementalList<Polygo
 void ClearTextMetafileWriter::polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list)
 {
     writePolygonSet(incrementalEntries(list), true);
+}
+
+void ClearTextMetafileWriter::rectangle(Point<int> first, Point<int> second)
+{
+    const Point<int> points[] = {first, second};
+    writeIntegerPoints(4, C_Rectangle, points, std::size(points));
+}
+
+void ClearTextMetafileWriter::rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second)
+{
+    const RealVdcPoint points[] = {first, second};
+    writeRealPoints(4, C_Rectangle, points, std::size(points));
+}
+
+void ClearTextMetafileWriter::circle(Point<int> center, int radius)
+{
+    writeIntegerPoints(4, Cgm_Circle, &center, 1, false, radius);
+}
+
+void ClearTextMetafileWriter::circleReal(const RealVdcPoint &center, const RealVdcCoordinate &radius)
+{
+    writeRealPoints(4, Cgm_Circle, &center, 1, false, radius);
+}
+
+void ClearTextMetafileWriter::ellipse(Point<int> center, Point<int> firstAxis, Point<int> secondAxis)
+{
+    if (!distinctEllipsePoints(center, firstAxis, secondAxis))
+        throw std::invalid_argument("Ellipse points must be distinct");
+    const Point<int> points[] = {center, firstAxis, secondAxis};
+    writeIntegerPoints(4, C_Ellipse, points, std::size(points));
+}
+
+void ClearTextMetafileWriter::ellipseReal(const RealVdcPoint &center, const RealVdcPoint &firstAxis, const RealVdcPoint &secondAxis)
+{
+    if (!distinctEllipsePoints(center, firstAxis, secondAxis))
+        throw std::invalid_argument("Ellipse points must be distinct");
+    const RealVdcPoint points[] = {center, firstAxis, secondAxis};
+    writeRealPoints(4, C_Ellipse, points, std::size(points));
 }
 
 void ClearTextMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)

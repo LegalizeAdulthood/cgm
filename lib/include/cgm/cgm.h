@@ -357,6 +357,12 @@ public:
     virtual void polygonIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list);
     virtual void polygonSetIncremental(const IncrementalList<PolygonVertex<int>> &list);
     virtual void polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list);
+    virtual void rectangle(Point<int> first, Point<int> second);
+    virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
+    virtual void circle(Point<int> center, int radius);
+    virtual void circleReal(const RealVdcPoint &center, const RealVdcCoordinate &radius);
+    virtual void ellipse(Point<int> center, Point<int> firstAxis, Point<int> secondAxis);
+    virtual void ellipseReal(const RealVdcPoint &center, const RealVdcPoint &firstAxis, const RealVdcPoint &secondAxis);
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);
     virtual void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid);
     virtual void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid);

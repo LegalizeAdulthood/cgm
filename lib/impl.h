@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string_view>
+#include <type_traits>
 
 #define MAX_COLOR 1256  /* maximum number of predefined colors */
 
@@ -162,6 +163,25 @@ const char *polygonEdgeName(cgm::PolygonEdge edge);
 void validatePolygonVertexCount(std::size_t count);
 bool allowsTextContinuation(int elementClass, int elementId);
 void validateTextFlag(cgm::TextFlag flag);
+bool equalVdc(const cgm::RealVdcCoordinate &a, const cgm::RealVdcCoordinate &b);
+
+template<typename Coordinate>
+bool equalVdcPoint(const cgm::Point<Coordinate> &a, const cgm::Point<Coordinate> &b)
+{
+    if constexpr (std::is_same_v<Coordinate, cgm::RealVdcCoordinate>)
+        return equalVdc(a.x, b.x) && equalVdc(a.y, b.y);
+    else
+        return a.x == b.x && a.y == b.y;
+}
+
+template<typename Coordinate>
+bool distinctEllipsePoints(const cgm::Point<Coordinate> &center,
+    const cgm::Point<Coordinate> &firstAxis, const cgm::Point<Coordinate> &secondAxis)
+{
+    return !equalVdcPoint(center, firstAxis) && !equalVdcPoint(center, secondAxis)
+        && !equalVdcPoint(firstAxis, secondAxis);
+}
+
 bool isNegativeVdc(const cgm::RealVdcCoordinate &coordinate);
 bool isSizeSpecificationModeElement(int elementId);
 bool supportsSizeSpecificationMode(cgm::SpecificationMode mode, int version);
