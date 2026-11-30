@@ -361,6 +361,9 @@ public:
     virtual void beginCompoundTextPath();
     virtual void endCompoundTextPath();
     virtual void generalizedTextPathMode(GeneralizedTextPathMode mode);
+    virtual void savePrimitiveContext(int name);
+    virtual void restorePrimitiveContext(int name);
+    virtual void pickIdentifier(int name);
     virtual void beginFigure();
     virtual void endFigure();
     virtual void newRegion();

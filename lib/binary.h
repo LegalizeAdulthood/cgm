@@ -41,6 +41,9 @@ public:
     void beginCompoundTextPath() override;
     void endCompoundTextPath() override;
     void generalizedTextPathMode(GeneralizedTextPathMode mode) override;
+    void savePrimitiveContext(int name) override;
+    void restorePrimitiveContext(int name) override;
+    void pickIdentifier(int name) override;
     void beginFigure() override;
     void endFigure() override;
     void newRegion() override;

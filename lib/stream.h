@@ -73,6 +73,9 @@ protected:
     void validateSegmentAttribute(int id, int name) const;
     void validateSegmentName(int name) const;
     SegmentState m_segments;
+    std::set<int> m_pictureContexts;
+    std::set<int> m_segmentContexts;
+    std::set<int> &contextNames();
     PrimitiveScope m_primitiveScope = PrimitiveScope::None;
     bool m_textOpen = false;
     bool m_metafileOpen = false;

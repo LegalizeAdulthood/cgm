@@ -307,3 +307,47 @@ TEST_CASE("Compound paths reject a mismatched terminator", "[scopes]")
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Primitive context and pick names use name precision", "[scopes]")
+{
+    ScopeOutput out(true);
+    out.writer->namePrecisionBinary(24);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->savePrimitiveContext(-4);
+    out.writer->pickIdentifier(-5);
+    out.writer->restorePrimitiveContext(-4);
+
+    CHECK(out.stream.str() == "\x31\x63\xff\xff\xfc\x00\x54\x83\xff\xff\xfb\x00\x31\x83\xff\xff\xfc\x00"s);
+}
+
+TEST_CASE("A restored context keeps the current colour mode for later operands", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.beginPicture();
+    out.writer->savePrimitiveContext(4);
+    out.writer->colorSelectionMode(cgm::ColorMode::Direct);
+    out.stream.str("");
+
+    out.writer->restorePrimitiveContext(4);
+    out.writer->lineColor(cgm::DirectColor{1, 2, 3});
+
+    CHECK(out.stream.str() == (binary ? "\x31\x82\x00\x04\x50\x83\x01\x02\x03\x00"s
+        : "ResPrimCont 4;\nLineColr 1 2 3;\n"));
+}
+
+TEST_CASE("A context saved outside a segment is unavailable inside it", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.beginPicture();
+    out.writer->savePrimitiveContext(7);
+    out.writer->beginSegment(3);
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->restorePrimitiveContext(7), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

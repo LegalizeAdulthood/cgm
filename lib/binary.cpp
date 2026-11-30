@@ -701,6 +701,33 @@ void BinaryMetafileWriter::generalizedTextPathMode(GeneralizedTextPathMode mode)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::savePrimitiveContext(int name)
+{
+    startElement(3, SavePrimCtx);
+    writeName(name);
+    flushElement(Flush::Final);
+    flushBuffer();
+    contextNames().insert(name);
+}
+
+void BinaryMetafileWriter::restorePrimitiveContext(int name)
+{
+    if (contextNames().count(name) == 0)
+        throw std::logic_error("Primitive context was not saved in this scope");
+    startElement(3, RestorePrimCtx);
+    writeName(name);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::pickIdentifier(int name)
+{
+    startElement(5, PickId);
+    writeName(name);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);

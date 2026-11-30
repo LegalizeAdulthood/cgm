@@ -85,7 +85,7 @@ enum cgm_class_2 {
 /* class 3, control elements */
 
 enum cgm_class_3 {
-    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion, ProtRegion = 17, GenTextMode, TranspCellColor = 20 };
+    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion, SavePrimCtx, RestorePrimCtx, ProtRegion = 17, GenTextMode, TranspCellColor = 20 };
 
 
 /* class 4, graphical primitives */
@@ -104,7 +104,7 @@ enum cgm_class_5 {
     TBIndex, TFIndex, TPrec, CExpFac,  CSpace, TColour, CHeight,  COrient,  
     TPath, TAlign, CSetIndex, AltCSetIndex, FillBIndex, IntStyle, FillColour,
     HatchIndex,  PatIndex, EdBIndex, EType, EdWidth, EdColour, EdVis, FillRef,
-    PatTab,  PatSize, ColTab,  AspsFlags };
+    PatTab,  PatSize, ColTab,  AspsFlags, PickId };
 
 
 /* class 6, escape element */

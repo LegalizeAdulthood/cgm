@@ -534,6 +534,21 @@ void MetafileWriter::generalizedTextPathMode(GeneralizedTextPathMode mode)
     throw std::logic_error("This CGM element is unsupported by the writer");
 }
 
+void MetafileWriter::savePrimitiveContext(int name)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::restorePrimitiveContext(int name)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::pickIdentifier(int name)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::beginFigure()
 {
     throw std::logic_error("This CGM element is unsupported by the writer");

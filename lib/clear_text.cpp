@@ -502,6 +502,30 @@ void ClearTextMetafileWriter::generalizedTextPathMode(GeneralizedTextPathMode mo
     flushElement();
 }
 
+void ClearTextMetafileWriter::savePrimitiveContext(int name)
+{
+    startElement(3, SavePrimCtx);
+    writeName(name);
+    flushElement();
+    contextNames().insert(name);
+}
+
+void ClearTextMetafileWriter::restorePrimitiveContext(int name)
+{
+    if (contextNames().count(name) == 0)
+        throw std::logic_error("Primitive context was not saved in this scope");
+    startElement(3, RestorePrimCtx);
+    writeName(name);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::pickIdentifier(int name)
+{
+    startElement(5, PickId);
+    writeName(name);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);
