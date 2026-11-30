@@ -273,6 +273,8 @@ struct CellArray
 
 struct CharacterExpansion { RealOperand factor; };
 struct CharacterSpacing { RealOperand spacing; };
+struct TextScoreType { std::vector<TextScoreFlag> scores; };
+struct RestrictedTextType { std::int64_t type; };
 
 enum class StrokeTarget { Line, Edge };
 struct StrokeCap { StrokeTarget target; std::int64_t cap; std::int64_t dashCap; };
@@ -515,7 +517,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
-    CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
+    CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment, TextScoreType, RestrictedTextType,
     InterpolatedInterior, StrokeCap, StrokeJoin, StrokeContinuation, StrokeInitialOffset, MitreLimit,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     HatchStyleDefinition, GeometricPatternDefinition, LineAndEdgeTypeDefinition, LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,

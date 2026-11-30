@@ -625,3 +625,28 @@ TEST_CASE("A geometric pattern cannot reference an undefined segment", "[scopes]
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Text score events retain their type and flag pairs", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x55\x28\x00\x01\x00\x01\x00\x04\x00\x00"s
+        : "TEXTSCORETYPE 1 ON 4 OFF;", 3);
+
+    const cgm::TextScoreType scores = std::get<cgm::TextScoreType>(*input.reader->next());
+
+    REQUIRE(scores.scores.size() == 2);
+    CHECK(scores.scores[0].type == 1);
+    CHECK(scores.scores[0].enabled);
+    CHECK(scores.scores[1].type == 4);
+    CHECK_FALSE(scores.scores[1].enabled);
+}
+
+TEST_CASE("Restricted text type requires version three", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x55\x42\x00\x06"s : "RESTRTEXTTYPE 6;");
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

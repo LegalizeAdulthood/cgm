@@ -149,6 +149,9 @@ private:
     InterpolatedInterior binaryInterpolation(const std::vector<std::uint8_t> &data) const;
     std::size_t interpolationStages(InterpolationStyle style, std::int64_t count, std::size_t remaining) const;
     void validateInterpolation(const InterpolatedInterior &interior) const;
+    TextScoreType clearTextScore(const std::vector<ClearToken> &parameters) const;
+    TextScoreType binaryTextScore(const std::vector<std::uint8_t> &data) const;
+    int textScoreIndex(std::int64_t type) const;
     Element clearStroke(int id, const std::vector<ClearToken> &parameters) const;
     Element binaryStroke(int id, const std::vector<std::uint8_t> &data) const;
     Element strokeIndexes(int id, std::int64_t first, std::int64_t second) const;
@@ -686,6 +689,10 @@ std::optional<Element> StreamReader::nextClear()
             return static_cast<TextPrecision>(clearEnumeration(clearSingleOperand(parameters), {"STRING", "CHAR", "STROKE"}));
         if (id == TPath)
             return static_cast<TextPath>(clearEnumeration(clearSingleOperand(parameters), {"RIGHT", "LEFT", "UP", "DOWN"}));
+        if (id == TextScore)
+            return clearTextScore(parameters);
+        if (id == RestrictedTextTypeId)
+            return RestrictedTextType{attributeIndex(clearSingleInteger(parameters), true)};
         if (isAdvancedStrokeAttribute(id))
             return clearStroke(id, parameters);
         if (id == CExpFac || id == CSpace)
@@ -1563,6 +1570,41 @@ InterpolatedInterior StreamReader::binaryInterpolation(const std::vector<std::ui
     if (position != data.size())
         fail(ReadErrorKind::Malformed, "Unexpected interpolation operands");
     validateInterpolation(result);
+    return result;
+}
+
+int StreamReader::textScoreIndex(std::int64_t type) const
+{
+    if (type <= 0 || type > std::numeric_limits<int>::max())
+        fail(ReadErrorKind::Malformed, "Invalid text score index");
+    return static_cast<int>(type);
+}
+
+TextScoreType StreamReader::clearTextScore(const std::vector<ClearToken> &parameters) const
+{
+    TextScoreType result;
+    std::size_t position = 0;
+    do
+    {
+        clearPointSeparator(parameters, position);
+        const int type = textScoreIndex(clearInteger(clearOperand(parameters, position, false)));
+        clearPointSeparator(parameters, position);
+        const bool enabled = clearEnumeration(clearOperand(parameters, position, false), {"OFF", "ON"}) != 0;
+        result.scores.push_back({type, enabled});
+    } while (position < parameters.size());
+    return result;
+}
+
+TextScoreType StreamReader::binaryTextScore(const std::vector<std::uint8_t> &data) const
+{
+    TextScoreType result;
+    std::size_t position = 0;
+    do
+    {
+        const int type = textScoreIndex(binaryInteger(data, position, m_indexWidth));
+        const bool enabled = binaryEnumeration(binaryInteger(data, position, 16), 1) != 0;
+        result.scores.push_back({type, enabled});
+    } while (position < data.size());
     return result;
 }
 
@@ -3634,6 +3676,10 @@ Element StreamReader::nextBinary()
             return static_cast<TextPrecision>(binaryEnumeration(binarySingleInteger(data, 16), 2));
         if (id == TPath)
             return static_cast<TextPath>(binaryEnumeration(binarySingleInteger(data, 16), 3));
+        if (id == TextScore)
+            return binaryTextScore(data);
+        if (id == RestrictedTextTypeId)
+            return RestrictedTextType{attributeIndex(binarySingleInteger(data, m_indexWidth), true)};
         if (isAdvancedStrokeAttribute(id))
             return binaryStroke(id, data);
         if (id == CExpFac || id == CSpace)
