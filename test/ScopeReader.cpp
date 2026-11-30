@@ -836,3 +836,20 @@ TEST_CASE("Maximum VDC extents preserve corners without changing the picture ext
     CHECK(corners[0].x == -1);
     CHECK(corners[1].y == 4);
 }
+
+TEST_CASE("Scaled pattern vectors preserve their size mode and real operands", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x22\x02\x00\x01\x54\x30\x00\x01\x80\x00\xff\xff\x80\x00"
+        "\x00\x02\x00\x00\x00\x00\x00\x00"s : "INTSTYLEMODE SCALED; PATSIZE 1.5 -0.5 2 0;", 3);
+    readElements(*input.reader, 1);
+
+    const cgm::PatternSize size = std::get<cgm::PatternSize>(*input.reader->next());
+
+    CHECK(size.mode == cgm::SpecificationMode::Scaled);
+    const cgm::RealVdcPoint &height = std::get<cgm::RealVdcPoint>(size.height);
+    if (binary)
+        CHECK(std::get<cgm::FixedPointReal>(height.y).whole == -1);
+    else
+        CHECK(std::get<double>(height.y) == -0.5);
+}

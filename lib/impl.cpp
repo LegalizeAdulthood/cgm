@@ -799,7 +799,7 @@ bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id)
     if (elementClass == 4)
         return figurePrimitive(id);
     if (elementClass == 5)
-        return (id >= EdBIndex && id <= EdVis) || (id >= ECap && id <= ETypeOffset) || id == AspsFlags;
+        return (id >= EdBIndex && id <= EdVis) || id == AspsFlags;
     return elementClass == 6 || elementClass == 7;
 }
 
@@ -830,11 +830,10 @@ bool allowsTextContinuation(int elementClass, int elementId)
         return elementId == C_Escape;
     if (elementClass != 5)
         return false;
-    constexpr int textScoreType = 41;
     switch (elementId)
     {
     case TFIndex: case TPrec: case CExpFac: case CSpace: case TColour: case CHeight:
-    case CSetIndex: case AltCSetIndex: case TBIndex: case textScoreType:
+    case CSetIndex: case AltCSetIndex: case TBIndex: case TextScore:
         return true;
     default:
         return false;

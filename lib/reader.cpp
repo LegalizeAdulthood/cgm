@@ -771,6 +771,17 @@ std::optional<Element> StreamReader::nextClear()
             return FillReferencePoint{clearAttributePoints<1>(parameters, true)[0]};
         if (id == PatSize)
         {
+            const SpecificationMode mode = m_picture.sizeModes[static_cast<std::size_t>(SizeAttribute::Interior)];
+            if (mode != SpecificationMode::Absolute)
+            {
+                std::size_t position = 0;
+                const auto real = [this](const ClearToken &token) -> RealVdcCoordinate { return clearGeneralReal(token); };
+                const RealVdcPoint height = clearPoint<RealVdcCoordinate>(parameters, position, real, false);
+                const RealVdcPoint width = clearPoint<RealVdcCoordinate>(parameters, position, real, false);
+                if (position != parameters.size())
+                    fail(ReadErrorKind::Malformed, "Unexpected pattern vector operands");
+                return PatternSize{height, width, mode};
+            }
             const std::array<VdcPoint, 2> vectors = clearAttributePoints<2>(parameters, false);
             return PatternSize{vectors[0], vectors[1]};
         }
@@ -4296,6 +4307,17 @@ Element StreamReader::nextBinary()
             return FillReferencePoint{binaryAttributePoints<1>(data)[0]};
         if (id == PatSize)
         {
+            const SpecificationMode mode = m_picture.sizeModes[static_cast<std::size_t>(SizeAttribute::Interior)];
+            if (mode != SpecificationMode::Absolute)
+            {
+                std::size_t position = 0;
+                const auto real = [&] { return binaryReal(data, position, m_generalRealPrecision); };
+                const RealVdcPoint height{real(), real()};
+                const RealVdcPoint width{real(), real()};
+                if (position != data.size())
+                    fail(ReadErrorKind::Malformed, "Unexpected pattern vector operands");
+                return PatternSize{height, width, mode};
+            }
             const std::array<VdcPoint, 2> vectors = binaryAttributePoints<2>(data);
             return PatternSize{vectors[0], vectors[1]};
         }

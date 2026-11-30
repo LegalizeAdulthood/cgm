@@ -2810,12 +2810,31 @@ void BinaryMetafileWriter::fillReferencePointReal(const RealVdcPoint &point)
 
 void BinaryMetafileWriter::patternSize(Point<int> height, Point<int> width)
 {
+    if (m_modes.interior != SpecificationMode::Absolute)
+    {
+        patternSizeReal({static_cast<double>(height.x), static_cast<double>(height.y)},
+            {static_cast<double>(width.x), static_cast<double>(width.y)});
+        return;
+    }
     const Point<int> vectors[] = {height, width};
     writeIntegerPoints(5, PatSize, vectors, std::size(vectors));
 }
 
 void BinaryMetafileWriter::patternSizeReal(const RealVdcPoint &height, const RealVdcPoint &width)
 {
+    if (m_modes.interior != SpecificationMode::Absolute)
+    {
+        const auto encode = [this](const RealVdcCoordinate &coordinate) {
+            return std::visit([this](auto value) { return encodeSize(m_modes.interior, value, true); }, coordinate);
+        };
+        const std::array<EncodedSize, 4> values{encode(height.x), encode(height.y), encode(width.x), encode(width.y)};
+        startElement(5, PatSize);
+        for (const EncodedSize &value : values)
+            writeUnsignedInt(value.bits, value.width);
+        flushElement(Flush::Final);
+        flushBuffer();
+        return;
+    }
     const RealVdcPoint vectors[] = {height, width};
     writeRealPoints(5, PatSize, vectors, std::size(vectors));
 }

@@ -623,3 +623,31 @@ TEST_CASE("Maximum VDC extents encode two VDC points", "[scopes]")
 
     CHECK(out.stream.str() == (binary ? "\x12\x28\xff\xff\xff\xfe\x00\x03\x00\x04"s : "MaxVDCExt -1 -2 3 4;\n"));
 }
+
+TEST_CASE("Scaled pattern size uses signed general real vectors with integer VDC", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.writer->interiorStyleSpecificationMode(cgm::SpecificationMode::Scaled);
+    out.stream.str("");
+
+    out.writer->patternSizeReal({1.5, -0.5}, {2.0, 0.0});
+
+    CHECK(out.stream.str() == (binary
+        ? "\x54\x30\x00\x01\x80\x00\xff\xff\x80\x00\x00\x02\x00\x00\x00\x00\x00\x00"s
+        : "PatSize 1.5 -0.5 2 0;\n"));
+}
+
+TEST_CASE("Advanced edge caps are illegal inside a figure", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.writer->beginFigure();
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->edgeCap(2, 3), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

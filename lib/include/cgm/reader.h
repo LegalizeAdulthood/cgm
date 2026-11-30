@@ -224,7 +224,12 @@ struct InterpolatedInterior
 };
 
 struct FillReferencePoint { VdcPoint point; };
-struct PatternSize { VdcPoint height; VdcPoint width; };
+struct PatternSize
+{
+    VdcPoint height;
+    VdcPoint width;
+    SpecificationMode mode = SpecificationMode::Absolute;
+};
 
 struct DisjointPolyline { VdcPointList points; };
 
