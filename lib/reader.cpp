@@ -182,6 +182,8 @@ private:
     AttributeSize size(SizeAttribute attribute, NumericOperand value) const;
     RealVdcCoordinate binaryReal(const std::vector<std::uint8_t> &data, std::size_t &position,
         BinaryRealPrecision precision) const;
+    Element clearTextOrFillBundle(int id, const std::vector<ClearToken> &parameters) const;
+    Element binaryTextOrFillBundle(int id, const std::vector<std::uint8_t> &data) const;
     Element clearBundle(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const;
     Element binaryBundle(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const;
     Element bundle(std::int64_t index, std::int64_t type, const AttributeSize &size, const ColorValue &color) const;
@@ -573,6 +575,8 @@ std::optional<Element> StreamReader::nextClear()
     {
         if (const std::optional<SizeAttribute> attribute = bundleSizeAttribute(id))
             return clearBundle(*attribute, parameters);
+        if (id == TRep || id == FRep)
+            return clearTextOrFillBundle(id, parameters);
     }
     if (m_element->elementClass == 2 && id == DevVP)
         return clearViewport(parameters);
@@ -1993,6 +1997,73 @@ Element StreamReader::bundle(std::int64_t index, std::int64_t type, const Attrib
     return EdgeRepresentation{index, type, size, color};
 }
 
+Element StreamReader::clearTextOrFillBundle(int id, const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const auto operand = [&]() -> const ClearToken & {
+        clearPointSeparator(parameters, position);
+        return clearOperand(parameters, position, false);
+    };
+    const std::int64_t index = attributeIndex(clearInteger(clearOperand(parameters, position, false)), true);
+    const auto color = [&] {
+        clearPointSeparator(parameters, position);
+        return clearColorOperand(parameters, position, clearPictureColorLimit());
+    };
+    Element result;
+    if (id == TRep)
+    {
+        const std::int64_t fontIndex = attributeIndex(clearInteger(operand()), true);
+        const TextPrecision precision = static_cast<TextPrecision>(clearEnumeration(operand(), {"STRING", "CHAR", "STROKE"}));
+        const double expansion = clearGeneralReal(operand());
+        const double spacing = clearGeneralReal(operand());
+        if (expansion < 0)
+            fail(ReadErrorKind::Malformed, "Text expansion must be nonnegative");
+        result = TextRepresentation{index, fontIndex, precision, expansion, spacing, color()};
+    }
+    else
+    {
+        const InteriorStyle style = static_cast<InteriorStyle>(clearEnumeration(operand(), {"HOLLOW", "SOLID", "PAT", "HATCH", "EMPTY"}));
+        const ColorValue fill = color();
+        const std::int64_t hatch = attributeIndex(clearInteger(operand()), false);
+        const std::int64_t pattern = attributeIndex(clearInteger(operand()), true);
+        result = FillRepresentation{index, style, fill, hatch, pattern};
+    }
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected bundle representation operands");
+    return result;
+}
+
+Element StreamReader::binaryTextOrFillBundle(int id, const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const auto indexOperand = [&](bool positive) {
+        return attributeIndex(binaryInteger(data, position, m_indexWidth), positive);
+    };
+    const std::int64_t index = indexOperand(true);
+    Element result;
+    if (id == TRep)
+    {
+        const std::int64_t fontIndex = indexOperand(true);
+        const TextPrecision precision = static_cast<TextPrecision>(binaryEnumeration(binaryInteger(data, position, 16), 2));
+        const RealOperand expansion = binaryReal(data, position, m_generalRealPrecision);
+        const RealOperand spacing = binaryReal(data, position, m_generalRealPrecision);
+        if (isNegative(expansion))
+            fail(ReadErrorKind::Malformed, "Text expansion must be nonnegative");
+        result = TextRepresentation{index, fontIndex, precision, expansion, spacing, binaryColorOperand(data, position)};
+    }
+    else
+    {
+        const InteriorStyle style = static_cast<InteriorStyle>(binaryEnumeration(binaryInteger(data, position, 16), 4));
+        const ColorValue color = binaryColorOperand(data, position);
+        const std::int64_t hatch = indexOperand(false);
+        const std::int64_t pattern = indexOperand(true);
+        result = FillRepresentation{index, style, color, hatch, pattern};
+    }
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected bundle representation operands");
+    return result;
+}
+
 Element StreamReader::clearBundle(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const
 {
     std::size_t position = 0;
@@ -2772,6 +2843,8 @@ Element StreamReader::nextBinary()
     {
         if (const std::optional<SizeAttribute> attribute = bundleSizeAttribute(id))
             return binaryBundle(*attribute, data);
+        if (id == TRep || id == FRep)
+            return binaryTextOrFillBundle(id, data);
     }
     if (m_element->elementClass == 2 && id == DevVP)
         return binaryViewport(data);

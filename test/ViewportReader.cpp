@@ -291,3 +291,89 @@ TEST_CASE("Absolute real bundle dimensions are independent of general real preci
     else
         CHECK(std::get<double>(bundle.width.value) == 0.5);
 }
+
+TEST_CASE("Text bundle readers retain font precision and both general real values", "[bundles]")
+{
+    const bool binary = GENERATE(false, true);
+    PictureDescriptorInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, binary
+        ? "\x21\xaf\x00\x07\x00\x09\x00\x02\x00\x01\x80\x00\xff\xff\xc0\x00\x05\x00"s
+        : "TEXTREP 7,9,STROKE,1.5,-.25,5;");
+
+    const cgm::TextRepresentation bundle = std::get<cgm::TextRepresentation>(*input.reader->next());
+
+    CHECK(bundle.index == 7);
+    CHECK(bundle.fontIndex == 9);
+    CHECK(bundle.precision == cgm::TextPrecision::Stroke);
+    if (binary)
+    {
+        const cgm::FixedPointReal expansion = std::get<cgm::FixedPointReal>(bundle.expansion);
+        const cgm::FixedPointReal spacing = std::get<cgm::FixedPointReal>(bundle.spacing);
+        CHECK(expansion.whole == 1);
+        CHECK(expansion.fraction == 0x80000000);
+        CHECK(spacing.whole == -1);
+        CHECK(spacing.fraction == 0xc0000000);
+    }
+    else
+    {
+        CHECK(std::get<double>(bundle.expansion) == 1.5);
+        CHECK(std::get<double>(bundle.spacing) == -0.25);
+    }
+    CHECK(std::get<cgm::ColorIndex>(bundle.color).value == 5);
+}
+
+TEST_CASE("Fill bundles retain direct colour and both trailing indices", "[bundles]")
+{
+    const bool binary = GENERATE(false, true);
+    PictureDescriptorInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, binary
+        ? "\x20\x42\x00\x01\x21\xcb\x00\x03\x00\x02\x04\x05\x06\xff\xf9\x00\x08\x00"s
+        : "COLRMODE DIRECT; FILLREP 3 PAT 4,5,6 -7 8;");
+    readElements(*input.reader, 1);
+
+    const cgm::FillRepresentation bundle = std::get<cgm::FillRepresentation>(*input.reader->next());
+
+    CHECK(bundle.index == 3);
+    CHECK(bundle.style == cgm::InteriorStyle::Pattern);
+    const cgm::DirectColor color = std::get<cgm::DirectColor>(bundle.color);
+    CHECK(color.red == 4);
+    CHECK(color.green == 5);
+    CHECK(color.blue == 6);
+    CHECK(bundle.hatchIndex == -7);
+    CHECK(bundle.patternIndex == 8);
+}
+
+TEST_CASE("A fill bundle round trips in the metafile defaults", "[bundles]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(2);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    writer->metafileDefaultsReplacement([](cgm::MetafileWriter &defaults) {
+        defaults.fillRepresentation(2, cgm::InteriorStyle::Solid, cgm::ColorIndex{3}, 4, 5);
+    });
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 3);
+
+    const cgm::MetafileDefaultsReplacement value = std::get<cgm::MetafileDefaultsReplacement>(*reader->next());
+
+    REQUIRE(value.payload->elements.size() == 1);
+    const cgm::FillRepresentation bundle = std::get<cgm::FillRepresentation>(value.payload->elements[0]);
+    CHECK(bundle.style == cgm::InteriorStyle::Solid);
+    CHECK(bundle.hatchIndex == 4);
+    CHECK(bundle.patternIndex == 5);
+}
+
+TEST_CASE("A text bundle is invalid in the picture body", "[bundles]")
+{
+    const bool binary = GENERATE(false, true);
+    PictureDescriptorInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, binary
+        ? "\x00\x80\x21\xaf\x00\x07\x00\x09\x00\x02\x00\x01\x80\x00\xff\xff\xc0\x00\x05\x00"s
+        : "BEGPICBODY; TEXTREP 7 9 STROKE 1.5 -.25 5;");
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
