@@ -662,12 +662,24 @@ void ClearTextMetafileWriter::clipIndicator(bool enabled)
     flushElement();
 }
 
+void ClearTextMetafileWriter::startPointList(int elementClass, int elementCode, bool incremental)
+{
+    if (!incremental)
+    {
+        startElement(elementClass, elementCode);
+        return;
+    }
+    const std::string name = "Incr" + std::string(cgmt_gprim[elementCode]);
+    prepareElement(elementClass, elementCode);
+    writeString(name.c_str());
+}
+
 void ClearTextMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
-    const Point<int> *points, std::size_t count)
+    const Point<int> *points, std::size_t count, bool incremental)
 {
     if (m_vdcType != VdcType::Integer)
         throw std::logic_error("Integer coordinates require integer VDC TYPE");
-    startElement(elementClass, elementCode);
+    startPointList(elementClass, elementCode, incremental);
     for (std::size_t i = 0; i < count; ++i)
         writeIntPoint(points[i].x, points[i].y);
     flushElement();
@@ -684,7 +696,7 @@ std::string ClearTextMetafileWriter::formatVdcPoint(const RealVdcPoint &point) c
 }
 
 void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
-    const RealVdcPoint *points, std::size_t count)
+    const RealVdcPoint *points, std::size_t count, bool incremental)
 {
     if (m_vdcType != VdcType::Real)
         throw std::logic_error("Real coordinates require real VDC TYPE");
@@ -694,7 +706,7 @@ void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     for (std::size_t i = 0; i < count; ++i)
         tokens.push_back(formatVdcPoint(points[i]));
 
-    startElement(elementClass, elementCode);
+    startPointList(elementClass, elementCode, incremental);
     for (const std::string &token : tokens)
         writeString(token.c_str());
     flushElement();
@@ -808,11 +820,16 @@ void ClearTextMetafileWriter::disjointPolylineReal(const std::vector<RealVdcPoin
 
 void ClearTextMetafileWriter::polygonSet(const std::vector<PolygonVertex<int>> &vertices)
 {
+    writePolygonSet(vertices, false);
+}
+
+void ClearTextMetafileWriter::writePolygonSet(const std::vector<PolygonVertex<int>> &vertices, bool incremental)
+{
     requireVdcType(VdcType::Integer);
     validatePolygonVertexCount(vertices.size());
     for (const PolygonVertex<int> &vertex : vertices)
         polygonEdgeName(vertex.edge);
-    startElement(4, Poly_Set);
+    startPointList(4, Poly_Set, incremental);
     for (const PolygonVertex<int> &vertex : vertices)
     {
         writeIntPoint(vertex.point.x, vertex.point.y);
@@ -823,6 +840,11 @@ void ClearTextMetafileWriter::polygonSet(const std::vector<PolygonVertex<int>> &
 
 void ClearTextMetafileWriter::polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices)
 {
+    writePolygonSet(vertices, false);
+}
+
+void ClearTextMetafileWriter::writePolygonSet(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices, bool incremental)
+{
     requireVdcType(VdcType::Real);
     validatePolygonVertexCount(vertices.size());
     std::vector<std::string> points;
@@ -832,13 +854,91 @@ void ClearTextMetafileWriter::polygonSetReal(const std::vector<PolygonVertex<Rea
         polygonEdgeName(vertex.edge);
         points.push_back(formatVdcPoint(vertex.point));
     }
-    startElement(4, Poly_Set);
+    startPointList(4, Poly_Set, incremental);
     for (std::size_t i = 0; i < points.size(); ++i)
     {
         writeString(points[i].c_str());
         writeString(polygonEdgeName(vertices[i].edge));
     }
     flushElement();
+}
+
+template<typename Entry>
+static std::vector<Entry> incrementalEntries(const IncrementalList<Entry> &list)
+{
+    std::vector<Entry> entries;
+    entries.reserve(list.deltas.size() + 1);
+    entries.push_back(list.first);
+    entries.insert(entries.end(), list.deltas.begin(), list.deltas.end());
+    return entries;
+}
+
+void ClearTextMetafileWriter::polylineIncremental(const IncrementalList<Point<int>> &list)
+{
+    const std::vector<Point<int>> points = incrementalEntries(list);
+    if (points.size() < 2)
+        throw std::invalid_argument("Too few points for an incremental primitive");
+    writeIntegerPoints(4, PolyLine, points.data(), points.size(), true);
+}
+
+void ClearTextMetafileWriter::polylineIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list)
+{
+    const std::vector<Point<RealVdcCoordinate>> points = incrementalEntries(list);
+    if (points.size() < 2)
+        throw std::invalid_argument("Too few points for an incremental primitive");
+    writeRealPoints(4, PolyLine, points.data(), points.size(), true);
+}
+
+void ClearTextMetafileWriter::disjointPolylineIncremental(const IncrementalList<Point<int>> &list)
+{
+    const std::vector<Point<int>> points = incrementalEntries(list);
+    validateDisjointPointCount(points.size());
+    writeIntegerPoints(4, Dis_Poly, points.data(), points.size(), true);
+}
+
+void ClearTextMetafileWriter::disjointPolylineIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list)
+{
+    const std::vector<Point<RealVdcCoordinate>> points = incrementalEntries(list);
+    validateDisjointPointCount(points.size());
+    writeRealPoints(4, Dis_Poly, points.data(), points.size(), true);
+}
+
+void ClearTextMetafileWriter::polymarkerIncremental(const IncrementalList<Point<int>> &list)
+{
+    const std::vector<Point<int>> points = incrementalEntries(list);
+    writeIntegerPoints(4, PolyMarker, points.data(), points.size(), true);
+}
+
+void ClearTextMetafileWriter::polymarkerIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list)
+{
+    const std::vector<Point<RealVdcCoordinate>> points = incrementalEntries(list);
+    writeRealPoints(4, PolyMarker, points.data(), points.size(), true);
+}
+
+void ClearTextMetafileWriter::polygonIncremental(const IncrementalList<Point<int>> &list)
+{
+    const std::vector<Point<int>> points = incrementalEntries(list);
+    if (points.size() < 3)
+        throw std::invalid_argument("Too few points for an incremental primitive");
+    writeIntegerPoints(4, C_Polygon, points.data(), points.size(), true);
+}
+
+void ClearTextMetafileWriter::polygonIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list)
+{
+    const std::vector<Point<RealVdcCoordinate>> points = incrementalEntries(list);
+    if (points.size() < 3)
+        throw std::invalid_argument("Too few points for an incremental primitive");
+    writeRealPoints(4, C_Polygon, points.data(), points.size(), true);
+}
+
+void ClearTextMetafileWriter::polygonSetIncremental(const IncrementalList<PolygonVertex<int>> &list)
+{
+    writePolygonSet(incrementalEntries(list), true);
+}
+
+void ClearTextMetafileWriter::polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list)
+{
+    writePolygonSet(incrementalEntries(list), true);
 }
 
 void ClearTextMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)

@@ -74,6 +74,16 @@ public:
     void disjointPolylineReal(const std::vector<RealVdcPoint> &endpoints) override;
     void polygonSet(const std::vector<PolygonVertex<int>> &vertices) override;
     void polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices) override;
+    void polylineIncremental(const IncrementalList<Point<int>> &list) override;
+    void polylineIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list) override;
+    void disjointPolylineIncremental(const IncrementalList<Point<int>> &list) override;
+    void disjointPolylineIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list) override;
+    void polymarkerIncremental(const IncrementalList<Point<int>> &list) override;
+    void polymarkerIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list) override;
+    void polygonIncremental(const IncrementalList<Point<int>> &list) override;
+    void polygonIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list) override;
+    void polygonSetIncremental(const IncrementalList<PolygonVertex<int>> &list) override;
+    void polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid) override;
     void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid) override;
@@ -166,8 +176,13 @@ private:
     void writeIntPoint(int x, int y);
     void writeTextTail(TextFlag flag, std::string_view text);
     std::string formatVdcPoint(const RealVdcPoint &point) const;
-    void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count);
-    void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count);
+    void startPointList(int elementClass, int elementCode, bool incremental);
+    void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count,
+        bool incremental = false);
+    void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count,
+        bool incremental = false);
+    void writePolygonSet(const std::vector<PolygonVertex<int>> &vertices, bool incremental);
+    void writePolygonSet(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices, bool incremental);
     std::string formatVdcCoordinate(const RealVdcCoordinate &coordinate) const;
     void resetVdcRealRange();
 };

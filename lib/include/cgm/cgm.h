@@ -208,6 +208,13 @@ struct Point
 using RealVdcCoordinate = std::variant<double, FixedPointReal>;
 using RealVdcPoint = Point<RealVdcCoordinate>;
 
+template<typename Entry>
+struct IncrementalList
+{
+    Entry first;
+    std::vector<Entry> deltas;
+};
+
 enum class PolygonEdge { Invisible, Visible, CloseInvisible, CloseVisible };
 
 template<typename Coordinate>
@@ -340,6 +347,16 @@ public:
     virtual void disjointPolylineReal(const std::vector<RealVdcPoint> &endpoints);
     virtual void polygonSet(const std::vector<PolygonVertex<int>> &vertices);
     virtual void polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices);
+    virtual void polylineIncremental(const IncrementalList<Point<int>> &list);
+    virtual void polylineIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list);
+    virtual void disjointPolylineIncremental(const IncrementalList<Point<int>> &list);
+    virtual void disjointPolylineIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list);
+    virtual void polymarkerIncremental(const IncrementalList<Point<int>> &list);
+    virtual void polymarkerIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list);
+    virtual void polygonIncremental(const IncrementalList<Point<int>> &list);
+    virtual void polygonIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list);
+    virtual void polygonSetIncremental(const IncrementalList<PolygonVertex<int>> &list);
+    virtual void polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list);
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);
     virtual void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid);
     virtual void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid);

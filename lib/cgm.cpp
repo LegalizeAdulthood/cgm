@@ -326,6 +326,56 @@ void MetafileWriter::polygonSetReal(const std::vector<PolygonVertex<RealVdcCoord
     throw std::logic_error("This point-list primitive is unsupported by this writer");
 }
 
+void MetafileWriter::polylineIncremental(const IncrementalList<Point<int>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::polylineIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::disjointPolylineIncremental(const IncrementalList<Point<int>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::disjointPolylineIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::polymarkerIncremental(const IncrementalList<Point<int>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::polymarkerIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::polygonIncremental(const IncrementalList<Point<int>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::polygonIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::polygonSetIncremental(const IncrementalList<PolygonVertex<int>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
+void MetafileWriter::polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list)
+{
+    throw std::logic_error("Incremental point lists require clear-text encoding");
+}
+
 void MetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag> &flags)
 {
     throw std::logic_error("Aspect source flags are unsupported by this writer");

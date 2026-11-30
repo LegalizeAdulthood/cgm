@@ -1,6 +1,7 @@
 #include "WriterFixture.h"
 
 #include <catch2/catch.hpp>
+#include <tuple>
 
 using namespace std::string_literals;
 
@@ -60,4 +61,34 @@ TEST_CASE("Binary partition framing preserves a split vertex and flag", "[shapes
     const std::string bytes = fixture.stream.str();
     CHECK(bytes.substr(0, 4) == "\x41\x1f\xa8\x00"s);
     CHECK(bytes.substr(10240) == "\x00\x09\x00\x0b\x00\x02\x00\x03"s);
+}
+
+TEST_CASE("Clear-text incremental lists keep the first point and signed deltas", "[shapes]")
+{
+    using List = cgm::IncrementalList<cgm::Point<int>>;
+    using Method = void (cgm::MetafileWriter::*)(const List &);
+    const std::tuple<Method, std::string> sample = GENERATE(table<Method, std::string>({
+        {&cgm::MetafileWriter::polylineIncremental, "IncrLine"},
+        {&cgm::MetafileWriter::disjointPolylineIncremental, "IncrDisjtLine"},
+        {&cgm::MetafileWriter::polymarkerIncremental, "IncrMarker"},
+        {&cgm::MetafileWriter::polygonIncremental, "IncrPolygon"}}));
+    WriterFixture<cgm::Encoding::ClearText> fixture;
+    const List list{{5, 7}, {{2, -3}, {-1, 4}, {3, 2}}};
+
+    (fixture.writer.get()->*std::get<0>(sample))(list);
+
+    CHECK(fixture.stream.str() == std::get<1>(sample) + " 5,7 2,-3 -1,4 3,2;\n");
+}
+
+TEST_CASE("Clear-text incremental polygon sets keep flags on the real deltas", "[shapes]")
+{
+    using Edge = cgm::PolygonEdge;
+    WriterFixture<cgm::Encoding::ClearText> fixture;
+    fixture.writer->vdcType(cgm::VdcType::Real);
+    fixture.stream.str("");
+
+    fixture.writer->polygonSetIncrementalReal({{{0.125, 0.25}, Edge::Visible},
+        {{{0.25, 0.125}, Edge::Invisible}, {{0.25, 0.5}, Edge::CloseVisible}}});
+
+    CHECK(fixture.stream.str() == "IncrPolygonSet 0.125,0.25 Vis 0.25,0.125 Invis 0.25,0.5 CloseVis;\n");
 }
