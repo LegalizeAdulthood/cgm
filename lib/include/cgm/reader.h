@@ -334,6 +334,7 @@ using ColorPrecisionValue = std::variant<BinaryIntegerPrecision, ClearTextColorL
 struct ColorPrecision { ColorPrecisionValue value; };
 struct ColorIndexPrecision { ColorPrecisionValue value; };
 struct MaximumColorIndex { ColorIndex index; };
+struct ColorScaleOffsetExtent { std::array<ColorScaleOffset, 3> components; };
 struct ColorValueExtent { DirectColor minimum; DirectColor maximum; };
 struct BackgroundColor { DirectColor value; };
 
@@ -515,7 +516,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, DisjointPolyline, PolygonSet, Rectangle, Circle, Ellipse,
     CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
-    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
+    ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorScaleOffsetExtent, ColorModel, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment, TextScoreType, RestrictedTextType,
     InterpolatedInterior, StrokeCap, StrokeJoin, StrokeContinuation, StrokeInitialOffset, MitreLimit,

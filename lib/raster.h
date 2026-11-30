@@ -60,10 +60,15 @@ public:
         return value;
     }
 
-    ColorValue readColor(int width, ColorMode mode, std::uint32_t maximumIndex)
+    ColorValue readColor(int width, ColorMode mode, std::uint32_t maximumIndex, ColorModel model)
     {
         if (mode == ColorMode::Direct)
-            return DirectColor{read(width), read(width), read(width)};
+        {
+            DirectColor color{read(width), read(width), read(width)};
+            if (model == ColorModel::CMYK)
+                color.black = read(width);
+            return color;
+        }
         const std::uint32_t index = read(width);
         if (index > maximumIndex)
             throw std::out_of_range("Raster colour index exceeds the declared maximum");

@@ -688,3 +688,57 @@ TEST_CASE("Structured data record decoding bounds nested operands", "[scopes]")
 
     CHECK_THROWS_AS(input.reader->decodeStructuredDataRecord(payload), cgm::ReadError);
 }
+
+TEST_CASE("CMYK selection changes the direct colour form in colour tables", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x12\x62\x00\x04\x00\x62\x01p\x00\x80\x54\x45\x01\x01\x02\x03\x04\x00"s
+        : "COLRMODEL 4; BEGPIC 'p'; BEGPICBODY; COLRTABLE 1 1 2 3 4;", 3, false);
+
+    CHECK(std::get<cgm::ColorModel>(*input.reader->next()) == cgm::ColorModel::CMYK);
+    readElements(*input.reader, 2);
+    const cgm::ColorTable table = std::get<cgm::ColorTable>(*input.reader->next());
+
+    REQUIRE(table.colors.size() == 1);
+    CHECK(table.colors.front().black == 4);
+}
+
+TEST_CASE("A CIELAB extent reads scale and offset pairs in component order", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x12\x62\x00\x02\x11\x58\x00\x01\x00\x00\xff\xfe\x00\x00\x00\x03\x00\x00"
+          "\x00\x04\x00\x00\x00\x05\x00\x00\x00\x06\x00\x00"s
+        : "COLRMODEL 2; COLRVALUEEXT 1 -2 3 4 5 6;", 3, false);
+    readElements(*input.reader, 1);
+
+    const cgm::ColorScaleOffsetExtent extent = std::get<cgm::ColorScaleOffsetExtent>(*input.reader->next());
+
+    if (binary)
+        CHECK(std::get<cgm::FixedPointReal>(extent.components[0].offset).whole == -2);
+    else
+        CHECK(std::get<double>(extent.components[0].offset) == -2);
+}
+
+TEST_CASE("CMYK rasters round trip their fourth component across a row", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = scopeWriter(output, encoding, 3);
+    writer->colorModel(cgm::ColorModel::CMYK);
+    writer->beginPicture("p");
+    writer->colorSelectionMode(cgm::ColorMode::Direct);
+    writer->beginPictureBody();
+    writer->cellArray({0, 0}, {2, 1}, {2, 0},
+        cgm::ColorGrid{2, 1, 0, {cgm::DirectColor{1, 2, 3, 4}, cgm::DirectColor{5, 6, 7, 8}}});
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 7);
+
+    const cgm::CellArray array = std::get<cgm::CellArray>(*reader->next());
+
+    REQUIRE(array.grid.cells.size() == 2);
+    CHECK(std::get<cgm::DirectColor>(array.grid.cells[1]).black == 8);
+}

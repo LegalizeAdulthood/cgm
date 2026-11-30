@@ -95,6 +95,8 @@ private:
     void validateColorTableSize(ColorIndex startIndex, std::size_t count, std::uint32_t limit) const;
     Element clearColorDescriptor(int id, const std::vector<ClearToken> &parameters);
     Element binaryColorDescriptor(int id, const std::vector<std::uint8_t> &data);
+    ColorModel setColorModel(std::int64_t ordinal);
+    DirectColor clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position, std::uint32_t limit) const;
     DirectColor clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position) const;
     DirectColor binaryDirectColor(const std::vector<std::uint8_t> &data, std::size_t &position) const;
     std::uint32_t clearUnsignedColor(const ClearToken &token, std::uint32_t limit) const;
@@ -330,6 +332,9 @@ private:
     BinaryRealPrecision m_generalRealPrecision = defaultBinaryVdcRealPrecision;
     ClearTextRealPrecision m_generalClearRealPrecision{-32767.0, 32767.0, 4};
     int m_indexWidth = 16;
+    ColorModel m_colorModel = ColorModel::RGB;
+    bool m_hasColorModel = false;
+    bool m_hasColorExtent = false;
     VdcType m_vdcType = VdcType::Integer;
     struct PictureState
     {
@@ -565,7 +570,7 @@ std::optional<ColorAttributeKind> colorAttributeKind(int id)
 
 bool isColorDescriptor(int id)
 {
-    return id == ColPrec || id == CIndPrec || id == MaxCInd || id == CVExtent;
+    return id == ColPrec || id == CIndPrec || id == MaxCInd || id == CVExtent || id == ColorModelId;
 }
 
 std::optional<ElementId> clearTextElementListId(std::string_view name);
@@ -1889,27 +1894,68 @@ ColorIndex StreamReader::binaryColorIndex(const std::vector<std::uint8_t> &data,
 
 DirectColor StreamReader::clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position) const
 {
-    return {clearUnsignedColor(clearOperand(parameters, position, position != 0), m_colorComponentLimit),
-        clearUnsignedColor(clearOperand(parameters, position, true), m_colorComponentLimit),
-        clearUnsignedColor(clearOperand(parameters, position, true), m_colorComponentLimit)};
+    return clearDirectColor(parameters, position, m_colorComponentLimit);
+}
+
+DirectColor StreamReader::clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position,
+    std::uint32_t limit) const
+{
+    DirectColor color{clearUnsignedColor(clearOperand(parameters, position, position != 0), limit),
+        clearUnsignedColor(clearOperand(parameters, position, true), limit),
+        clearUnsignedColor(clearOperand(parameters, position, true), limit)};
+    if (m_colorModel == ColorModel::CMYK)
+        color.black = clearUnsignedColor(clearOperand(parameters, position, true), limit);
+    return color;
 }
 
 DirectColor StreamReader::binaryDirectColor(const std::vector<std::uint8_t> &data, std::size_t &position) const
 {
-    return {static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth)),
+    DirectColor color{static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth)),
         static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth)),
         static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth))};
+    if (m_colorModel == ColorModel::CMYK)
+        color.black = static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth));
+    return color;
+}
+
+ColorModel StreamReader::setColorModel(std::int64_t ordinal)
+{
+    if (ordinal < 1)
+        fail(ReadErrorKind::Malformed, "Invalid colour model");
+    if (ordinal > 5)
+        fail(ReadErrorKind::Unsupported, "Unrecognized registered colour model");
+    if (m_hasColorModel || m_hasColorExtent)
+        fail(ReadErrorKind::Malformed, "Specify COLOUR MODEL once before COLOUR VALUE EXTENT");
+    m_hasColorModel = true;
+    m_colorModel = static_cast<ColorModel>(ordinal);
+    return m_colorModel;
 }
 
 Element StreamReader::clearColorDescriptor(int id, const std::vector<ClearToken> &parameters)
 {
+    if (id == ColorModelId)
+        return setColorModel(clearSingleInteger(parameters));
     if (id == CVExtent)
     {
         std::size_t position = 0;
+        if (!colorExtentUsesComponents(m_colorModel))
+        {
+            ColorScaleOffsetExtent extent;
+            for (ColorScaleOffset &component : extent.components)
+            {
+                component.scale = clearGeneralReal(clearOperand(parameters, position, position != 0));
+                component.offset = clearGeneralReal(clearOperand(parameters, position, true));
+            }
+            if (position != parameters.size())
+                fail(ReadErrorKind::Malformed, "Unexpected scale and offset operands");
+            m_hasColorExtent = true;
+            return extent;
+        }
         const DirectColor minimum = clearDirectColor(parameters, position);
         const DirectColor maximum = clearDirectColor(parameters, position);
         if (position != parameters.size())
-            fail(ReadErrorKind::Malformed, "Unexpected RGB extent parameters");
+            fail(ReadErrorKind::Malformed, "Unexpected component extent parameters");
+        m_hasColorExtent = true;
         return ColorValueExtent{minimum, maximum};
     }
     if (parameters.size() != 1)
@@ -1933,12 +1979,28 @@ Element StreamReader::clearColorDescriptor(int id, const std::vector<ClearToken>
 Element StreamReader::binaryColorDescriptor(int id, const std::vector<std::uint8_t> &data)
 {
     std::size_t position = 0;
+    if (id == ColorModelId)
+        return setColorModel(binarySingleInteger(data, m_indexWidth));
     if (id == CVExtent)
     {
+        if (!colorExtentUsesComponents(m_colorModel))
+        {
+            ColorScaleOffsetExtent extent;
+            for (ColorScaleOffset &component : extent.components)
+            {
+                component.scale = binaryReal(data, position, m_generalRealPrecision);
+                component.offset = binaryReal(data, position, m_generalRealPrecision);
+            }
+            if (position != data.size())
+                fail(ReadErrorKind::Malformed, "Unexpected scale and offset operands");
+            m_hasColorExtent = true;
+            return extent;
+        }
         const DirectColor minimum = binaryDirectColor(data, position);
         const DirectColor maximum = binaryDirectColor(data, position);
         if (position != data.size())
-            fail(ReadErrorKind::Malformed, "Unexpected RGB extent parameters");
+            fail(ReadErrorKind::Malformed, "Unexpected component extent parameters");
+        m_hasColorExtent = true;
         return ColorValueExtent{minimum, maximum};
     }
     if (id == MaxCInd)
@@ -2066,12 +2128,7 @@ ColorValue StreamReader::clearColorOperand(const std::vector<ClearToken> &parame
         return ColorIndex{clearUnsignedColor(clearOperand(parameters, position, false),
             std::min(limit, m_maxColorIndex))};
 
-    const std::uint32_t red = clearUnsignedColor(clearOperand(parameters, position, false), limit);
-    clearPointSeparator(parameters, position);
-    const std::uint32_t green = clearUnsignedColor(clearOperand(parameters, position, false), limit);
-    clearPointSeparator(parameters, position);
-    const std::uint32_t blue = clearUnsignedColor(clearOperand(parameters, position, false), limit);
-    return DirectColor{red, green, blue};
+    return clearDirectColor(parameters, position, limit);
 }
 
 ColorGrid StreamReader::clearRasterGrid(const std::vector<ClearToken> &parameters, std::size_t &position) const
@@ -2164,7 +2221,7 @@ void StreamReader::binaryCellRuns(RasterBitReader &bits, ColorGrid &grid, int wi
             const std::uint32_t count = bits.read(m_integerWidth);
             if (count == 0 || count >= signBit || count > remaining)
                 fail(ReadErrorKind::Malformed, "Invalid binary cell run count");
-            runs.push_back({static_cast<int>(count), bits.readColor(width, m_picture.colorMode, m_maxColorIndex)});
+            runs.push_back({static_cast<int>(count), bits.readColor(width, m_picture.colorMode, m_maxColorIndex, m_colorModel)});
             remaining -= count;
         }
         bits.align(row != grid.rows - 1);
@@ -2210,7 +2267,7 @@ CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) c
         for (int row = 0; row < array.grid.rows; ++row)
         {
             for (int column = 0; column < array.grid.columns; ++column)
-                array.grid.cells.push_back(bits.readColor(width, m_picture.colorMode, m_maxColorIndex));
+                array.grid.cells.push_back(bits.readColor(width, m_picture.colorMode, m_maxColorIndex, m_colorModel));
             bits.align(row != array.grid.rows - 1);
         }
         if (bits.position() != data.size())
@@ -2225,7 +2282,7 @@ CellArray StreamReader::binaryCellArray(const std::vector<std::uint8_t> &data) c
 
 int StreamReader::rasterColorBits(int width) const
 {
-    return width * (m_picture.colorMode == ColorMode::Indexed ? 1 : 3);
+    return width * (m_picture.colorMode == ColorMode::Indexed ? 1 : static_cast<int>(directColorComponentCount(m_colorModel)));
 }
 
 PatternTable StreamReader::binaryPatternTable(const std::vector<std::uint8_t> &data) const
@@ -2247,7 +2304,7 @@ PatternTable StreamReader::binaryPatternTable(const std::vector<std::uint8_t> &d
         RasterBitReader bits(data, position);
         pattern.grid.cells.reserve(count);
         for (std::size_t i = 0; i < count; ++i)
-            pattern.grid.cells.push_back(bits.readColor(width, m_picture.colorMode, m_maxColorIndex));
+            pattern.grid.cells.push_back(bits.readColor(width, m_picture.colorMode, m_maxColorIndex, m_colorModel));
     }
     catch (const std::out_of_range &error)
     {
@@ -2260,7 +2317,7 @@ ColorTable StreamReader::binaryColorTable(const std::vector<std::uint8_t> &data)
 {
     std::size_t position = 0;
     const ColorIndex start = binaryColorIndex(data, position);
-    const std::size_t entrySize = 3 * static_cast<std::size_t>(m_colorWidth / 8);
+    const std::size_t entrySize = directColorComponentCount(m_colorModel) * static_cast<std::size_t>(m_colorWidth / 8);
     if ((data.size() - position) % entrySize != 0)
         fail(ReadErrorKind::Malformed, "Incomplete binary colour table entry");
     const std::size_t count = (data.size() - position) / entrySize;
