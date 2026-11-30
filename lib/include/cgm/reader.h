@@ -186,7 +186,7 @@ struct PictureScaling
     double factor;
 };
 
-enum class SizeAttribute { LineWidth, MarkerSize, EdgeWidth };
+enum class SizeAttribute { LineWidth, MarkerSize, EdgeWidth, Interior };
 
 using NumericOperand = std::variant<std::int64_t, double, FixedPointReal>;
 
@@ -203,6 +203,15 @@ struct AttributeSize
     NumericOperand value;
 };
 
+
+struct InterpolatedInterior
+{
+    InterpolationStyle style;
+    SpecificationMode mode;
+    std::vector<NumericOperand> geometry;
+    std::vector<RealOperand> stages;
+    std::vector<ColorValue> colors;
+};
 
 struct FillReferencePoint { VdcPoint point; };
 struct PatternSize { VdcPoint height; VdcPoint width; };
@@ -488,7 +497,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
-    StrokeCap, StrokeJoin, StrokeContinuation, StrokeInitialOffset, MitreLimit,
+    InterpolatedInterior, StrokeCap, StrokeJoin, StrokeContinuation, StrokeInitialOffset, MitreLimit,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineAndEdgeTypeDefinition, LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
     SavePrimitiveContext, RestorePrimitiveContext, PickIdentifier, AuxiliaryColor, Transparency, TransparentCellColor, ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,

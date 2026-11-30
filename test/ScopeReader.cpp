@@ -567,3 +567,31 @@ TEST_CASE("Line definitions reject an empty dash sequence", "[scopes]")
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Interior interpolation preserves its active size mode", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x22\x02\x00\x01\x55\x72\x00\x01\x00\x01\x00\x00\xff\xff\x00\x00\x00\x01\x00\x01\x00\x00\x02\x03"s
+        : "INTSTYLEMODE SCALED; INTERPINT 1 1 -1 1 1 2 3;", 3);
+    readElements(*input.reader, 1);
+
+    const cgm::InterpolatedInterior interior = std::get<cgm::InterpolatedInterior>(*input.reader->next());
+
+    CHECK(interior.mode == cgm::SpecificationMode::Scaled);
+    CHECK(interior.style == cgm::InterpolationStyle::Parallel);
+    REQUIRE(interior.geometry.size() == 2);
+    REQUIRE(interior.stages.size() == 1);
+    CHECK(interior.colors.size() == 2);
+}
+
+TEST_CASE("Triangular interiors reject a declared interpolation stage", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x55\x6c\x00\x03\xff\xfe\x00\x00\x00\x00\x00\x02\x00\x01"s
+        : "INTERPINT 3 -2 0 0 2 1;", 3);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

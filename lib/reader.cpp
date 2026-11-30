@@ -145,6 +145,10 @@ private:
     double clearReal(const ClearToken &token) const;
     double clearGeneralReal(const ClearToken &token) const;
     RealOperand binaryGeneralReal(const std::vector<std::uint8_t> &data) const;
+    InterpolatedInterior clearInterpolation(const std::vector<ClearToken> &parameters) const;
+    InterpolatedInterior binaryInterpolation(const std::vector<std::uint8_t> &data) const;
+    std::size_t interpolationStages(InterpolationStyle style, std::int64_t count, std::size_t remaining) const;
+    void validateInterpolation(const InterpolatedInterior &interior) const;
     Element clearStroke(int id, const std::vector<ClearToken> &parameters) const;
     Element binaryStroke(int id, const std::vector<std::uint8_t> &data) const;
     Element strokeIndexes(int id, std::int64_t first, std::int64_t second) const;
@@ -310,8 +314,8 @@ private:
         ClearTextIntegerRange integerRange{-32767, 32767};
         ColorMode colorMode = ColorMode::Indexed;
         DeviceViewportMode viewportMode = DeviceViewportMode::Fraction;
-        std::array<SpecificationMode, 3> sizeModes{SpecificationMode::Scaled,
-            SpecificationMode::Scaled, SpecificationMode::Scaled};
+        std::array<SpecificationMode, 4> sizeModes{SpecificationMode::Scaled,
+            SpecificationMode::Scaled, SpecificationMode::Scaled, SpecificationMode::Absolute};
         bool clippingEnabled = true;
         ClippingModes clippingModes;
         std::optional<ColorValue> auxiliaryColor;
@@ -654,9 +658,15 @@ std::optional<Element> StreamReader::nextClear()
             return TypeAttribute{*kind, attributeIndex(clearSingleInteger(parameters), false)};
         if (id == EdVis)
             return EdgeVisibility{clearEnumeration(clearSingleOperand(parameters), {"OFF", "ON"}) != 0};
+        if (id == InterpInterior)
+            return clearInterpolation(parameters);
         if (id == IntStyle)
-            return static_cast<InteriorStyle>(clearEnumeration(clearSingleOperand(parameters),
-                {"HOLLOW", "SOLID", "PAT", "HATCH", "EMPTY"}));
+        {
+            const int style = clearEnumeration(clearSingleOperand(parameters), {"HOLLOW", "SOLID", "PAT", "HATCH", "EMPTY", "GEOPAT", "INTERP"});
+            if (style > maximumInteriorStyle(m_metafileVersion))
+                fail(ReadErrorKind::Malformed, "Interior style requires metafile version three");
+            return static_cast<InteriorStyle>(style);
+        }
         if (id == HatchIndex)
             return HatchIndexAttribute{attributeIndex(clearSingleInteger(parameters), false)};
         if (id == PatIndex)
@@ -1402,7 +1412,7 @@ SizeSpecification StreamReader::setSizeMode(int id, SpecificationMode mode)
 {
     if (!supportsSizeSpecificationMode(mode, m_metafileVersion))
         fail(ReadErrorKind::Malformed, "Size specification mode is invalid for this metafile version");
-    const SizeAttribute attribute = static_cast<SizeAttribute>(id - LWidSpecMode);
+    const SizeAttribute attribute = id == InteriorModeId ? SizeAttribute::Interior : static_cast<SizeAttribute>(id - LWidSpecMode);
     m_picture.sizeModes[static_cast<std::size_t>(attribute)] = mode;
     return {attribute, mode};
 }
@@ -1476,6 +1486,73 @@ RealOperand StreamReader::binaryGeneralReal(const std::vector<std::uint8_t> &dat
     if (position != data.size())
         fail(ReadErrorKind::Malformed, "Unexpected binary real operands");
     return value;
+}
+
+std::size_t StreamReader::interpolationStages(InterpolationStyle style, std::int64_t count, std::size_t remaining) const
+{
+    if (count < 0 || static_cast<std::uint64_t>(count) > remaining
+        || (style == InterpolationStyle::Triangular ? count != 0 : count == 0))
+        fail(ReadErrorKind::Malformed, "Invalid interpolation stage count");
+    return static_cast<std::size_t>(count);
+}
+
+void StreamReader::validateInterpolation(const InterpolatedInterior &interior) const
+{
+    if (!validInterpolationGeometry(interior.geometry) || !validInterpolationStages(interior.style, interior.stages))
+        fail(ReadErrorKind::Malformed, "Invalid interpolation geometry or stages");
+}
+
+InterpolatedInterior StreamReader::clearInterpolation(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const auto operand = [&] () -> const ClearToken & {
+        clearPointSeparator(parameters, position);
+        return clearOperand(parameters, position, false);
+    };
+    const InterpolationStyle style = static_cast<InterpolationStyle>(clearInteger(operand()));
+    const std::size_t geometrySize = interpolationGeometrySize(style);
+    if (geometrySize == 0)
+        fail(ReadErrorKind::Malformed, "Invalid interpolation style");
+    InterpolatedInterior result{style, m_picture.sizeModes[3], {}, {}, {}};
+    for (std::size_t i = 0; i < geometrySize; ++i)
+        result.geometry.push_back(clearSizeOperand(SizeAttribute::Interior, operand()));
+    const std::int64_t stageCount = clearInteger(operand());
+    const std::size_t stages = interpolationStages(style, stageCount, parameters.size() - position);
+    for (std::size_t i = 0; i < stages; ++i)
+        result.stages.emplace_back(clearGeneralReal(operand()));
+    const std::size_t colors = interpolationColorCount(style, stages);
+    for (std::size_t i = 0; i < colors; ++i)
+    {
+        clearPointSeparator(parameters, position);
+        result.colors.push_back(clearColorOperand(parameters, position, clearPictureColorLimit()));
+    }
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected interpolation operands");
+    validateInterpolation(result);
+    return result;
+}
+
+InterpolatedInterior StreamReader::binaryInterpolation(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const InterpolationStyle style = static_cast<InterpolationStyle>(binaryInteger(data, position, m_indexWidth));
+    const std::size_t geometrySize = interpolationGeometrySize(style);
+    if (geometrySize == 0)
+        fail(ReadErrorKind::Malformed, "Invalid interpolation style");
+    InterpolatedInterior result{style, m_picture.sizeModes[3], {}, {}, {}};
+    for (std::size_t i = 0; i < geometrySize; ++i)
+        result.geometry.push_back(binarySizeOperand(SizeAttribute::Interior, data, position));
+    const std::int64_t stageCount = binaryInteger(data, position, m_integerWidth);
+    const std::size_t stages = interpolationStages(style, stageCount, data.size() - position);
+    for (std::size_t i = 0; i < stages; ++i)
+        result.stages.push_back(binaryReal(data, position, m_generalRealPrecision));
+    const std::size_t colors = interpolationColorCount(style, stages);
+    for (std::size_t i = 0; i < colors; ++i)
+        result.colors.push_back(binaryColorOperand(data, position));
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected interpolation operands");
+    validateInterpolation(result);
+    return result;
 }
 
 Element StreamReader::strokeIndexes(int id, std::int64_t first, std::int64_t second) const
@@ -2164,7 +2241,10 @@ Element StreamReader::clearTextOrFillBundle(int id, const std::vector<ClearToken
     }
     else
     {
-        const InteriorStyle style = static_cast<InteriorStyle>(clearEnumeration(operand(), {"HOLLOW", "SOLID", "PAT", "HATCH", "EMPTY"}));
+        const int ordinal = clearEnumeration(operand(), {"HOLLOW", "SOLID", "PAT", "HATCH", "EMPTY", "GEOPAT", "INTERP"});
+        if (ordinal > maximumInteriorStyle(m_metafileVersion))
+            fail(ReadErrorKind::Malformed, "Interior style requires metafile version three");
+        const InteriorStyle style = static_cast<InteriorStyle>(ordinal);
         const ColorValue fill = color();
         const std::int64_t hatch = attributeIndex(clearInteger(operand()), false);
         const std::int64_t pattern = attributeIndex(clearInteger(operand()), true);
@@ -2195,7 +2275,7 @@ Element StreamReader::binaryTextOrFillBundle(int id, const std::vector<std::uint
     }
     else
     {
-        const InteriorStyle style = static_cast<InteriorStyle>(binaryEnumeration(binaryInteger(data, position, 16), 4));
+        const InteriorStyle style = static_cast<InteriorStyle>(binaryEnumeration(binaryInteger(data, position, 16), maximumInteriorStyle(m_metafileVersion)));
         const ColorValue color = binaryColorOperand(data, position);
         const std::int64_t hatch = indexOperand(false);
         const std::int64_t pattern = indexOperand(true);
@@ -3430,8 +3510,10 @@ Element StreamReader::nextBinary()
             return TypeAttribute{*kind, attributeIndex(binarySingleInteger(data, m_indexWidth), false)};
         if (id == EdVis)
             return EdgeVisibility{binaryEnumeration(binarySingleInteger(data, 16), 1) != 0};
+        if (id == InterpInterior)
+            return binaryInterpolation(data);
         if (id == IntStyle)
-            return static_cast<InteriorStyle>(binaryEnumeration(binarySingleInteger(data, 16), 4));
+            return static_cast<InteriorStyle>(binaryEnumeration(binarySingleInteger(data, 16), maximumInteriorStyle(m_metafileVersion)));
         if (id == HatchIndex)
             return HatchIndexAttribute{attributeIndex(binarySingleInteger(data, m_indexWidth), false)};
         if (id == PatIndex)
