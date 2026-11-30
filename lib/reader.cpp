@@ -196,6 +196,13 @@ private:
         BinaryRealPrecision precision) const;
     Element clearTextOrFillBundle(int id, const std::vector<ClearToken> &parameters) const;
     Element binaryTextOrFillBundle(int id, const std::vector<std::uint8_t> &data) const;
+    HatchStyleDefinition clearHatchDefinition(const std::vector<ClearToken> &parameters) const;
+    HatchStyleDefinition binaryHatchDefinition(const std::vector<std::uint8_t> &data) const;
+    GeometricPatternDefinition clearGeometricPattern(const std::vector<ClearToken> &parameters) const;
+    GeometricPatternDefinition binaryGeometricPattern(const std::vector<std::uint8_t> &data) const;
+    void validateGeometricPattern(const GeometricPatternDefinition &pattern) const;
+    std::size_t hatchLineCount(std::int64_t count, std::size_t available) const;
+    void validateHatch(const HatchStyleDefinition &definition) const;
     LineAndEdgeTypeDefinition clearLineDefinition(const std::vector<ClearToken> &parameters) const;
     LineAndEdgeTypeDefinition binaryLineDefinition(const std::vector<std::uint8_t> &data) const;
     void validateLineDefinition(const LineAndEdgeTypeDefinition &definition) const;
@@ -638,6 +645,10 @@ std::optional<Element> StreamReader::nextClear()
         if (id == TRep || id == FRep)
             return clearTextOrFillBundle(id, parameters);
     }
+    if (m_element->elementClass == 2 && id == HatchStyleDef)
+        return clearHatchDefinition(parameters);
+    if (m_element->elementClass == 2 && id == GeoPatternDef)
+        return clearGeometricPattern(parameters);
     if (m_element->elementClass == 2 && id == LineEdgeTypeDef)
         return clearLineDefinition(parameters);
     if (m_element->elementClass == 2 && id == DevVP)
@@ -2286,6 +2297,103 @@ Element StreamReader::binaryTextOrFillBundle(int id, const std::vector<std::uint
     return result;
 }
 
+std::size_t StreamReader::hatchLineCount(std::int64_t count, std::size_t available) const
+{
+    if (count <= 0 || static_cast<std::uint64_t>(count) > available)
+        fail(ReadErrorKind::Malformed, "Invalid hatch line count");
+    return static_cast<std::size_t>(count);
+}
+
+void StreamReader::validateHatch(const HatchStyleDefinition &definition) const
+{
+    if (definition.index >= 0 || isNegative(definition.dutyCycle)
+        || std::any_of(definition.gaps.begin(), definition.gaps.end(), [](std::int64_t gap) { return gap <= 0; })
+        || std::any_of(definition.lineTypes.begin(), definition.lineTypes.end(), [](std::int64_t type) { return type == 0; }))
+        fail(ReadErrorKind::Malformed, "Invalid hatch style definition");
+}
+
+HatchStyleDefinition StreamReader::clearHatchDefinition(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const auto operand = [&]() -> const ClearToken & {
+        clearPointSeparator(parameters, position);
+        return clearOperand(parameters, position, false);
+    };
+    HatchStyleDefinition result{};
+    result.index = clearInteger(operand());
+    result.style = static_cast<HatchStyle>(clearEnumeration(operand(), {"PARALLEL", "CROSSHATCH"}));
+    result.mode = m_picture.sizeModes[3];
+    for (NumericOperand &coordinate : result.directions)
+        coordinate = clearSizeOperand(SizeAttribute::Interior, operand());
+    result.dutyCycle = clearSizeOperand(SizeAttribute::Interior, operand());
+    const std::int64_t count = clearInteger(operand());
+    const std::size_t lines = hatchLineCount(count, (parameters.size() - position) / 2);
+    for (std::size_t i = 0; i < lines; ++i)
+        result.gaps.push_back(clearInteger(operand()));
+    for (std::size_t i = 0; i < lines; ++i)
+        result.lineTypes.push_back(clearInteger(operand()));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected hatch definition operands");
+    validateHatch(result);
+    return result;
+}
+
+HatchStyleDefinition StreamReader::binaryHatchDefinition(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    HatchStyleDefinition result{};
+    result.index = binaryInteger(data, position, m_indexWidth);
+    result.style = static_cast<HatchStyle>(binaryEnumeration(binaryInteger(data, position, 16), 1));
+    result.mode = m_picture.sizeModes[3];
+    for (NumericOperand &coordinate : result.directions)
+        coordinate = binarySizeOperand(SizeAttribute::Interior, data, position);
+    result.dutyCycle = binarySizeOperand(SizeAttribute::Interior, data, position);
+    const std::int64_t count = binaryInteger(data, position, m_integerWidth);
+    const std::size_t lines = hatchLineCount(count, (data.size() - position) / ((m_integerWidth + m_indexWidth) / 8));
+    for (std::size_t i = 0; i < lines; ++i)
+        result.gaps.push_back(binaryInteger(data, position, m_integerWidth));
+    for (std::size_t i = 0; i < lines; ++i)
+        result.lineTypes.push_back(binaryInteger(data, position, m_indexWidth));
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected hatch definition operands");
+    validateHatch(result);
+    return result;
+}
+
+void StreamReader::validateGeometricPattern(const GeometricPatternDefinition &pattern) const
+{
+    if (pattern.index <= 0 || !distinctVdcPoints(pattern.first, pattern.second))
+        fail(ReadErrorKind::Malformed, "Invalid geometric pattern index or extent");
+    if (!m_segments.contains(pattern.segment) || m_segments.active == pattern.segment)
+        fail(ReadErrorKind::Malformed, "Geometric pattern refers to an undefined segment");
+}
+
+GeometricPatternDefinition StreamReader::clearGeometricPattern(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::int64_t index = clearInteger(clearOperand(parameters, position, false));
+    clearPointSeparator(parameters, position);
+    const std::int64_t segment = clearName(clearOperand(parameters, position, false));
+    const GeometricPatternDefinition pattern{index, segment,
+        clearVdcPoint(parameters, position, true), clearVdcPoint(parameters, position, true)};
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected geometric pattern operands");
+    validateGeometricPattern(pattern);
+    return pattern;
+}
+
+GeometricPatternDefinition StreamReader::binaryGeometricPattern(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t index = binaryInteger(data, position, m_indexWidth);
+    const std::int64_t segment = binaryName(data, position);
+    const GeometricPatternDefinition pattern{index, segment, binaryVdcPoint(data, position), binaryVdcPoint(data, position)};
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected geometric pattern operands");
+    validateGeometricPattern(pattern);
+    return pattern;
+}
+
 void StreamReader::validateLineDefinition(const LineAndEdgeTypeDefinition &definition) const
 {
     if (definition.type >= 0 || isNegative(definition.repeatLength) || definition.dashes.empty()
@@ -3485,6 +3593,10 @@ Element StreamReader::nextBinary()
         if (id == TRep || id == FRep)
             return binaryTextOrFillBundle(id, data);
     }
+    if (m_element->elementClass == 2 && id == HatchStyleDef)
+        return binaryHatchDefinition(data);
+    if (m_element->elementClass == 2 && id == GeoPatternDef)
+        return binaryGeometricPattern(data);
     if (m_element->elementClass == 2 && id == LineEdgeTypeDef)
         return binaryLineDefinition(data);
     if (m_element->elementClass == 2 && id == DevVP)

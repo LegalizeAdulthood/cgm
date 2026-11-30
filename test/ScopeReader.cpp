@@ -595,3 +595,33 @@ TEST_CASE("Triangular interiors reject a declared interpolation stage", "[scopes
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Hatch definitions retain both counted lists", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x00\x62\x01p\x22\x58\xff\xff\x00\x01\x00\x01\x00\x00\x00\x00\xff\xff"
+          "\x00\x06\x00\x02\x00\x02\x00\x03\x00\x01\x00\x02"s
+        : "BEGPIC 'p'; HATCHSTYLEDEF -1 CROSSHATCH 1 0 0 -1 6 2 2 3 1 2;", 3, false);
+    readElements(*input.reader, 1);
+
+    const cgm::HatchStyleDefinition style = std::get<cgm::HatchStyleDefinition>(*input.reader->next());
+
+    CHECK(style.style == cgm::HatchStyle::Crosshatch);
+    CHECK(std::get<std::int64_t>(style.directions[3]) == -1);
+    CHECK(style.gaps == std::vector<std::int64_t>{2, 3});
+    CHECK(style.lineTypes == std::vector<std::int64_t>{1, 2});
+}
+
+TEST_CASE("A geometric pattern cannot reference an undefined segment", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x00\x62\x01p\x22\x6c\x00\x07\xff\xfe\x00\x00\x00\x00\x00\x0a\x00\x0b"s
+        : "BEGPIC 'p'; GEOPATDEF 7 -2 0,0 10,11;", 3, false);
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

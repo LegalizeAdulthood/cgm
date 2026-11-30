@@ -399,6 +399,25 @@ struct FillRepresentation
     std::int64_t patternIndex;
 };
 
+struct HatchStyleDefinition
+{
+    std::int64_t index;
+    HatchStyle style;
+    SpecificationMode mode;
+    std::array<NumericOperand, 4> directions;
+    NumericOperand dutyCycle;
+    std::vector<std::int64_t> gaps;
+    std::vector<std::int64_t> lineTypes;
+};
+
+struct GeometricPatternDefinition
+{
+    std::int64_t index;
+    std::int64_t segment;
+    VdcPoint first;
+    VdcPoint second;
+};
+
 struct LineAndEdgeTypeDefinition
 {
     std::int64_t type;
@@ -499,7 +518,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     InterpolatedInterior, StrokeCap, StrokeJoin, StrokeContinuation, StrokeInitialOffset, MitreLimit,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
-    LineAndEdgeTypeDefinition, LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
+    HatchStyleDefinition, GeometricPatternDefinition, LineAndEdgeTypeDefinition, LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
     SavePrimitiveContext, RestorePrimitiveContext, PickIdentifier, AuxiliaryColor, Transparency, TransparentCellColor, ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
     CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginProtectionRegion, EndProtectionRegion, ProtectionRegionIndicator, BeginCompoundLine, EndCompoundLine, BeginCompoundTextPath, EndCompoundTextPath, GeneralizedTextPath,
     BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
