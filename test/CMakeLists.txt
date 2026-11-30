@@ -8,6 +8,7 @@ add_executable(test-cgm
     Reader.cpp
     PictureReader.cpp
     ViewportWriter.cpp
+    ViewportReader.cpp
     PictureWriter.cpp
     ColorWriter.cpp
     ColorReader.cpp

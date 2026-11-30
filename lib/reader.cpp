@@ -182,6 +182,12 @@ private:
     AttributeSize size(SizeAttribute attribute, NumericOperand value) const;
     RealVdcCoordinate binaryReal(const std::vector<std::uint8_t> &data, std::size_t &position,
         BinaryRealPrecision precision) const;
+    DeviceViewport clearViewport(const std::vector<ClearToken> &parameters) const;
+    DeviceViewport binaryViewport(const std::vector<std::uint8_t> &data) const;
+    DeviceViewportSpecification clearViewportMode(const std::vector<ClearToken> &parameters);
+    DeviceViewportSpecification binaryViewportMode(const std::vector<std::uint8_t> &data);
+    DeviceViewportMapping clearViewportMapping(const std::vector<ClearToken> &parameters) const;
+    DeviceViewportMapping binaryViewportMapping(const std::vector<std::uint8_t> &data) const;
     PictureScaling clearScaling(const std::vector<ClearToken> &parameters) const;
     PictureScaling binaryScaling(const std::vector<std::uint8_t> &data) const;
     double binaryFloating(const std::vector<std::uint8_t> &data, std::size_t &position, int width) const;
@@ -210,7 +216,7 @@ private:
     RealVdcCoordinate binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
         std::size_t &position) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
-    void validatePlacement() const;
+    void validatePlacement();
     void requireDescriptor() const;
     BeginMetafile beginMetafile(std::string identifier);
     EndMetafile endMetafile(bool hasParameters);
@@ -236,7 +242,7 @@ private:
     bool m_hasVersion = false;
     bool m_hasElementList = false;
     int m_metafileVersion = 0;
-    int m_requiredElementListVersion = 1;
+    int m_requiredMetafileVersion = 1;
     int m_integerWidth = 16;
     int m_colorWidth = 8;
     int m_colorIndexWidth = 8;
@@ -255,6 +261,7 @@ private:
         ClearTextRealPrecision clearRealPrecision = defaultClearVdcRealPrecision;
         ClearTextIntegerRange integerRange{-32767, 32767};
         ColorMode colorMode = ColorMode::Indexed;
+        DeviceViewportMode viewportMode = DeviceViewportMode::Fraction;
         std::array<SpecificationMode, 3> sizeModes{SpecificationMode::Scaled,
             SpecificationMode::Scaled, SpecificationMode::Scaled};
         bool clippingEnabled = true;
@@ -543,6 +550,12 @@ std::optional<Element> StreamReader::nextClear()
         return clearColorMode(parameters);
     if (m_element->elementClass == 2 && id == BackCol)
         return clearBackgroundColor(parameters);
+    if (m_element->elementClass == 2 && id == DevVP)
+        return clearViewport(parameters);
+    if (m_element->elementClass == 2 && id == DevVPMode)
+        return clearViewportMode(parameters);
+    if (m_element->elementClass == 2 && id == DevVPMap)
+        return clearViewportMapping(parameters);
     if (m_element->elementClass == 2 && id == ScalMode)
         return clearScaling(parameters);
     if (m_element->elementClass == 2 && isSizeSpecificationModeElement(id))
@@ -1937,6 +1950,100 @@ ColorTable StreamReader::binaryColorTable(const std::vector<std::uint8_t> &data)
     return {start, std::move(colors)};
 }
 
+DeviceViewport StreamReader::clearViewport(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    DeviceViewport viewport{m_picture.viewportMode, {}};
+    if (viewport.mode == DeviceViewportMode::Fraction)
+    {
+        const auto coordinate = [this](const ClearToken &token) { return clearGeneralReal(token); };
+        viewport.corners = RealViewportCorners{clearPoint<RealVdcCoordinate>(parameters, position, coordinate),
+            clearPoint<RealVdcCoordinate>(parameters, position, coordinate)};
+    }
+    else
+    {
+        const auto coordinate = [this](const ClearToken &token) { return clearInteger(token); };
+        viewport.corners = IntegerViewportCorners{clearPoint<std::int64_t>(parameters, position, coordinate),
+            clearPoint<std::int64_t>(parameters, position, coordinate)};
+    }
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected viewport operands");
+    return viewport;
+}
+
+DeviceViewport StreamReader::binaryViewport(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    DeviceViewport viewport{m_picture.viewportMode, {}};
+    if (viewport.mode == DeviceViewportMode::Fraction)
+    {
+        const auto coordinate = [&] { return binaryReal(data, position, m_generalRealPrecision); };
+        viewport.corners = RealViewportCorners{RealViewportPoint{coordinate(), coordinate()},
+            RealViewportPoint{coordinate(), coordinate()}};
+    }
+    else
+    {
+        const auto coordinate = [&] { return binaryInteger(data, position, m_integerWidth); };
+        viewport.corners = IntegerViewportCorners{Point<std::int64_t>{coordinate(), coordinate()},
+            Point<std::int64_t>{coordinate(), coordinate()}};
+    }
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected viewport operands");
+    return viewport;
+}
+
+DeviceViewportSpecification StreamReader::clearViewportMode(const std::vector<ClearToken> &parameters)
+{
+    std::size_t position = 0;
+    const DeviceViewportMode mode = static_cast<DeviceViewportMode>(clearEnumeration(
+        clearOperand(parameters, position, false), {"FRACTION", "MM", "PHYDEVCOORD"}));
+    clearPointSeparator(parameters, position);
+    const double scale = clearReal(clearOperand(parameters, position, false));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected viewport specification operands");
+    m_picture.viewportMode = mode;
+    return {mode, scale};
+}
+
+DeviceViewportSpecification StreamReader::binaryViewportMode(const std::vector<std::uint8_t> &data)
+{
+    std::size_t position = 0;
+    const DeviceViewportMode mode = static_cast<DeviceViewportMode>(binaryEnumeration(binaryInteger(data, position, 16), 2));
+    const double scale = binaryFloating(data, position, m_scalingWidth);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected viewport specification operands");
+    m_picture.viewportMode = mode;
+    return {mode, scale};
+}
+
+DeviceViewportMapping StreamReader::clearViewportMapping(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const bool forced = clearEnumeration(clearOperand(parameters, position, false), {"NOTFORCED", "FORCED"}) != 0;
+    clearPointSeparator(parameters, position);
+    const ViewportHorizontalAlignment horizontal = static_cast<ViewportHorizontalAlignment>(clearEnumeration(
+        clearOperand(parameters, position, false), {"LEFT", "CTR", "RIGHT"}));
+    clearPointSeparator(parameters, position);
+    const ViewportVerticalAlignment vertical = static_cast<ViewportVerticalAlignment>(clearEnumeration(
+        clearOperand(parameters, position, false), {"BOTTOM", "CTR", "TOP"}));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected viewport mapping operands");
+    return {forced, horizontal, vertical};
+}
+
+DeviceViewportMapping StreamReader::binaryViewportMapping(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const bool forced = binaryEnumeration(binaryInteger(data, position, 16), 1) != 0;
+    const ViewportHorizontalAlignment horizontal =
+        static_cast<ViewportHorizontalAlignment>(binaryEnumeration(binaryInteger(data, position, 16), 2));
+    const ViewportVerticalAlignment vertical =
+        static_cast<ViewportVerticalAlignment>(binaryEnumeration(binaryInteger(data, position, 16), 2));
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected viewport mapping operands");
+    return {forced, horizontal, vertical};
+}
+
 PictureScaling StreamReader::clearScaling(const std::vector<ClearToken> &parameters) const
 {
     std::size_t position = 0;
@@ -2040,10 +2147,16 @@ MetafileElementList StreamReader::clearElementList(std::string_view names) const
     return list;
 }
 
-void StreamReader::validatePlacement() const
+void StreamReader::validatePlacement()
 {
     const int elementClass = m_element->elementClass;
     const int id = m_element->elementId;
+    if (elementClass == 2 && isVersionTwoPictureDescriptor(id))
+    {
+        if (m_hasVersion && m_metafileVersion < 2)
+            fail(ReadErrorKind::Malformed, "Picture descriptor requires metafile version 2 or later");
+        m_requiredMetafileVersion = std::max(2, m_requiredMetafileVersion);
+    }
     if (m_inDefaults)
     {
         if (!isMetafileDefaultElement(elementClass, id))
@@ -2152,7 +2265,7 @@ MetafileElementList StreamReader::metafileElementList(MetafileElementList list)
         if (const ElementId *element = std::get_if<ElementId>(&entry))
             list.elements.push_back(*element);
     }
-    m_requiredElementListVersion = required;
+    m_requiredMetafileVersion = std::max(m_requiredMetafileVersion, required);
     m_hasElementList = true;
     return list;
 }
@@ -2161,8 +2274,8 @@ MetafileVersion StreamReader::metafileVersion(std::int64_t version)
 {
     if (version < 1 || version > 4)
         fail(ReadErrorKind::Unsupported, "Unsupported CGM metafile version");
-    if (version < m_requiredElementListVersion)
-        fail(ReadErrorKind::Malformed, "Element list requires a later CGM metafile version");
+    if (version < m_requiredMetafileVersion)
+        fail(ReadErrorKind::Malformed, "Metafile descriptors require a later CGM version");
     m_metafileVersion = static_cast<int>(version);
     m_hasVersion = true;
     return MetafileVersion{m_metafileVersion};
@@ -2585,6 +2698,12 @@ Element StreamReader::nextBinary()
         return binaryColorMode(data);
     if (m_element->elementClass == 2 && id == BackCol)
         return binaryBackgroundColor(data);
+    if (m_element->elementClass == 2 && id == DevVP)
+        return binaryViewport(data);
+    if (m_element->elementClass == 2 && id == DevVPMode)
+        return binaryViewportMode(data);
+    if (m_element->elementClass == 2 && id == DevVPMap)
+        return binaryViewportMapping(data);
     if (m_element->elementClass == 2 && id == ScalMode)
         return binaryScaling(data);
     if (m_element->elementClass == 2 && isSizeSpecificationModeElement(id))

@@ -331,6 +331,24 @@ struct PatternTable
     ColorGrid grid;
 };
 
+using IntegerViewportCorners = std::array<Point<std::int64_t>, 2>;
+using RealViewportCorners = std::array<RealViewportPoint, 2>;
+
+struct DeviceViewport
+{
+    DeviceViewportMode mode;
+    std::variant<IntegerViewportCorners, RealViewportCorners> corners;
+};
+
+struct DeviceViewportSpecification { DeviceViewportMode mode; double scaleFactor; };
+
+struct DeviceViewportMapping
+{
+    bool forceIsotropic;
+    ViewportHorizontalAlignment horizontal;
+    ViewportVerticalAlignment vertical;
+};
+
 struct GeneralizedDrawingPrimitive
 {
     std::int64_t identifier;
@@ -357,6 +375,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
+    DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
