@@ -766,7 +766,7 @@ int scopeElementVersion(int elementClass, int id)
 static bool figurePrimitive(int id)
 {
     return id == PolyLine || id == Dis_Poly || (id >= C_Polygon && id <= Poly_Set)
-        || (id >= Gen_D_Prim && id <= ConnectingEdge);
+        || (id >= Gen_D_Prim && id <= ParabolicArcId);
 }
 
 bool isPrimitiveScopeDelimiter(int id)

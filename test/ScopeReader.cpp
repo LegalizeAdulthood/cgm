@@ -853,3 +853,28 @@ TEST_CASE("Scaled pattern vectors preserve their size mode and real operands", "
     else
         CHECK(std::get<double>(height.y) == -0.5);
 }
+
+TEST_CASE("Hyperbolic arcs retain the radius endpoints and ray vectors", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x42\xd4\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x01"
+        "\x00\x01\x00\x00\x00\x03\x00\x01"s : "HYPERBARC 0,0 2,0 0,1 1 0 3 1;", 3);
+
+    const cgm::HyperbolicArc arc = std::get<cgm::HyperbolicArc>(*input.reader->next());
+
+    CHECK(std::get<cgm::Point<std::int64_t>>(arc.transverse).x == 2);
+    CHECK(std::get<cgm::Point<std::int64_t>>(arc.conjugate).y == 1);
+    CHECK(std::get<cgm::Point<std::int64_t>>(arc.endVector).x == 3);
+}
+
+TEST_CASE("Parabolic arcs have a tangent intersection and two endpoints", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x42\xec\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x01"s
+        : "PARABARC 0,0 1,0 0,1;", 3);
+
+    const cgm::ParabolicArc arc = std::get<cgm::ParabolicArc>(*input.reader->next());
+
+    CHECK(std::get<cgm::Point<std::int64_t>>(arc.start).x == 1);
+    CHECK(std::get<cgm::Point<std::int64_t>>(arc.end).y == 1);
+}

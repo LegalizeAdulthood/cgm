@@ -526,7 +526,8 @@ ClearToken StreamReader::clearToken()
 bool isArc(int id)
 {
     return id == Circ_3 || id == Circ_3_Close || id == Circ_Centre || id == Circ_C_Close
-        || id == Circ_C_Reversed || id == Ellip_Arc || id == El_Arc_Close;
+        || id == Circ_C_Reversed || id == Ellip_Arc || id == El_Arc_Close
+        || id == HyperbolicArcId || id == ParabolicArcId;
 }
 
 std::optional<SizeAttribute> bundleSizeAttribute(int id)
@@ -1816,6 +1817,20 @@ Element StreamReader::readArc(int id, ReadPoint readPoint, ReadRadius readRadius
         if (id == Circ_C_Reversed)
             return CircularArcCenterReversed{first, second, third, radius};
         return CircularArcCenter{first, second, third, radius, closure()};
+    }
+    if (id == ParabolicArcId)
+    {
+        if (!validConicPoints({first, second, third}))
+            fail(ReadErrorKind::Malformed, "Invalid parabolic arc points");
+        return ParabolicArc{first, second, third};
+    }
+    if (id == HyperbolicArcId)
+    {
+        const VdcPoint start = readPoint();
+        const VdcPoint end = readPoint();
+        if (!validConicPoints({first, second, third, start, end}))
+            fail(ReadErrorKind::Malformed, "Invalid hyperbolic arc points or directions");
+        return HyperbolicArc{first, second, third, start, end};
     }
     const Ellipse axes = ellipse({first, second, third});
     const VdcPoint startVector = readPoint();

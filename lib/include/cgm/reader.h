@@ -270,6 +270,22 @@ struct CircularArcCenterReversed
     NumericOperand radius;
 };
 
+struct HyperbolicArc
+{
+    VdcPoint center;
+    VdcPoint transverse;
+    VdcPoint conjugate;
+    VdcPoint startVector;
+    VdcPoint endVector;
+};
+
+struct ParabolicArc
+{
+    VdcPoint tangentIntersection;
+    VdcPoint start;
+    VdcPoint end;
+};
+
 struct EllipticalArc
 {
     Ellipse ellipse;
@@ -531,7 +547,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, DisjointPolyline, PolygonSet, Rectangle, Circle, Ellipse,
-    CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, VdcExtent, MaximumVdcExtent, PictureDirectory, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
+    CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, HyperbolicArc, ParabolicArc, VdcExtent, MaximumVdcExtent, PictureDirectory, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorScaleOffsetExtent, ColorModel, ColorCalibration, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, FontProperties, GlyphMapping, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment, TextScoreType, RestrictedTextType,
