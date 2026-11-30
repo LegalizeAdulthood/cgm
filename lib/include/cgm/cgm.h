@@ -70,6 +70,8 @@ enum class SpecificationMode
     Millimetres
 };
 
+enum class ClippingMode { Locus, Shape, LocusThenShape };
+
 enum class MessageAction { NoAction, Action };
 
 enum class TextFlag
@@ -341,6 +343,9 @@ public:
     virtual void namePrecisionBinary(int width);
     virtual void namePrecisionClearText(int minimum, int maximum);
     virtual void segmentPriorityExtent(int minimum, int maximum);
+    virtual void lineClippingMode(ClippingMode mode);
+    virtual void markerClippingMode(ClippingMode mode);
+    virtual void edgeClippingMode(ClippingMode mode);
     virtual void beginFigure();
     virtual void endFigure();
     virtual void newRegion();

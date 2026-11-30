@@ -27,6 +27,9 @@ public:
     void namePrecisionBinary(int width) override;
     void namePrecisionClearText(int minimum, int maximum) override;
     void segmentPriorityExtent(int minimum, int maximum) override;
+    void lineClippingMode(ClippingMode mode) override;
+    void markerClippingMode(ClippingMode mode) override;
+    void edgeClippingMode(ClippingMode mode) override;
     void beginFigure() override;
     void endFigure() override;
     void newRegion() override;
@@ -269,6 +272,7 @@ private:
     int m_namePrecision = 16;
     void writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
         std::optional<bool> applySegmentTransform);
+    void writeClippingMode(int elementCode, ClippingMode mode);
     void writeName(int name);
     struct VdcPrecision
     {

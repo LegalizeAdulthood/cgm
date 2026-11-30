@@ -187,3 +187,30 @@ TEST_CASE("Segment attributes cannot change after the first primitive", "[scopes
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Clipping mode controls have distinct element codes", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->lineClippingMode(cgm::ClippingMode::LocusThenShape);
+    out.writer->markerClippingMode(cgm::ClippingMode::Shape);
+    out.writer->edgeClippingMode(cgm::ClippingMode::Locus);
+
+    CHECK(out.stream.str() == (binary ? "\x30\xe2\x00\x02\x31\x02\x00\x01\x31\x22\x00\x00"s
+        : "LineClipMode LocusThenShape;\nMarkerClipMode Shape;\nEdgeClipMode Locus;\n"));
+}
+
+TEST_CASE("Clipping mode controls are out of place in the picture descriptor", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.writer->beginPicture("p");
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->lineClippingMode(cgm::ClippingMode::Shape), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

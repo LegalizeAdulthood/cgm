@@ -26,6 +26,9 @@ public:
     void namePrecisionBinary(int width) override;
     void namePrecisionClearText(int minimum, int maximum) override;
     void segmentPriorityExtent(int minimum, int maximum) override;
+    void lineClippingMode(ClippingMode mode) override;
+    void markerClippingMode(ClippingMode mode) override;
+    void edgeClippingMode(ClippingMode mode) override;
     void beginFigure() override;
     void endFigure() override;
     void newRegion() override;
@@ -235,6 +238,7 @@ private:
     int m_nameMaximum = 32767;
     void writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
         std::optional<bool> applySegmentTransform);
+    void writeClippingMode(int elementCode, ClippingMode mode);
     void writeName(int name);
     void writeIntPoint(int x, int y);
     void writeGdp(int identifier, const std::vector<std::string> &points, std::string_view record);

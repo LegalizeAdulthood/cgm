@@ -464,6 +464,21 @@ void MetafileWriter::segmentPriorityExtent(int minimum, int maximum)
     throw std::logic_error("This CGM element is unsupported by the writer");
 }
 
+void MetafileWriter::lineClippingMode(ClippingMode mode)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::markerClippingMode(ClippingMode mode)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::edgeClippingMode(ClippingMode mode)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::beginFigure()
 {
     throw std::logic_error("This CGM element is unsupported by the writer");

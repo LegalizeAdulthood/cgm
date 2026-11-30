@@ -391,6 +391,32 @@ void ClearTextMetafileWriter::segmentPriorityExtent(int minimum, int maximum)
     flushElement();
 }
 
+void ClearTextMetafileWriter::writeClippingMode(int elementCode, ClippingMode mode)
+{
+    const int ordinal = static_cast<int>(mode);
+    constexpr const char *names[] = {" Locus", " Shape", " LocusThenShape"};
+    if (ordinal < 0 || ordinal > 2)
+        throw std::invalid_argument("Invalid clipping mode");
+    startElement(3, elementCode);
+    writeString(names[ordinal]);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::lineClippingMode(ClippingMode mode)
+{
+    writeClippingMode(LineClipMode, mode);
+}
+
+void ClearTextMetafileWriter::markerClippingMode(ClippingMode mode)
+{
+    writeClippingMode(MarkerClipMode, mode);
+}
+
+void ClearTextMetafileWriter::edgeClippingMode(ClippingMode mode)
+{
+    writeClippingMode(EdgeClipMode, mode);
+}
+
 void ClearTextMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);

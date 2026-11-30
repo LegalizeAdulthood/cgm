@@ -272,7 +272,7 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
 {
     // These picture descriptors, controls and attributes have metafile defaults.
     return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId)))
-        || (elementClass == 3 && elementId >= vdcIntPrec && elementId <= ClipIndic)
+        || (elementClass == 3 && elementId >= vdcIntPrec && elementId <= EdgeClipMode)
         || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags)
         || (elementClass == 6 && elementId == C_Escape)
         || (elementClass == 7 && (elementId == Message || elementId == Ap_Data))
@@ -467,7 +467,8 @@ int scopeElementVersion(int elementClass, int id)
 {
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == SegPriExt))
         || (elementClass == 0 && (id == B_Seg || id == E_Seg || id == B_Figure || id == E_Figure))
-        || (elementClass == 3 && id == NewRegion) || (elementClass == 4 && id == ConnectingEdge))
+        || (elementClass == 3 && id >= LineClipMode && id <= NewRegion)
+        || (elementClass == 4 && id == ConnectingEdge))
         return 2;
     return 1;
 }

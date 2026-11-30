@@ -580,6 +580,32 @@ void BinaryMetafileWriter::segmentPriorityExtent(int minimum, int maximum)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::writeClippingMode(int elementCode, ClippingMode mode)
+{
+    const int ordinal = static_cast<int>(mode);
+    if (ordinal < 0 || ordinal > 2)
+        throw std::invalid_argument("Invalid clipping mode");
+    startElement(3, elementCode);
+    writeEnumeration(ordinal);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::lineClippingMode(ClippingMode mode)
+{
+    writeClippingMode(LineClipMode, mode);
+}
+
+void BinaryMetafileWriter::markerClippingMode(ClippingMode mode)
+{
+    writeClippingMode(MarkerClipMode, mode);
+}
+
+void BinaryMetafileWriter::edgeClippingMode(ClippingMode mode)
+{
+    writeClippingMode(EdgeClipMode, mode);
+}
+
 void BinaryMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);
