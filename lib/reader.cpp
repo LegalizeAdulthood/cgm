@@ -90,8 +90,15 @@ private:
     BackgroundColor binaryBackgroundColor(const std::vector<std::uint8_t> &data) const;
     ColorAttribute clearColorAttribute(ColorAttributeKind kind, const std::vector<ClearToken> &parameters) const;
     ColorAttribute binaryColorAttribute(ColorAttributeKind kind, const std::vector<std::uint8_t> &data) const;
-    TextElement clearText(const std::vector<ClearToken> &parameters) const;
-    TextElement binaryText(const std::vector<std::uint8_t> &data) const;
+    TextElement clearText(const std::vector<ClearToken> &parameters);
+    TextElement binaryText(const std::vector<std::uint8_t> &data);
+    RestrictedText clearRestrictedText(const std::vector<ClearToken> &parameters);
+    RestrictedText binaryRestrictedText(const std::vector<std::uint8_t> &data);
+    AppendText clearTextPiece(const std::vector<ClearToken> &parameters, std::size_t position);
+    AppendText binaryTextPiece(const std::vector<std::uint8_t> &data, std::size_t position);
+    NumericOperand clearVdcOperand(const ClearToken &token) const;
+    NumericOperand binaryVdcOperand(const std::vector<std::uint8_t> &data, std::size_t &position) const;
+    void validateTextExtents(const NumericOperand &width, const NumericOperand &height) const;
     VdcPoint clearVdcPoint(const std::vector<ClearToken> &parameters, std::size_t &position,
         bool allowGrouped) const;
     VdcPoint binaryVdcPoint(const std::vector<std::uint8_t> &data, std::size_t &position) const;
@@ -198,6 +205,7 @@ private:
     std::optional<ElementId> m_element;
     std::exception_ptr m_failure;
     Phase m_phase = Phase::BeforeBegin;
+    bool m_textOpen = false;
     bool m_hasVersion = false;
     bool m_hasElementList = false;
     int m_metafileVersion = 0;
@@ -575,6 +583,10 @@ std::optional<Element> StreamReader::nextClear()
         return clearCellArray(parameters);
     if (m_element->elementClass == 4 && id == Text)
         return clearText(parameters);
+    if (m_element->elementClass == 4 && id == Rex_Text)
+        return clearRestrictedText(parameters);
+    if (m_element->elementClass == 4 && id == App_Text)
+        return clearTextPiece(parameters, 0);
     if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
         return pointPrimitive(id, clearPointList(parameters, minimumPrimitivePoints(id)));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
@@ -939,20 +951,39 @@ CharacterOrientation StreamReader::binaryCharacterOrientation(const std::vector<
     return {points[0], points[1]};
 }
 
-TextElement StreamReader::clearText(const std::vector<ClearToken> &parameters) const
+TextElement StreamReader::clearText(const std::vector<ClearToken> &parameters)
 {
     std::size_t position = 0;
     const VdcPoint point = clearVdcPoint(parameters, position, true);
-
     clearPointSeparator(parameters, position);
-    const std::string &flag = clearOperand(parameters, position, false).text;
-    if (flag != "FINAL" && flag != "NOTFINAL")
-        fail(ReadErrorKind::Malformed, "Invalid TEXT finality");
+    AppendText piece = clearTextPiece(parameters, position);
+    return {point, piece.flag, std::move(piece.text)};
+}
+
+RestrictedText StreamReader::clearRestrictedText(const std::vector<ClearToken> &parameters)
+{
+    std::size_t position = 0;
+    const NumericOperand width = clearVdcOperand(clearOperand(parameters, position, false));
+    clearPointSeparator(parameters, position);
+    const NumericOperand height = clearVdcOperand(clearOperand(parameters, position, false));
+    validateTextExtents(width, height);
+    const VdcPoint point = clearVdcPoint(parameters, position, true);
+    clearPointSeparator(parameters, position);
+    AppendText piece = clearTextPiece(parameters, position);
+    return {width, height, point, piece.flag, std::move(piece.text)};
+}
+
+AppendText StreamReader::clearTextPiece(const std::vector<ClearToken> &parameters, std::size_t position)
+{
+    const TextFlag flag = static_cast<TextFlag>(clearEnumeration(
+        clearOperand(parameters, position, false), {"NOTFINAL", "FINAL"}));
     if (position < parameters.size() && parameters[position].kind == ClearKind::Comma)
         ++position;
-    if (parameters.size() - position != 1 || parameters[position].kind != ClearKind::String)
-        fail(ReadErrorKind::Malformed, "Expected a quoted TEXT string");
-    return {point, flag == "FINAL" ? TextFlag::Final : TextFlag::NotFinal, parameters[position].text};
+    std::string text = clearQuotedOperand(parameters, position);
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected data after text string");
+    m_textOpen = flag == TextFlag::NotFinal;
+    return {flag, std::move(text)};
 }
 
 VdcPointList StreamReader::clearPointList(const std::vector<ClearToken> &parameters,
@@ -1147,13 +1178,32 @@ TextAlignment StreamReader::binaryTextAlignment(const std::vector<std::uint8_t> 
     return {horizontal, vertical, continuousHorizontal, continuousVertical};
 }
 
+NumericOperand StreamReader::clearVdcOperand(const ClearToken &token) const
+{
+    if (m_vdcType == VdcType::Integer)
+        return clearVdcCoordinate(token);
+    return std::get<double>(clearRealVdcCoordinate(token));
+}
+
+NumericOperand StreamReader::binaryVdcOperand(const std::vector<std::uint8_t> &data, std::size_t &position) const
+{
+    if (m_vdcType == VdcType::Integer)
+        return binaryInteger(data, position, m_picture.integerWidth);
+    return std::visit([](auto operand) -> NumericOperand { return operand; }, binaryRealVdcCoordinate(data, position));
+}
+
+void StreamReader::validateTextExtents(const NumericOperand &width, const NumericOperand &height) const
+{
+    if (isNegative(width) || isNegative(height))
+        fail(ReadErrorKind::Malformed, "Restricted text dimensions must be nonnegative");
+}
+
 CharacterHeight StreamReader::clearCharacterHeight(const std::vector<ClearToken> &parameters) const
 {
     if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
         fail(ReadErrorKind::Malformed, "Expected one character height");
     const ClearToken &token = parameters.front();
-    const NumericOperand value = m_vdcType == VdcType::Integer
-        ? NumericOperand{clearVdcCoordinate(token)} : NumericOperand{std::get<double>(clearRealVdcCoordinate(token))};
+    const NumericOperand value = clearVdcOperand(token);
     if (isNegative(value))
         fail(ReadErrorKind::Malformed, "Character height must be nonnegative");
     return {value};
@@ -1162,9 +1212,7 @@ CharacterHeight StreamReader::clearCharacterHeight(const std::vector<ClearToken>
 CharacterHeight StreamReader::binaryCharacterHeight(const std::vector<std::uint8_t> &data) const
 {
     std::size_t position = 0;
-    const NumericOperand value = m_vdcType == VdcType::Integer
-        ? NumericOperand{binaryInteger(data, position, m_picture.integerWidth)}
-        : std::visit([](auto coordinate) -> NumericOperand { return coordinate; }, binaryRealVdcCoordinate(data, position));
+    const NumericOperand value = binaryVdcOperand(data, position);
     if (position != data.size() || isNegative(value))
         fail(ReadErrorKind::Malformed, "Invalid character height operand");
     return {value};
@@ -1690,6 +1738,10 @@ void StreamReader::validatePlacement() const
             fail(ReadErrorKind::Malformed, "Illegal element in metafile defaults");
         return;
     }
+    if (elementClass == 4 && id == App_Text && !m_textOpen)
+        fail(ReadErrorKind::Malformed, "APPEND TEXT requires an open text run");
+    if (m_textOpen && !allowsTextContinuation(elementClass, id))
+        fail(ReadErrorKind::Malformed, "Element is illegal before the final APPEND TEXT");
     if (elementClass == 0 && id == No_Op)
         return;
     bool valid = m_phase != Phase::BeforeBegin;
@@ -2007,17 +2059,33 @@ std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data, st
     return value;
 }
 
-TextElement StreamReader::binaryText(const std::vector<std::uint8_t> &data) const
+TextElement StreamReader::binaryText(const std::vector<std::uint8_t> &data)
 {
     std::size_t position = 0;
     const VdcPoint point = binaryVdcPoint(data, position);
-    const std::int64_t flag = binaryInteger(data, position, 16);
-    if (flag != 0 && flag != 1)
-        fail(ReadErrorKind::Malformed, "Invalid binary TEXT finality");
-    std::string value = binaryString(data, position);
+    AppendText piece = binaryTextPiece(data, position);
+    return {point, piece.flag, std::move(piece.text)};
+}
+
+RestrictedText StreamReader::binaryRestrictedText(const std::vector<std::uint8_t> &data)
+{
+    std::size_t position = 0;
+    const NumericOperand width = binaryVdcOperand(data, position);
+    const NumericOperand height = binaryVdcOperand(data, position);
+    validateTextExtents(width, height);
+    const VdcPoint point = binaryVdcPoint(data, position);
+    AppendText piece = binaryTextPiece(data, position);
+    return {width, height, point, piece.flag, std::move(piece.text)};
+}
+
+AppendText StreamReader::binaryTextPiece(const std::vector<std::uint8_t> &data, std::size_t position)
+{
+    const TextFlag flag = static_cast<TextFlag>(binaryEnumeration(binaryInteger(data, position, 16), 1));
+    std::string text = binaryString(data, position);
     if (position != data.size())
-        fail(ReadErrorKind::Malformed, "Unexpected data after TEXT string");
-    return {point, static_cast<TextFlag>(flag), std::move(value)};
+        fail(ReadErrorKind::Malformed, "Unexpected data after text string");
+    m_textOpen = flag == TextFlag::NotFinal;
+    return {flag, std::move(text)};
 }
 
 void StreamReader::enterDefaults()
@@ -2267,6 +2335,10 @@ Element StreamReader::nextBinary()
         return binaryCellArray(data);
     if (m_element->elementClass == 4 && id == Text)
         return binaryText(data);
+    if (m_element->elementClass == 4 && id == Rex_Text)
+        return binaryRestrictedText(data);
+    if (m_element->elementClass == 4 && id == App_Text)
+        return binaryTextPiece(data, 0);
     if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
         return pointPrimitive(id, binaryPointList(data, minimumPrimitivePoints(id)));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
