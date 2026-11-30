@@ -1,4 +1,5 @@
 #include "WriterFixture.h"
+#include "AnnexFixture.h"
 
 #include <catch2/catch.hpp>
 
@@ -879,4 +880,44 @@ TEST_CASE("Clear text can be written standalone or with ISO 2022 transitions", "
 
     const std::string expected = "BegMF \"m\";\nMFVersion 1;\nMFElemList \"\";\nEndMF;\n";
     CHECK(output.str() == (wrapped ? "\x1b%X"s + expected + "\x1b%@" : expected));
+}
+
+TEST_CASE("Annex-derived complete metafiles have the expected wire representation", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(stream, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+
+    writer->beginMetafile("Example 1");
+    writer->metafileVersion(1);
+    writer->metafileElementList(std::vector<cgm::ElementId>{{4, 1}});
+    writer->beginPicture("Test");
+    writer->beginPictureBody();
+    writer->polyline({{0, 2}, {1, 3}, {2, 1}, {0, 2}});
+    writer->endPicture();
+    writer->endMetafile();
+
+    CHECK(stream.str() == (binary ? cgm_test::binaryAnnexMetafile()
+        : "BegMF \"Example 1\";\nMFVersion 1;\nMFElemList \"Line\";\nBegPic \"Test\";\nBegPicBody;\n"
+          "Line 0,2 1,3 2,1 0,2;\nEndPic;\nEndMF;\n"));
+}
+
+TEST_CASE("Run-length tiles emit the run count precision record", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    const cgm::TileArrayDefinition array{cgm::Point<std::int64_t>{0, 0}, cgm::TilePathDirection::Degrees0,
+        cgm::TileLineDirection::Degrees90, {1, 3, 1.0, 0, 3}, {1, 1, 1.0, 0, 1}};
+    out.writer->beginTileArray(array);
+    out.stream.str("");
+    const cgm::StructuredDataRecord parameters{{{cgm::SdrType::Integer, {std::int64_t{2}}}}};
+
+    out.writer->bitonalTile({{cgm::TileCompression::RunLength, 0, parameters, {{0xe0}, 3}},
+        cgm::ColorIndex{0}, cgm::ColorIndex{1}});
+
+    CHECK(out.stream.str() == (binary
+        ? "\x43\x8f\x00\x06\x00\x00\x00\x01\x06\x00\x06\x00\x01\x00\x02\xe0\x00\x00"s
+        : "BitonalTile 6 0 0 1 \"6 1 2\" E;\n"));
 }

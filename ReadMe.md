@@ -21,21 +21,30 @@ for some facililities that cannot be directly expressed by standard GKS function
 
 # This Library
 
-This library implements writing of binary and clear text encoded metafiles
-as a C++ API.  The implementation is lifted from an old release of the
-[GR Framework](https://github.com/sciapp/gr/tree/v0.4.0/lib/gks)
-and adapted to write to a `std::ostream` instead of a C `FILE`.
+This C++17 library reads and writes ISO/IEC 8632 metafiles in binary and
+clear text. It supports the element families introduced in versions 1–4.
+Use `<cgm/cgm.h>` to write to a `std::ostream` and `<cgm/reader.h>`
+to read typed events from a `std::istream`. The writer originated in the
+[GR Framework](https://github.com/sciapp/gr/tree/v0.4.0/lib/gks).
 
-Unit tests have been written in [Catch2](https://github.com/catchorg/Catch2)
-to cover the supported elements in the clear text and binary encodings.
+The API supports integer and real VDC, explicit picture and application
+structure directories, and encoding-specific precision declarations.
+The character encoding and vendor-specific rendering semantics are
+outside the library's scope. Applications supply registered extension
+data and interpret vendor records.
 
-This library has limitations based on its origin:
+## Clear-text coding environments
 
-- Output only
-- No character encoding
-- Some parameter byte counts for binary elements appear incorrect
-- Some assumptions of precision are made
-- VDC coordinates are assumed to be integer (e.g. pixel) coordinates
+The default clear-text factory writes a standalone metafile. Pass an
+`Iso2022ClearText` value to the alternate factory to emit the designation
+and return sequences from ISO/IEC 8632-4 §5.3 around each metafile. Set
+`finalByte` to the designation for the ISO 646 coding environment agreed
+with the receiving application. Supply strings already encoded in that
+environment. The library writes the bytes provided by the application
+and quotes the CGM string delimiters. Use the same designation with
+`createReader` to read a framed stream. Between pictures, the reader
+can process a return followed by a new designation. Applications handle
+any intervening ISO 2022 content.
 
 This library is intended for use in historical simulations of graphic
 environments and in particular is intended to serve as the basis for

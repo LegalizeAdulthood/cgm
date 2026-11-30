@@ -656,7 +656,7 @@ std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::Tile
                 throw std::invalid_argument("Truncated tile run");
             std::uint64_t length = 0;
             for (unsigned bit = 0; bit < precision; ++bit)
-                length = (length << 1) | tileBit(bits, logical++);
+                length = (length << 1) | static_cast<std::uint64_t>(tileBit(bits, logical++));
             if (length == 0 || length > cellCount - cells)
                 throw std::invalid_argument("Tile run exceeds the array dimensions");
             const bool zero = zeroTileBits(bits, logical, logical + colorBits);
