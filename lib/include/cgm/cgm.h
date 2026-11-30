@@ -592,6 +592,8 @@ public:
     virtual void symbolColor(const ColorValue &color);
     virtual void symbolSize(SymbolScale scale, const NumericOperand &height, const NumericOperand &width);
     virtual void symbolOrientation(const VdcPoint &up, const VdcPoint &base);
+    virtual void polySymbolIncremental(int index, const IncrementalList<VdcPoint> &positions);
+    virtual void polySymbol(int index, const std::vector<VdcPoint> &positions);
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);

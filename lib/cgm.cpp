@@ -315,6 +315,16 @@ void MetafileWriter::symbolOrientation(const VdcPoint &up, const VdcPoint &base)
     throw std::logic_error("symbolOrientation is not supported");
 }
 
+void MetafileWriter::polySymbolIncremental(int index, const IncrementalList<VdcPoint> &positions)
+{
+    throw std::logic_error("Incremental symbols require clear-text encoding");
+}
+
+void MetafileWriter::polySymbol(int index, const std::vector<VdcPoint> &positions)
+{
+    throw std::logic_error("polySymbol is not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

@@ -720,3 +720,27 @@ TEST_CASE("Symbol size writes the scale flag and two VDC dimensions", "[scopes]"
 
     CHECK(out.stream.str() == (binary ? "\x56\x46\x00\x02\x00\x03\x00\x04"s : "SymbolSize Both 3 4;\n"));
 }
+
+TEST_CASE("Symbol index and positions are independently encoded", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->polySymbol(7, {cgm::Point<std::int64_t>{3, 4}, cgm::Point<std::int64_t>{5, 6}});
+
+    CHECK(out.stream.str() == (binary ? "\x43\x6a\x00\x07\x00\x03\x00\x04\x00\x05\x00\x06"s
+        : "Symbol 7 3 4 5 6;\n"));
+}
+
+TEST_CASE("Incremental symbols keep their first point and relative deltas", "[scopes]")
+{
+    ScopeOutput out(false, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->polySymbolIncremental(7, {cgm::Point<std::int64_t>{3, 4}, {cgm::Point<std::int64_t>{2, -1}}});
+
+    CHECK(out.stream.str() == "IncrSymbol 7 3 4 2 -1;\n");
+}

@@ -169,6 +169,8 @@ public:
     void symbolColor(const ColorValue &color) override;
     void symbolSize(SymbolScale scale, const NumericOperand &height, const NumericOperand &width) override;
     void symbolOrientation(const VdcPoint &up, const VdcPoint &base) override;
+    void polySymbolIncremental(int index, const IncrementalList<VdcPoint> &positions) override;
+    void polySymbol(int index, const std::vector<VdcPoint> &positions) override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;
@@ -293,6 +295,7 @@ private:
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
     std::string formatSizeOperand(SpecificationMode mode, const BundleSize &size, bool allowNegative = false) const;
     void writeSpline(int id, const SplineCurve &curve, const std::vector<RealOperand> &weights);
+    void writeSymbols(int index, const std::vector<VdcPoint> &positions, bool incremental);
     void writeConic(int id, std::initializer_list<VdcPoint> points);
     std::string formatVdcOperandPoint(const VdcPoint &point) const;
     std::string encodeSdr(const StructuredDataRecord &record, char outerQuote, std::size_t depth) const;

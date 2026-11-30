@@ -2144,6 +2144,26 @@ void BinaryMetafileWriter::symbolOrientation(const VdcPoint &up, const VdcPoint 
     flushBuffer();
 }
 
+void BinaryMetafileWriter::polySymbol(int index, const std::vector<VdcPoint> &positions)
+{
+    if (index <= 0 || index >= signedIntegerLimit(m_indexPrecision) || positions.empty())
+        throw std::invalid_argument("Symbols require a positive index and at least one position");
+    std::vector<Point<std::uint64_t>> encoded;
+    for (const VdcPoint &point : positions)
+        encoded.push_back(encodeVdcOperandPoint(point));
+
+    startElement(4, PolySymbolId);
+    writeSignedIndex(index);
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    for (const Point<std::uint64_t> &point : encoded)
+    {
+        writeUnsignedInt(point.x, width);
+        writeUnsignedInt(point.y, width);
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

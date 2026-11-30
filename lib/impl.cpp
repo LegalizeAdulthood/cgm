@@ -828,7 +828,7 @@ int scopeElementVersion(int elementClass, int id)
         || (elementClass == 1 && id >= ColorModelId && id <= SymbolLibraryListId)
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
         || (elementClass == 5 && id >= TextScore && id <= SymbolOrientationId)
-        || (elementClass == 4 && id >= HyperbolicArcId && id <= PolyBezierId)
+        || (elementClass == 4 && id >= HyperbolicArcId && id <= PolySymbolId)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == MaxVdcExt || id == SegPriExt))

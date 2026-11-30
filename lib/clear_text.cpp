@@ -1891,6 +1891,32 @@ void ClearTextMetafileWriter::symbolOrientation(const VdcPoint &up, const VdcPoi
     flushElement();
 }
 
+void ClearTextMetafileWriter::writeSymbols(int index, const std::vector<VdcPoint> &positions, bool incremental)
+{
+    if (index <= 0 || positions.empty())
+        throw std::invalid_argument("Symbols require a positive index and at least one position");
+    std::vector<std::string> encoded;
+    for (const VdcPoint &point : positions)
+        encoded.push_back(formatVdcOperandPoint(point));
+
+    prepareElement(4, PolySymbolId);
+    writeString(incremental ? "IncrSymbol" : "Symbol");
+    writeSignedInt(index);
+    for (const std::string &point : encoded)
+        writeString(point);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::polySymbol(int index, const std::vector<VdcPoint> &positions)
+{
+    writeSymbols(index, positions, false);
+}
+
+void ClearTextMetafileWriter::polySymbolIncremental(int index, const IncrementalList<VdcPoint> &positions)
+{
+    writeSymbols(index, incrementalEntries(positions), true);
+}
+
 void ClearTextMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))
