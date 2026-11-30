@@ -14,6 +14,11 @@ public:
     void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
     void beginPicture(std::string_view identifier) override;
+    void beginSegment(int name) override;
+    void endSegment() override;
+    void namePrecisionBinary(int width) override;
+    void namePrecisionClearText(int minimum, int maximum) override;
+    void segmentPriorityExtent(int minimum, int maximum) override;
     void beginFigure() override;
     void endFigure() override;
     void newRegion() override;
@@ -219,6 +224,9 @@ private:
     void writeRealAttribute(int elementCode, float value);
     void writeSizeMode(int elementCode, SpecificationMode mode);
     void writeSizeAttribute(int elementCode, SpecificationMode mode, float value);
+    int m_nameMinimum = -32767;
+    int m_nameMaximum = 32767;
+    void writeName(int name);
     void writeIntPoint(int x, int y);
     void writeGdp(int identifier, const std::vector<std::string> &points, std::string_view record);
     void writeTextTail(TextFlag flag, std::string_view text);

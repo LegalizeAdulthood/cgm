@@ -212,6 +212,8 @@ void ClearTextMetafileWriter::beginMetafile(std::string_view identifier)
     startElement(0, (int) B_Mf);
     m_colorComponentLimit = 255;
     m_colorIndexLimit = 127;
+    m_nameMinimum = -32767;
+    m_nameMaximum = 32767;
     resetMetafileDefaults();
     m_defaultVdcRealRange = {};
     resetVdcRealRange();
@@ -236,6 +238,57 @@ void ClearTextMetafileWriter::beginPicture(std::string_view identifier)
 
     writeQuotedString(identifier);
 
+    flushElement();
+}
+
+void ClearTextMetafileWriter::writeName(int name)
+{
+    if (name < m_nameMinimum || name > m_nameMaximum)
+        throw std::out_of_range("Name exceeds the declared range");
+    writeSignedInt(name);
+}
+
+void ClearTextMetafileWriter::beginSegment(int name)
+{
+    validateSegmentName(name);
+    startElement(0, B_Seg);
+    writeName(name);
+    flushElement();
+    m_segments.begin(name, m_pictureState == PictureState::Outside);
+}
+
+void ClearTextMetafileWriter::endSegment()
+{
+    startElement(0, E_Seg);
+    if (m_pictureState == PictureState::Outside)
+        m_defaultVdcRealRange = m_vdcRealRange;
+    flushElement();
+}
+
+void ClearTextMetafileWriter::namePrecisionBinary(int width)
+{
+    throw std::logic_error("Binary name precision requires a binary writer");
+}
+
+void ClearTextMetafileWriter::namePrecisionClearText(int minimum, int maximum)
+{
+    if (minimum > maximum)
+        throw std::invalid_argument("Invalid clear-text name range");
+    startElement(1, NamePrec);
+    writeSignedInt(minimum);
+    writeSignedInt(maximum);
+    flushElement();
+    m_nameMinimum = minimum;
+    m_nameMaximum = maximum;
+}
+
+void ClearTextMetafileWriter::segmentPriorityExtent(int minimum, int maximum)
+{
+    if (minimum < 0 || maximum < minimum)
+        throw std::invalid_argument("Invalid segment priority extent");
+    startElement(1, SegPriExt);
+    writeSignedInt(minimum);
+    writeSignedInt(maximum);
     flushElement();
 }
 

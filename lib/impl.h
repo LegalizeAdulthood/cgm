@@ -3,6 +3,7 @@
 #include <cgm/cgm.h>
 
 #include <optional>
+#include <set>
 #include <string_view>
 #include <type_traits>
 
@@ -70,7 +71,7 @@ enum cgm_class_0 {
 enum cgm_class_1 {
     MfVersion = 1, MfDescrip, vdcType, IntPrec, RealPrec, IndexPrec, ColPrec, 
     CIndPrec, MaxCInd, CVExtent, MfElList, MfDefRep, FontList, CharList, 
-    CharAnnounce };
+    CharAnnounce, NamePrec, MaxVdcExt, SegPriExt };
 
 
 /* class 2, page descriptor elements */
@@ -166,6 +167,16 @@ bool isVersionTwoPictureDescriptor(int elementId);
 const char *viewportModeName(cgm::DeviceViewportMode mode);
 const char *viewportHorizontalName(cgm::ViewportHorizontalAlignment horizontal);
 const char *viewportVerticalName(cgm::ViewportVerticalAlignment vertical);
+struct SegmentState
+{
+    std::optional<std::int64_t> active;
+    std::set<std::int64_t> globalNames;
+    std::set<std::int64_t> localNames;
+
+    bool contains(std::int64_t name) const;
+    void begin(std::int64_t name, bool global);
+};
+
 enum class PrimitiveScope { None, Figure };
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
 PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id);

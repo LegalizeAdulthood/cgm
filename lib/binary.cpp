@@ -382,7 +382,7 @@ void BinaryMetafileWriter::noOp(const std::vector<std::uint8_t> &padding)
 void BinaryMetafileWriter::beginMetafile(std::string_view identifier)
 {
     startElement(0, (int) B_Mf);
-    m_intPrecision = m_indexPrecision = 16;
+    m_intPrecision = m_indexPrecision = m_namePrecision = 16;
     m_defaultVdcPrecision = {};
     resetVdcPrecision();
     m_colorPrecision = m_colorIndexPrecision = 8;
@@ -417,6 +417,57 @@ void BinaryMetafileWriter::beginPicture(std::string_view identifier)
 
     writeString(identifier);
 
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::writeName(int name)
+{
+    writeSignedIntPrecision(name, m_namePrecision);
+}
+
+void BinaryMetafileWriter::beginSegment(int name)
+{
+    validateSegmentName(name);
+    startElement(0, B_Seg);
+    writeName(name);
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_segments.begin(name, m_pictureState == PictureState::Outside);
+}
+
+void BinaryMetafileWriter::endSegment()
+{
+    startElement(0, E_Seg);
+    if (m_pictureState == PictureState::Outside)
+        m_defaultVdcPrecision = m_vdcPrecision;
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::namePrecisionBinary(int width)
+{
+    if (!isSupportedBinaryIntegerWidth(width))
+        throw std::invalid_argument("Invalid binary name precision");
+    startElement(1, NamePrec);
+    writeSignedInt(width);
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_namePrecision = width;
+}
+
+void BinaryMetafileWriter::namePrecisionClearText(int minimum, int maximum)
+{
+    throw std::logic_error("Clear-text name precision requires a clear-text writer");
+}
+
+void BinaryMetafileWriter::segmentPriorityExtent(int minimum, int maximum)
+{
+    if (minimum < 0 || maximum < minimum)
+        throw std::invalid_argument("Invalid segment priority extent");
+    startElement(1, SegPriExt);
+    writeSignedInt(minimum);
+    writeSignedInt(maximum);
     flushElement(Flush::Final);
     flushBuffer();
 }

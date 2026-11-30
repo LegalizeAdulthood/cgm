@@ -299,6 +299,11 @@ public:
     virtual void beginMetafile(std::string_view identifier) = 0;
     virtual void endMetafile() = 0;
     virtual void beginPicture(std::string_view identifier) = 0;
+    virtual void beginSegment(int name);
+    virtual void endSegment();
+    virtual void namePrecisionBinary(int width);
+    virtual void namePrecisionClearText(int minimum, int maximum);
+    virtual void segmentPriorityExtent(int minimum, int maximum);
     virtual void beginFigure();
     virtual void endFigure();
     virtual void newRegion();

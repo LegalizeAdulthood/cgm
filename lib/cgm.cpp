@@ -404,6 +404,31 @@ void MetafileWriter::fillRepresentation(int index, InteriorStyle style, const Co
     throw std::logic_error("This bundle representation is unsupported");
 }
 
+void MetafileWriter::beginSegment(int name)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::endSegment()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::namePrecisionBinary(int width)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::namePrecisionClearText(int minimum, int maximum)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::segmentPriorityExtent(int minimum, int maximum)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::beginFigure()
 {
     throw std::logic_error("This CGM element is unsupported by the writer");

@@ -15,6 +15,11 @@ public:
     void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
     void beginPicture(std::string_view identifier) override;
+    void beginSegment(int name) override;
+    void endSegment() override;
+    void namePrecisionBinary(int width) override;
+    void namePrecisionClearText(int minimum, int maximum) override;
+    void segmentPriorityExtent(int minimum, int maximum) override;
     void beginFigure() override;
     void endFigure() override;
     void newRegion() override;
@@ -254,6 +259,8 @@ private:
 
     int m_intPrecision = 16;
     int m_indexPrecision = 16;
+    int m_namePrecision = 16;
+    void writeName(int name);
     struct VdcPrecision
     {
         int integerWidth = 16;

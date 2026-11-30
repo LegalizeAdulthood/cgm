@@ -384,9 +384,21 @@ const char *viewportVerticalName(cgm::ViewportVerticalAlignment vertical)
     throw std::invalid_argument("Invalid vertical viewport alignment");
 }
 
+bool SegmentState::contains(std::int64_t name) const
+{
+    return globalNames.count(name) != 0 || localNames.count(name) != 0;
+}
+
+void SegmentState::begin(std::int64_t name, bool global)
+{
+    (global ? globalNames : localNames).insert(name);
+    active = name;
+}
+
 int scopeElementVersion(int elementClass, int id)
 {
-    if ((elementClass == 0 && (id == B_Figure || id == E_Figure))
+    if ((elementClass == 1 && (id == NamePrec || id == SegPriExt))
+        || (elementClass == 0 && (id == B_Seg || id == E_Seg || id == B_Figure || id == E_Figure))
         || (elementClass == 3 && id == NewRegion) || (elementClass == 4 && id == ConnectingEdge))
         return 2;
     return 1;

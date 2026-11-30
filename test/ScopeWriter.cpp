@@ -62,3 +62,51 @@ TEST_CASE("Figure state rejects nesting and unrelated primitives", "[scopes]")
     out.writer->endFigure();
     CHECK_NOTHROW(out.writer->polymarker({{1, 2}}));
 }
+
+TEST_CASE("Segment names have an independent signed binary width", "[scopes]")
+{
+    ScopeOutput out(true);
+    out.writer->intPrecisionBinary(8);
+    out.writer->indexPrecisionBinary(32);
+    out.stream.str("");
+
+    out.writer->namePrecisionBinary(24);
+    out.writer->segmentPriorityExtent(2, 99);
+    out.writer->beginSegment(-3);
+    out.writer->endSegment();
+
+    CHECK(out.stream.str() == "\x12\x01\x18\x00\x12\x42\x02\x63\x00\xc3\xff\xff\xfd\x00\x00\xe0"s);
+}
+
+TEST_CASE("Global descriptor and picture segments restore their enclosing states", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+
+    out.writer->beginSegment(1);
+    out.writer->polyline({{1, 2}, {3, 4}});
+    out.writer->endSegment();
+    out.writer->beginPicture("p");
+    out.writer->beginSegment(2);
+    out.writer->beginFigure();
+    out.writer->endFigure();
+    out.writer->endSegment();
+    out.writer->beginPictureBody();
+    out.writer->beginSegment(3);
+    out.writer->endSegment();
+
+    CHECK_NOTHROW(out.writer->endPicture());
+    CHECK_NOTHROW(out.writer->endMetafile());
+}
+
+TEST_CASE("Version two rejects segments in the picture descriptor", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.writer->beginPicture("p");
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->beginSegment(3), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

@@ -171,7 +171,7 @@ void MetafileStreamWriter::validateMetafileVersion(int version) const
 std::string MetafileStreamWriter::captureDefaults(const std::function<void(MetafileWriter &)> &write)
 {
     checkOutput();
-    if (m_defaultsOutput || !m_metafileOpen || m_hasPictures)
+    if (m_defaultsOutput || !m_metafileOpen || m_hasPictures || m_segments.active)
         throw std::logic_error("Metafile defaults require the metafile descriptor");
 
     const PictureModes previous = m_modes;
@@ -199,16 +199,30 @@ std::string MetafileStreamWriter::captureDefaults(const std::function<void(Metaf
     return payload;
 }
 
+void MetafileStreamWriter::validateSegmentName(int name) const
+{
+    if (m_segments.contains(name))
+        throw std::invalid_argument("Duplicate segment name");
+}
+
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();
     const int scopeVersion = scopeElementVersion(elementClass, elementId);
-    if (scopeVersion > 1 && m_metafileVersion < scopeVersion)
+    if (scopeVersion > 1 && m_metafileVersion < scopeVersion
+        && (m_hasVersion || !m_metafileOpen || elementClass != 1))
         throw std::logic_error("Element requires a later metafile version");
     if (!allowsPrimitiveScope(m_primitiveScope, elementClass, elementId))
         throw std::logic_error("Element is illegal in the current primitive scope");
-    if (elementClass == 0 && elementId == B_Figure && m_pictureState != PictureState::Body)
+    if (elementClass == 0 && elementId == B_Figure && m_pictureState != PictureState::Body && !m_segments.active)
         throw std::logic_error("BEGIN FIGURE requires a picture body");
+    if (elementClass == 0 && elementId == B_Seg
+        && (!m_metafileOpen || m_segments.active
+            || (m_pictureState == PictureState::Outside && m_hasPictures)
+            || (m_pictureState == PictureState::Descriptor && m_metafileVersion < 3)))
+        throw std::logic_error("BEGIN SEGMENT is illegal in the current state");
+    if (elementClass == 0 && elementId == E_Seg && !m_segments.active)
+        throw std::logic_error("END SEGMENT requires an open segment");
     if (elementClass == 2 && isVersionTwoPictureDescriptor(elementId) && (m_hasVersion || !m_metafileOpen) && m_metafileVersion < 2)
         throw std::logic_error("Picture descriptor requires metafile version 2 or later");
     if (elementClass == 4 && elementId == Circ_C_Reversed && m_metafileVersion < 2)
@@ -247,6 +261,14 @@ void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 
 void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) const
 {
+    if (m_segments.active)
+    {
+        const bool delimiter = elementClass == 0 && (elementId == E_Seg || elementId == B_Figure || elementId == E_Figure || elementId == No_Op);
+        const bool mode = elementClass == 2 && (elementId == ColSelMode || isSizeSpecificationModeElement(elementId));
+        if (!delimiter && !mode && elementClass < 3)
+            throw std::logic_error("Element is illegal inside a segment");
+        return;
+    }
     if (elementClass == 0)
     {
         switch (elementId)
@@ -286,6 +308,14 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
 void MetafileStreamWriter::recordElement()
 {
     m_primitiveScope = nextPrimitiveScope(m_primitiveScope, m_elementClass, m_elementId);
+    if (m_elementClass == 1)
+        m_requiredMetafileVersion = std::max(m_requiredMetafileVersion, scopeElementVersion(m_elementClass, m_elementId));
+    if (m_elementClass == 0 && m_elementId == E_Seg)
+    {
+        if (m_pictureState == PictureState::Outside)
+            m_defaultModes = m_modes;
+        m_segments.active.reset();
+    }
     if (m_elementClass == 2 && isVersionTwoPictureDescriptor(m_elementId))
         m_requiredMetafileVersion = std::max(2, m_requiredMetafileVersion);
     if (m_elementClass == 0 && m_elementId == B_Mf)
@@ -295,6 +325,7 @@ void MetafileStreamWriter::recordElement()
         m_metafileVersion = 1;
         m_requiredMetafileVersion = 1;
         m_hasPictures = false;
+        m_segments = {};
         m_pictureState = PictureState::Outside;
         m_hasVersion = false;
         m_hasElementList = false;
@@ -308,6 +339,7 @@ void MetafileStreamWriter::recordElement()
         case B_Pic:
             m_pictureState = PictureState::Descriptor;
             m_hasPictures = true;
+            m_segments.localNames.clear();
             break;
         case B_Pic_Body: m_pictureState = PictureState::Body; break;
         case E_Pic: m_pictureState = PictureState::Outside; break;

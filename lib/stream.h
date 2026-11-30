@@ -70,6 +70,8 @@ protected:
         Body
     };
     PictureState m_pictureState = PictureState::Outside;
+    void validateSegmentName(int name) const;
+    SegmentState m_segments;
     PrimitiveScope m_primitiveScope = PrimitiveScope::None;
     bool m_textOpen = false;
     bool m_metafileOpen = false;
