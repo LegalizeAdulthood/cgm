@@ -960,6 +960,12 @@ void MetafileWriter::metafileDefaultsReplacement(const std::function<void(Metafi
     throw std::logic_error("Metafile default replacement is unsupported by this writer");
 }
 
+std::unique_ptr<MetafileWriter> create(std::ostream &stream, Iso2022ClearText coding)
+{
+    validateIso2022FinalByte(coding.finalByte);
+    return std::make_unique<ClearTextMetafileWriter>(stream, coding.finalByte);
+}
+
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc)
 {
     if (enc == Encoding::Binary)

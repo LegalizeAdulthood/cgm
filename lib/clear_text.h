@@ -8,7 +8,7 @@ namespace cgm
 class ClearTextMetafileWriter : public MetafileStreamWriter
 {
 public:
-    explicit ClearTextMetafileWriter(std::ostream &stream);
+    explicit ClearTextMetafileWriter(std::ostream &stream, std::optional<std::uint8_t> iso2022Final = std::nullopt);
     explicit ClearTextMetafileWriter(int fd);
 
     void beginMetafile(std::string_view identifier) override;
@@ -288,6 +288,8 @@ private:
     VdcRealRange m_defaultVdcRealRange;
 
     void finishLine();
+    std::optional<std::uint8_t> m_iso2022Final;
+    void writeIso2022Escape(std::uint8_t finalByte);
     void appendBufferByte(char value);
     void writeString(std::string_view text);
     void startElement(int elemClass, int elemCode);

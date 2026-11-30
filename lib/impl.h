@@ -226,6 +226,9 @@ std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::Tile
     unsigned colorBits, unsigned alignment);
 int componentBitWidth(std::uint32_t limit);
 constexpr int ApplicationAttributeId = 1;
+constexpr unsigned char iso2022Escape = 0x1b;
+constexpr unsigned char iso2022Return = '@';
+void validateIso2022FinalByte(std::uint8_t finalByte);
 bool isApplicationElement(int elementClass, int id);
 
 struct ApplicationFrame

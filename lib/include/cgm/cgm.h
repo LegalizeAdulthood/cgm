@@ -21,6 +21,9 @@ enum class Encoding
     Character = 9
 };
 
+// Supply the ISO 2375 designation final byte for the selected clear-text repertoire.
+struct Iso2022ClearText { std::uint8_t finalByte; };
+
 enum class VdcType
 {
     Integer = 0,
@@ -757,5 +760,6 @@ public:
 // Output failure may leave a partial prefix in stream. The writer then rejects
 // further output, even if the caller clears the stream error state.
 std::unique_ptr<MetafileWriter> create(std::ostream &stream, Encoding enc);
+std::unique_ptr<MetafileWriter> create(std::ostream &stream, Iso2022ClearText coding);
 
 }

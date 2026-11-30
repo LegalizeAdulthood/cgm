@@ -672,6 +672,12 @@ std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::Tile
     return logical;
 }
 
+void validateIso2022FinalByte(std::uint8_t finalByte)
+{
+    if (finalByte < 0x40 || finalByte > 0x7e || finalByte == iso2022Return)
+        throw std::invalid_argument("Invalid ISO 2022 clear-text designation final byte");
+}
+
 bool isApplicationElement(int elementClass, int id)
 {
     return (elementClass == 0 && id >= B_Application && id <= E_Application)

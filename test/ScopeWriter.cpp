@@ -864,3 +864,19 @@ TEST_CASE("Application structure directories encode explicit picture-relative lo
 
     CHECK(out.stream.str() == (binary ? "\x22\x85\x00\x00\x01s\xc8\x00"s : "APSDir UI8 \"s\" 200;\n"));
 }
+
+TEST_CASE("Clear text can be written standalone or with ISO 2022 transitions", "[scopes]")
+{
+    const bool wrapped = GENERATE(false, true);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = wrapped
+        ? cgm::create(output, cgm::Iso2022ClearText{'X'}) : cgm::create(output, cgm::Encoding::ClearText);
+
+    writer->beginMetafile("m");
+    writer->metafileVersion(1);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    writer->endMetafile();
+
+    const std::string expected = "BegMF \"m\";\nMFVersion 1;\nMFElemList \"\";\nEndMF;\n";
+    CHECK(output.str() == (wrapped ? "\x1b%X"s + expected + "\x1b%@" : expected));
+}

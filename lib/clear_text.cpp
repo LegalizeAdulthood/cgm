@@ -29,8 +29,8 @@ static const int maxStrLen = 128;  /* max length of std. strings */
 namespace cgm
 {
 
-ClearTextMetafileWriter::ClearTextMetafileWriter(std::ostream &stream)
-    : MetafileStreamWriter(stream)
+ClearTextMetafileWriter::ClearTextMetafileWriter(std::ostream &stream, std::optional<std::uint8_t> iso2022Final)
+    : MetafileStreamWriter(stream), m_iso2022Final(iso2022Final)
 {
 }
 
@@ -205,9 +205,20 @@ void ClearTextMetafileWriter::resetVdcRealRange()
     m_vdcRealRange = m_defaultVdcRealRange;
 }
 
+void ClearTextMetafileWriter::writeIso2022Escape(std::uint8_t finalByte)
+{
+    appendBufferByte(static_cast<char>(iso2022Escape));
+    appendBufferByte('%');
+    appendBufferByte(static_cast<char>(finalByte));
+    flushBuffer();
+}
+
 void ClearTextMetafileWriter::beginMetafile(std::string_view identifier)
 {
-    startElement(0, (int) B_Mf);
+    prepareElement(0, B_Mf);
+    if (m_iso2022Final)
+        writeIso2022Escape(*m_iso2022Final);
+    writeString(cgmt_delim[B_Mf]);
     m_colorComponentLimit = 255;
     m_colorIndexLimit = 127;
     m_nameMinimum = -32767;
@@ -223,9 +234,10 @@ void ClearTextMetafileWriter::beginMetafile(std::string_view identifier)
 
 void ClearTextMetafileWriter::endMetafile()
 {
-    startElement(0, (int) E_Mf);
-
+    startElement(0, E_Mf);
     flushElement();
+    if (m_iso2022Final)
+        writeIso2022Escape(iso2022Return);
 }
 
 void ClearTextMetafileWriter::beginPicture(std::string_view identifier)
