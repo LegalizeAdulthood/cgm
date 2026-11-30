@@ -7,6 +7,11 @@ using namespace cgm_test;
 
 namespace
 {
+double vdcNumber(std::int64_t integer)
+{
+    return static_cast<double>(integer);
+}
+
 double vdcNumber(cgm::FixedPointReal fixed)
 {
     return fixed.whole + fixed.fraction / 4294967296.0;
@@ -71,29 +76,11 @@ TEST_CASE("Disjoint polylines keep distinct endpoint pairs", "[shapes]")
 
     const cgm::DisjointPolyline line = std::get<cgm::DisjointPolyline>(*input.reader->next());
 
-    if (real)
-    {
-        const std::vector<cgm::RealVdcPoint> &points = std::get<std::vector<cgm::RealVdcPoint>>(line.points);
+    std::visit([real](const auto &points) {
         REQUIRE(points.size() == 2);
-        if (binary)
-        {
-            CHECK(std::get<cgm::FixedPointReal>(points[0].x).fraction == 0x40000000);
-            CHECK(std::get<cgm::FixedPointReal>(points[1].x).fraction == 0xc0000000);
-        }
-        else
-        {
-            CHECK(std::get<double>(points[0].x) == 0.25);
-            CHECK(std::get<double>(points[1].x) == 0.75);
-        }
-    }
-    else
-    {
-        const std::vector<cgm::Point<std::int64_t>> &points =
-            std::get<std::vector<cgm::Point<std::int64_t>>>(line.points);
-        REQUIRE(points.size() == 2);
-        CHECK(points[0].x == -1);
-        CHECK(points[1].x == 3);
-    }
+        CHECK(vdcNumber(points[0].x) == (real ? 0.25 : -1));
+        CHECK(vdcNumber(points[1].x) == (real ? 0.75 : 3));
+    }, line.points);
 }
 
 TEST_CASE("Disjoint polylines reject incomplete line pairs", "[shapes]")
@@ -293,4 +280,94 @@ TEST_CASE("Circle geometry round trips in both encodings", "[shapes]")
     CHECK(vdcPointX(circle.center) == 0.25);
     CHECK(vdcPointY(circle.center) == 0.125);
     CHECK(vdcNumber(circle.radius) == 0.75);
+}
+
+TEST_CASE("Open and closed arc decoders preserve the family layouts and closure", "[shapes]")
+{
+    const std::size_t kind = GENERATE(0, 1, 2);
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    const bool closed = GENERATE(false, true);
+    const std::string integerBytes[][2] = {
+        {"\x41\xac\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x01"s,
+         "\x41\xce\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x01\x00\x00"s},
+        {"\x41\xee\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x06\x00\x07"s,
+         "\x42\x10\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x06\x00\x07\x00\x00"s},
+        {"\x42\x54\x00\x01\x00\x02\x00\x03\x00\x02\x00\x01\x00\x04\x00\x05\x00\x06\x00\x07\x00\x08"s,
+         "\x42\x76\x00\x01\x00\x02\x00\x03\x00\x02\x00\x01\x00\x04\x00\x05\x00\x06\x00\x07\x00\x08\x00\x00"s}};
+    const std::string realBytes[][2] = {
+        {"\x41\xb8\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\x20\x00"s,
+         "\x41\xda\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\x20\x00\x00\x00"s},
+        {"\x41\xfc\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00"s,
+         "\x42\x1e\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00\x00\x00"s},
+        {"\x42\x5f\x00\x28\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x40\x00\x00\x00\x20\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00\x00\x01\x00\x00"s,
+         "\x42\x7f\x00\x2a\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x40\x00\x00\x00\x20\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00\x00\x01\x00\x00\x00\x00"s}};
+    const std::string command[][2] = {{"ARC3PT", "ARC3PTCLOSE"}, {"ARCCTR", "ARCCTRCLOSE"}, {"ELLIPARC", "ELLIPARCCLOSE"}};
+    const std::string integerText[] = {" (1,2) 3,4 5,1", " (1,2) (3,4) (5,6) 7", " (1,2) 3,2 1,4 (5,6) (7,8)"};
+    const std::string realText[] = {" (.125,.25) .375,.5 .625,.125",
+        " (.125,.25) (.375,.5) (.625,.75) .875", " (.125,.25) .375,.25 .125,.5 (.625,.75) (.875,1)"};
+    const std::string body = binary ? (real ? realBytes[kind][closed] : integerBytes[kind][closed])
+        : command[kind][closed] + (real ? realText[kind] : integerText[kind]) + (closed ? " PIE;" : ";");
+    ShapeInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, body, real);
+
+    const cgm::Element result = *input.reader->next();
+
+    const std::optional<cgm::ArcClosure> expected =
+        closed ? std::optional<cgm::ArcClosure>{cgm::ArcClosure::Pie} : std::nullopt;
+    if (kind == 0)
+    {
+        const cgm::CircularArcThreePoint &arc = std::get<cgm::CircularArcThreePoint>(result);
+        CHECK(vdcPointX(arc.start) == (real ? 0.125 : 1.0));
+        CHECK(vdcPointY(arc.intermediate) == (real ? 0.5 : 4.0));
+        CHECK(vdcPointX(arc.end) == (real ? 0.625 : 5.0));
+        CHECK(arc.closure == expected);
+    }
+    else if (kind == 1)
+    {
+        const cgm::CircularArcCenter &arc = std::get<cgm::CircularArcCenter>(result);
+        CHECK(vdcPointX(arc.center) == (real ? 0.125 : 1.0));
+        CHECK(vdcPointY(arc.startVector) == (real ? 0.5 : 4.0));
+        CHECK(vdcPointX(arc.endVector) == (real ? 0.625 : 5.0));
+        CHECK(vdcNumber(arc.radius) == (real ? 0.875 : 7.0));
+        CHECK(arc.closure == expected);
+    }
+    else
+    {
+        const cgm::EllipticalArc &arc = std::get<cgm::EllipticalArc>(result);
+        CHECK(vdcPointX(arc.ellipse.center) == (real ? 0.125 : 1.0));
+        CHECK(vdcPointX(arc.ellipse.firstAxis) == (real ? 0.375 : 3.0));
+        CHECK(vdcPointY(arc.ellipse.secondAxis) == (real ? 0.5 : 4.0));
+        CHECK(vdcPointX(arc.startVector) == (real ? 0.625 : 5.0));
+        CHECK(vdcPointY(arc.endVector) == (real ? 1.0 : 8.0));
+        CHECK(arc.closure == expected);
+    }
+}
+
+TEST_CASE("Closed arcs require a valid closure operand", "[shapes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool missing = GENERATE(false, true);
+    const std::string command = binary
+        ? (missing ? "\x41\xcc\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x01"s : "\x41\xce\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x01\x00\x02"s)
+        : (missing ? "ARC3PTCLOSE 1,2 3,4 5,1;" : "ARC3PTCLOSE 1,2 3,4 5,1 UNKNOWN;");
+    ShapeInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, command);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("A closed centre arc round trips a chord and its radius", "[shapes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->circularArcCenter({3, 4}, {5, -2}, {7, 8}, 9, cgm::ArcClosure::Chord);
+    ShapeInput input(encoding, output.str());
+
+    const cgm::CircularArcCenter arc = std::get<cgm::CircularArcCenter>(*input.reader->next());
+
+    CHECK(arc.closure == cgm::ArcClosure::Chord);
+    CHECK(std::get<std::int64_t>(arc.radius) == 9);
+    CHECK(vdcPointY(arc.startVector) == -2);
 }

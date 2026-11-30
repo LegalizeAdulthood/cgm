@@ -153,6 +153,11 @@ private:
     PolygonSet clearPolygonSet(const std::vector<ClearToken> &parameters, bool incremental) const;
     PolygonSet binaryPolygonSet(const std::vector<std::uint8_t> &data) const;
     PolygonSet polygonSet(std::vector<FlaggedVdcPoint> vertices) const;
+    Element clearArc(int id, const std::vector<ClearToken> &parameters) const;
+    Element binaryArc(int id, const std::vector<std::uint8_t> &data) const;
+    template<typename ReadPoint, typename ReadRadius, typename ReadClosure>
+    Element readArc(int id, ReadPoint readPoint, ReadRadius readRadius, ReadClosure readClosure) const;
+    void validateArcVectors(const VdcPoint &startVector, const VdcPoint &endVector) const;
     Circle clearCircle(const std::vector<ClearToken> &parameters) const;
     Circle binaryCircle(const std::vector<std::uint8_t> &data) const;
     Ellipse ellipse(const std::array<VdcPoint, 3> &points) const;
@@ -395,6 +400,12 @@ ClearToken StreamReader::clearToken()
     }
 }
 
+bool isArc(int id)
+{
+    return id == Circ_3 || id == Circ_3_Close || id == Circ_Centre || id == Circ_C_Close
+        || id == Ellip_Arc || id == El_Arc_Close;
+}
+
 std::optional<SizeAttribute> sizeAttribute(int id)
 {
     if (id == LWidth)
@@ -604,6 +615,8 @@ std::optional<Element> StreamReader::nextClear()
         return clearTextPiece(parameters, 0);
     if (m_element->elementClass == 4 && id == C_Rectangle)
         return Rectangle{rectangle(clearPointList(parameters, 2))};
+    if (m_element->elementClass == 4 && isArc(id))
+        return clearArc(id, parameters);
     if (m_element->elementClass == 4 && id == Cgm_Circle)
         return clearCircle(parameters);
     if (m_element->elementClass == 4 && id == C_Ellipse)
@@ -1294,6 +1307,74 @@ void StreamReader::validateTextExtents(const NumericOperand &width, const Numeri
 {
     if (isNegative(width) || isNegative(height))
         fail(ReadErrorKind::Malformed, "Restricted text dimensions must be nonnegative");
+}
+
+void StreamReader::validateArcVectors(const VdcPoint &startVector, const VdcPoint &endVector) const
+{
+    const bool nonzero = std::visit([&endVector](const auto &start) {
+        using PointType = std::decay_t<decltype(start)>;
+        return nonzeroArcVectors(start, std::get<PointType>(endVector));
+    }, startVector);
+    if (!nonzero)
+        fail(ReadErrorKind::Malformed, "Arc vectors must be nonzero");
+}
+
+template<typename ReadPoint, typename ReadRadius, typename ReadClosure>
+Element StreamReader::readArc(int id, ReadPoint readPoint, ReadRadius readRadius, ReadClosure readClosure) const
+{
+    const VdcPoint first = readPoint();
+    const VdcPoint second = readPoint();
+    const VdcPoint third = readPoint();
+    const auto closure = [id, &readClosure]() -> std::optional<ArcClosure> {
+        if (id == Circ_3_Close || id == Circ_C_Close || id == El_Arc_Close)
+            return readClosure();
+        return std::nullopt;
+    };
+    if (id == Circ_3 || id == Circ_3_Close)
+        return CircularArcThreePoint{first, second, third, closure()};
+    if (id == Circ_Centre || id == Circ_C_Close)
+    {
+        validateArcVectors(second, third);
+        const NumericOperand radius = readRadius();
+        validateRadius(radius);
+        return CircularArcCenter{first, second, third, radius, closure()};
+    }
+    const Ellipse axes = ellipse({first, second, third});
+    const VdcPoint startVector = readPoint();
+    const VdcPoint endVector = readPoint();
+    validateArcVectors(startVector, endVector);
+    return EllipticalArc{axes, startVector, endVector, closure()};
+}
+
+Element StreamReader::clearArc(int id, const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    Element arc = readArc(id,
+        [&] { return clearVdcPoint(parameters, position, true); },
+        [&] {
+            clearPointSeparator(parameters, position);
+            return clearVdcOperand(clearOperand(parameters, position, false));
+        },
+        [&] {
+            clearPointSeparator(parameters, position);
+            return static_cast<ArcClosure>(clearEnumeration(
+                clearOperand(parameters, position, false), {"PIE", "CHORD"}));
+        });
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected arc operands");
+    return arc;
+}
+
+Element StreamReader::binaryArc(int id, const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    Element arc = readArc(id,
+        [&] { return binaryVdcPoint(data, position); },
+        [&] { return binaryVdcOperand(data, position); },
+        [&] { return static_cast<ArcClosure>(binaryEnumeration(binaryInteger(data, position, 16), 1)); });
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected arc operands");
+    return arc;
 }
 
 void StreamReader::validateRadius(const NumericOperand &radius) const
@@ -2479,6 +2560,8 @@ Element StreamReader::nextBinary()
         return binaryTextPiece(data, 0);
     if (m_element->elementClass == 4 && id == C_Rectangle)
         return Rectangle{rectangle(binaryPointList(data, 2))};
+    if (m_element->elementClass == 4 && isArc(id))
+        return binaryArc(id, data);
     if (m_element->elementClass == 4 && id == Cgm_Circle)
         return binaryCircle(data);
     if (m_element->elementClass == 4 && id == C_Ellipse)
