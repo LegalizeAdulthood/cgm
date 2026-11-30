@@ -43,16 +43,13 @@ for the Windows test run.
   clear-text token counts, and the number of elements in defaults.
   `ReadError` reports the command ID and stream position when known.
 - Tile data uses caller-supplied packed streams. Bitmap and run-length
-  structure and alignment are checked. Fax payloads remain compressed.
+  colours are validated against component precision and palette limits.
+  Fax payloads remain compressed. For registered compression, writers
+  accept precision, metadata and packed bytes supplied by callers.
+  Readers report registered tile compression as unsupported.
 - The standalone structured-record codec supports self-delimiting
   members. Bitstreams and colour lists depend on their enclosing
   element for framing.
 - The library parses and writes operands. It leaves graphical rendering,
   external resource lookup, and vendor-specific interpretation to the
   application. The catalogue check does not certify a CGM profile.
-
-## Gaps found in the audit
-
-Tile validation checks stream length and padding. It still needs to
-check component and index values against declared limits and admit
-registered method-specific precisions.

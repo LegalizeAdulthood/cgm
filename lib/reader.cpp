@@ -345,7 +345,7 @@ private:
     Element binaryTile(int id, const std::vector<std::uint8_t> &data) const;
     TileCompression tileCompression(std::int64_t value) const;
     TileBitstream clearTileBits(const std::vector<ClearToken> &parameters, std::size_t position) const;
-    void finishTile(TilePayload &payload, unsigned width, unsigned alignment) const;
+    void finishTile(TilePayload &payload, const TileColorFormat &format, unsigned alignment) const;
     BeginApplicationStructure clearApplication(const std::vector<ClearToken> &parameters);
     BeginApplicationStructure binaryApplication(const std::vector<std::uint8_t> &data);
     ApplicationStructureAttribute clearApplicationAttribute(const std::vector<ClearToken> &parameters) const;
@@ -3483,7 +3483,10 @@ TileCompression StreamReader::tileCompression(std::int64_t value) const
 {
     if (value < 0 || value > INT32_MAX)
         fail(ReadErrorKind::Malformed, "Tile compression index is out of range");
-    return static_cast<TileCompression>(value);
+    const TileCompression compression = static_cast<TileCompression>(value);
+    if (isRegisteredTileCompression(compression))
+        fail(ReadErrorKind::Unsupported, "Registered tile compression requires its method specification");
+    return compression;
 }
 
 TileBitstream StreamReader::clearTileBits(const std::vector<ClearToken> &parameters, std::size_t position) const
@@ -3510,13 +3513,13 @@ TileBitstream StreamReader::clearTileBits(const std::vector<ClearToken> &paramet
     return bits;
 }
 
-void StreamReader::finishTile(TilePayload &payload, unsigned width, unsigned alignment) const
+void StreamReader::finishTile(TilePayload &payload, const TileColorFormat &format, unsigned alignment) const
 {
     if (!m_tileArray)
         fail(ReadErrorKind::Malformed, "A tile requires an open tile array");
     try
     {
-        payload.cells.bitCount = validateTilePayload(payload, *m_tileArray, {width, 1, UINT32_MAX}, alignment);
+        payload.cells.bitCount = validateTilePayload(payload, *m_tileArray, format, alignment);
         payload.cells.bytes.resize(payload.cells.bitCount / 8 + (payload.cells.bitCount % 8 != 0));
     }
     catch (const std::invalid_argument &error)
@@ -3545,9 +3548,16 @@ Element StreamReader::clearTile(int id, const std::vector<ClearToken> &parameter
     const std::string record = clearQuotedOperand(parameters, position);
     StructuredDataRecord metadata = clearSdr(record, parameters[position - 1].quote, 0);
     TilePayload payload{compression, padding, std::move(metadata), clearTileBits(parameters, position)};
-    const int colorWidth = id == BitonalTileId ? 1
-        : rasterColorBits(componentBitWidth(precision == 0 ? clearPictureColorLimit() : precision));
-    finishTile(payload, static_cast<unsigned>(colorWidth), 4);
+    TileColorFormat format{1, 1, 1};
+    if (id == TileId)
+    {
+        const bool indexed = m_picture.colorMode == ColorMode::Indexed;
+        const std::uint32_t limit = precision == 0 ? clearPictureColorLimit() : precision;
+        format = {static_cast<unsigned>(componentBitWidth(limit)),
+            indexed ? 1u : static_cast<unsigned>(directColorComponentCount(m_colorModel)),
+            indexed ? std::min(limit, m_maxColorIndex) : limit};
+    }
+    finishTile(payload, format, 4);
     if (id == BitonalTileId)
         return BitonalTile{std::move(payload), background, foreground};
     return ColorTile{std::move(payload), precision};
@@ -3578,8 +3588,15 @@ Element StreamReader::binaryTile(int id, const std::vector<std::uint8_t> &data) 
         fail(ReadErrorKind::Malformed, "Binary tile bitstream requires 16-bit words");
     TilePayload payload{compression, padding, std::move(metadata),
         {std::vector<std::uint8_t>(data.begin() + position, data.end()), bitstreamBytes * 8}};
-    const int colorWidth = id == BitonalTileId ? 1 : rasterColorBits(effectiveTileColorWidth(precision));
-    finishTile(payload, static_cast<unsigned>(colorWidth), 16);
+    TileColorFormat format{1, 1, 1};
+    if (id == TileId)
+    {
+        const bool indexed = m_picture.colorMode == ColorMode::Indexed;
+        format = {static_cast<unsigned>(effectiveTileColorWidth(precision)),
+            indexed ? 1u : static_cast<unsigned>(directColorComponentCount(m_colorModel)),
+            indexed ? m_maxColorIndex : UINT32_MAX};
+    }
+    finishTile(payload, format, 16);
     if (id == BitonalTileId)
         return BitonalTile{std::move(payload), background, foreground};
     return ColorTile{std::move(payload), precision};

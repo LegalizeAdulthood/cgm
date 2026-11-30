@@ -1,5 +1,6 @@
 #include "ReaderFixture.h"
 #include "AnnexFixture.h"
+#include "TileFixture.h"
 
 #include <sstream>
 
@@ -1252,4 +1253,94 @@ TEST_CASE("The reader accepts copies from segment placements visible in an appli
     const cgm::CopySegment copy = std::get<cgm::CopySegment>(*input.reader->next());
 
     CHECK(copy.name == 4);
+}
+
+namespace
+{
+std::string singleTileArray(bool binary)
+{
+    return binary
+        ? "\x02\x7f\x00\x20\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01"
+          "\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x01\x00\x01"s
+        : "BEGTILEARRAY 0,0 0 90 1 1 1 1 1 1 0 0 1 1;";
+}
+}
+
+TEST_CASE("Packed tile reads reject indexes above the maximum palette index", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool runs = GENERATE(false, true);
+    const std::string descriptor = binary ? "\x11\x21\x02\x00"s : "MAXCOLRINDEX 2;";
+    const std::string picture = binary ? binaryFirstPictureBody() : clearFirstPictureBody();
+    const std::string tile = binary
+        ? (runs ? "\x43\xaf\x00\x06\x00\x00\x00\x04\x06\x00\x06\x00\x01\x00\x01\x98\x00\x00"s
+            : "\x43\xa9\x00\x05\x00\x00\x00\x04\x00\x30\x00\x00"s)
+        : (runs ? "TILE 6 0 15 '6 1 1' 98;" : "TILE 5 0 15 '' 3;");
+    ScopeInput input(binary, descriptor + picture + singleTileArray(binary) + tile, 3, false);
+    readElements(*input.reader, 4);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+    REQUIRE(error.element);
+    CHECK(error.element->elementClass == 4);
+    CHECK(error.element->elementId == 29);
+}
+
+TEST_CASE("Packed clear-text tile reads reject components above the local limit", "[scopes]")
+{
+    const bool runs = GENERATE(false, true);
+    const std::string picture = "BEGPIC 'p'; COLRMODE DIRECT; BEGPICBODY;";
+    const std::string tile = runs ? "TILE 6 0 5 '6 1 1' 9C8;" : "TILE 5 0 5 '' 390;";
+    ScopeInput input(false, picture + singleTileArray(false) + tile, 3, false);
+    readElements(*input.reader, 4);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Registered tile compression is reported as unsupported", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool bitonal = GENERATE(false, true);
+    const std::string tile = binary
+        ? (bitonal ? "\x43\x89\x00\x07\x00\x00\x00\x01\x00\xde\xad\x00"s
+            : "\x43\xa9\x00\x07\x00\x00\x00\x03\x00\xde\xad\x00"s)
+        : (bitonal ? "BITONALTILE 7 0 0 1 '' DEAD;" : "TILE 7 0 3 '' DEAD;");
+    ScopeInput input(binary, singleTileArray(binary) + tile, 3);
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Unsupported);
+    REQUIRE(error.element);
+    CHECK(error.element->elementClass == 4);
+    CHECK(error.element->elementId == (bitonal ? 28 : 29));
+}
+
+TEST_CASE("Packed tile colours at the palette limit survive a round trip", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool runs = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream stream;
+    const std::unique_ptr<cgm::MetafileWriter> writer = scopeWriter(stream, encoding, 3);
+    writer->maximumColorIndex(2);
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    writer->beginTileArray(singleCellTileArray());
+    const cgm::TileBitstream bits = runs ? cgm::TileBitstream{{0x90}, 5} : cgm::TileBitstream{{0x20}, 4};
+    writer->tile({singleCellTilePayload(runs, bits), binary ? 4 : 15});
+    writer->endTileArray();
+    writer->endPicture();
+    writer->endMetafile();
+    std::istringstream input(stream.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(input, encoding);
+    readElements(*reader, 7);
+
+    const cgm::ColorTile tile = std::get<cgm::ColorTile>(*reader->next());
+
+    CHECK(tile.payload.cells.bytes == bits.bytes);
+    CHECK(tile.payload.cells.bitCount == bits.bitCount);
 }
