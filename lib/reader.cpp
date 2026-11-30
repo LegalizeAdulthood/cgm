@@ -10,6 +10,7 @@
 #include <exception>
 #include <initializer_list>
 #include <istream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <sstream>
@@ -48,11 +49,18 @@ struct ClearToken
     char quote = 0;
 };
 
+struct PayloadLocation
+{
+    std::size_t payloadOffset;
+    std::size_t streamOffset;
+};
+
 class StreamReader final : public MetafileReader
 {
 public:
-    StreamReader(std::istream &stream, Encoding encoding, std::optional<std::uint8_t> iso2022Final = std::nullopt)
-        : m_stream(&stream), m_encoding(encoding), m_iso2022Final(iso2022Final)
+    StreamReader(std::istream &stream, Encoding encoding, std::optional<std::uint8_t> iso2022Final = std::nullopt,
+        const ReadLimits &limits = {})
+        : m_iso2022Final(iso2022Final), m_limits(limits), m_stream(&stream), m_encoding(encoding)
     {
         if (encoding == Encoding::ClearText)
             m_location = {0, 1, 1};
@@ -97,10 +105,12 @@ private:
     void clearCodingBoundary();
     EndMetafile clearEndMetafile(const std::vector<ClearToken> &parameters);
     std::optional<std::uint8_t> m_iso2022Final;
+    ReadLimits m_limits;
+    std::optional<std::size_t> m_clearElementStart;
     Element nextBinary();
     std::optional<Element> nextClear();
     MetafileDefaultsReplacement clearDefaults(const std::vector<ClearToken> &parameters);
-    MetafileDefaultsReplacement binaryDefaults(const std::vector<std::uint8_t> &data);
+    MetafileDefaultsReplacement binaryDefaults(const std::vector<std::uint8_t> &data, const std::vector<PayloadLocation> &locations);
     void enterDefaults();
     MetafileDefaultsReplacement finishDefaults(std::shared_ptr<MetafileDefaultElements> payload);
     VdcExtent pictureExtent(VdcRectangle corners);
@@ -443,7 +453,7 @@ int StreamReader::readCharacter(bool consume)
     catch (...)
     {
         if (m_stream->good())
-            throw;
+            fail(ReadErrorKind::IoFailure, "CGM stream raised an exception");
     }
     if (m_stream->fail() || value == std::char_traits<char>::eof())
     {
@@ -462,6 +472,8 @@ unsigned int StreamReader::peek()
 
 unsigned int StreamReader::octet()
 {
+    if (m_clearElementStart && m_location.offset - *m_clearElementStart >= m_limits.elementBytes)
+        fail(ReadErrorKind::LimitExceeded, "Clear-text element exceeds the byte limit");
     const unsigned int value = static_cast<unsigned char>(readCharacter(true));
     ++m_location.offset;
     if (m_encoding == Encoding::ClearText)
@@ -684,7 +696,10 @@ EndMetafile StreamReader::clearEndMetafile(const std::vector<ClearToken> &parame
 std::optional<Element> StreamReader::nextClear()
 {
     m_element.reset();
+    m_clearElementStart.reset();
     clearCodingBoundary();
+    skipClearSpace();
+    m_clearElementStart = m_location.offset;
     const ClearToken name = clearToken();
     if (name.kind != ClearKind::Word)
         fail(ReadErrorKind::Malformed, "Expected a clear-text element name");
@@ -702,7 +717,12 @@ std::optional<Element> StreamReader::nextClear()
 
     std::vector<ClearToken> parameters;
     for (ClearToken token = clearToken(); token.kind != ClearKind::Terminator; token = clearToken())
+    {
+        if (parameters.size() == m_limits.clearTokens)
+            fail(ReadErrorKind::LimitExceeded, "Clear-text element exceeds the token limit");
         parameters.push_back(std::move(token));
+    }
+    m_clearElementStart.reset();
 
     const int id = m_element->elementId;
     if (m_element->elementClass == 0)
@@ -4656,11 +4676,16 @@ MetafileDefaultsReplacement StreamReader::clearDefaults(const std::vector<ClearT
     enterDefaults();
     std::shared_ptr<MetafileDefaultElements> payload = std::make_shared<MetafileDefaultElements>();
     while (std::optional<Element> element = nextClear())
+    {
+        if (payload->elements.size() == m_limits.defaultElements)
+            fail(ReadErrorKind::LimitExceeded, "Metafile defaults exceed the element limit");
         payload->elements.push_back(std::move(*element));
+    }
     return finishDefaults(std::move(payload));
 }
 
-MetafileDefaultsReplacement StreamReader::binaryDefaults(const std::vector<std::uint8_t> &data)
+MetafileDefaultsReplacement StreamReader::binaryDefaults(const std::vector<std::uint8_t> &data,
+    const std::vector<PayloadLocation> &locations)
 {
     const ReadLocation outerLocation = m_location;
     const std::optional<ElementId> outerElement = m_element;
@@ -4673,14 +4698,22 @@ MetafileDefaultsReplacement StreamReader::binaryDefaults(const std::vector<std::
     try
     {
         while (nested.rdbuf()->in_avail() > 0)
+        {
+            if (payload->elements.size() == m_limits.defaultElements)
+                fail(ReadErrorKind::LimitExceeded, "Metafile defaults exceed the element limit");
             payload->elements.push_back(nextBinary());
+        }
     }
     catch (const ReadError &error)
     {
         m_stream = outerStream;
         m_location = outerLocation;
         m_element = outerElement;
-        throw ReadError(error.kind, outerLocation, error.element ? error.element : outerElement, error.what());
+        const auto part = std::upper_bound(locations.begin(), locations.end(), error.location.offset,
+            [](std::size_t offset, const PayloadLocation &where) { return offset < where.payloadOffset; });
+        const PayloadLocation &where = *std::prev(part);
+        const ReadLocation location{where.streamOffset + error.location.offset - where.payloadOffset, 0, 0};
+        throw ReadError(error.kind, location, error.element ? error.element : outerElement, error.what());
     }
     catch (...)
     {
@@ -4731,9 +4764,19 @@ Element StreamReader::nextBinary()
     if (partition == 31)
         partition = binaryWord();
     std::vector<std::uint8_t> data;
+    std::vector<PayloadLocation> locations;
+    const bool defaults = m_element->elementClass == 1 && m_element->elementId == MfDefRep;
+    std::size_t partitions = 0;
     for (;;)
     {
+        if (partitions == m_limits.binaryPartitions)
+            fail(ReadErrorKind::LimitExceeded, "Binary element exceeds the partition limit");
+        ++partitions;
         const unsigned int length = partition & 32767;
+        if (length > m_limits.elementBytes - data.size())
+            fail(ReadErrorKind::LimitExceeded, "Binary element exceeds the byte limit");
+        if (defaults)
+            locations.push_back({data.size(), m_location.offset});
         for (unsigned int i = 0; i < length; ++i)
             data.push_back(static_cast<std::uint8_t>(octet()));
         if ((partition & 32768) == 0)
@@ -4824,7 +4867,7 @@ Element StreamReader::nextBinary()
             return segmentPriorityExtent(minimum, maximum);
         }
         case MfDefRep:
-            return binaryDefaults(data);
+            return binaryDefaults(data, locations);
         case FontList:
             return binaryFontList(data);
         case CharList:
@@ -5043,15 +5086,25 @@ Element StreamReader::nextBinary()
 
 std::unique_ptr<MetafileReader> createReader(std::istream &stream, Iso2022ClearText coding)
 {
+    return createReader(stream, coding, {});
+}
+
+std::unique_ptr<MetafileReader> createReader(std::istream &stream, Iso2022ClearText coding, const ReadLimits &limits)
+{
     validateIso2022FinalByte(coding.finalByte);
-    return std::make_unique<StreamReader>(stream, Encoding::ClearText, coding.finalByte);
+    return std::make_unique<StreamReader>(stream, Encoding::ClearText, coding.finalByte, limits);
 }
 
 std::unique_ptr<MetafileReader> createReader(std::istream &stream, Encoding encoding)
 {
+    return createReader(stream, encoding, {});
+}
+
+std::unique_ptr<MetafileReader> createReader(std::istream &stream, Encoding encoding, const ReadLimits &limits)
+{
     if (encoding != Encoding::Binary && encoding != Encoding::ClearText)
         throw ReadError(ReadErrorKind::Unsupported, {}, {}, "Unsupported CGM input encoding");
-    return std::make_unique<StreamReader>(stream, encoding);
+    return std::make_unique<StreamReader>(stream, encoding, std::nullopt, limits);
 }
 
 }

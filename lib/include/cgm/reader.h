@@ -595,7 +595,7 @@ struct MetafileDefaultElements
     std::vector<Element> elements;
 };
 
-enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported };
+enum class ReadErrorKind { Malformed, Truncated, IoFailure, Unsupported, LimitExceeded };
 
 // Byte offset from the input start. Clear-text line and column are one-based.
 struct ReadLocation
@@ -616,6 +616,15 @@ public:
     const std::optional<ElementId> element;
 };
 
+struct ReadLimits
+{
+    // Counts binary payload bytes or clear-text element bytes, including its name.
+    std::size_t elementBytes = 64 * 1024 * 1024;
+    std::size_t binaryPartitions = 65536;
+    std::size_t clearTokens = 1000000;
+    std::size_t defaultElements = 65536;
+};
+
 class MetafileReader
 {
 public:
@@ -629,5 +638,7 @@ public:
 // The caller owns the stream and keeps it alive for the reader.
 std::unique_ptr<MetafileReader> createReader(std::istream &stream, Encoding encoding);
 std::unique_ptr<MetafileReader> createReader(std::istream &stream, Iso2022ClearText coding);
+std::unique_ptr<MetafileReader> createReader(std::istream &stream, Encoding encoding, const ReadLimits &limits);
+std::unique_ptr<MetafileReader> createReader(std::istream &stream, Iso2022ClearText coding, const ReadLimits &limits);
 
 }

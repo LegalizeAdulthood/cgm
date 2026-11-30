@@ -1208,3 +1208,61 @@ TEST_CASE("Real VDC rectangles, markers and polygons round trip in both encoding
     readElements(*reader, 2);
     CHECK_FALSE(reader->next());
 }
+
+TEST_CASE("Binary payload limits fail before consuming an oversized partition", "[reader]")
+{
+    std::istringstream stream("\x00\x1f\x80\x03" "abc\x00\x03" "def"s);
+    stream.exceptions(std::ios::badbit | std::ios::failbit);
+    cgm::ReadLimits limits;
+    limits.elementBytes = 4;
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary, limits);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::LimitExceeded);
+    CHECK(error.location.offset == 9);
+    REQUIRE(error.element.has_value());
+    CHECK(error.element->elementClass == 0);
+    CHECK(error.element->elementId == 0);
+    CHECK(stream.peek() == 'd');
+}
+
+TEST_CASE("Clear-text limits remain terminal with stream exceptions enabled", "[reader]")
+{
+    std::istringstream stream("BEGMF 'm';\r\nMFDESC 'a long description';");
+    stream.exceptions(std::ios::badbit | std::ios::failbit | std::ios::eofbit);
+    cgm::ReadLimits limits;
+    limits.elementBytes = 14;
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText, limits);
+    readElements(*reader, 1);
+
+    const cgm::ReadError error = readFailure(*reader);
+    stream.clear();
+    const cgm::ReadError repeated = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::LimitExceeded);
+    CHECK(error.location.line == 2);
+    CHECK(error.location.column == 15);
+    REQUIRE(error.element.has_value());
+    CHECK(error.element->elementId == 2);
+    CHECK(repeated.location.offset == error.location.offset);
+    CHECK(repeated.kind == error.kind);
+}
+
+TEST_CASE("Binary defaults errors give the nested command's physical position", "[reader]")
+{
+    const bool partitioned = GENERATE(false, true);
+    const std::string prefix = cgm_test::binaryMinimalDescriptor();
+    const std::string defaults = partitioned ? "\x11\x9f\x80\x02\x40\x20\x00\x02\x00\x00"s : "\x11\x84\x40\x20\x00\x00"s;
+    std::istringstream stream(prefix + defaults);
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 3);
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+    CHECK(error.location.offset == prefix.size() + (partitioned ? 8 : 4));
+    REQUIRE(error.element.has_value());
+    CHECK(error.element->elementClass == 4);
+    CHECK(error.element->elementId == 1);
+}
