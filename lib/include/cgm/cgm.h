@@ -321,6 +321,10 @@ public:
     virtual void polymarker(const std::vector<Point<int>> &points) = 0;
     virtual void polymarkerReal(const std::vector<RealVdcPoint> &points);
     virtual void text(Point<int> point, TextFlag flag, std::string_view text) = 0;
+    virtual void restrictedText(int width, int height, Point<int> position, TextFlag flag, std::string_view text);
+    virtual void restrictedTextReal(const RealVdcCoordinate &width, const RealVdcCoordinate &height,
+        const RealVdcPoint &position, TextFlag flag, std::string_view text);
+    virtual void appendText(TextFlag flag, std::string_view text);
     virtual void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text);
     virtual void polygon(const std::vector<Point<int>> &points) = 0;
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);

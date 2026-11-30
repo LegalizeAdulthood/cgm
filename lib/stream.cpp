@@ -194,6 +194,10 @@ std::string MetafileStreamWriter::captureDefaults(const std::function<void(Metaf
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();
+    if (elementClass == 4 && elementId == App_Text && !m_textOpen)
+        throw std::logic_error("APPEND TEXT requires an open text run");
+    if (m_textOpen && !allowsTextContinuation(elementClass, elementId))
+        throw std::logic_error("Element is illegal before the final APPEND TEXT");
     if (m_defaultsOutput)
     {
         if (!isMetafileDefaultElement(elementClass, elementId))

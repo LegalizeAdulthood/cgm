@@ -68,6 +68,7 @@ protected:
         Body
     };
     PictureState m_pictureState = PictureState::Outside;
+    bool m_textOpen = false;
     bool m_metafileOpen = false;
     bool m_explicitMetafileWritten = false;
     bool m_hasPictures = false;

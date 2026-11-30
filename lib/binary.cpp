@@ -944,6 +944,7 @@ void BinaryMetafileWriter::text(Point<int> point, TextFlag flag, std::string_vie
     requireVdcType(VdcType::Integer);
     validateIntegerVdc(point.x);
     validateIntegerVdc(point.y);
+    validateTextFlag(flag);
     startElement(4, Text);
     writeVDCSignedInt(point.x);
     writeVDCSignedInt(point.y);
@@ -954,8 +955,47 @@ void BinaryMetafileWriter::textReal(const RealVdcPoint &point, TextFlag flag, st
 {
     requireVdcType(VdcType::Real);
     const Point<std::uint64_t> encoded = encodeVdcPoint(point);
+    validateTextFlag(flag);
     startElement(4, Text);
     writeEncodedVdcPoint(encoded);
+    writeTextTail(flag, text);
+}
+
+void BinaryMetafileWriter::restrictedText(int width, int height, Point<int> position, TextFlag flag, std::string_view text)
+{
+    validateTextFlag(flag);
+    requireVdcType(VdcType::Integer);
+    if (width < 0 || height < 0)
+        throw std::invalid_argument("Restricted text dimensions must be nonnegative");
+    for (int operand : {width, height, position.x, position.y})
+        validateIntegerVdc(operand);
+    startElement(4, Rex_Text);
+    for (int operand : {width, height, position.x, position.y})
+        writeVDCSignedInt(operand);
+    writeTextTail(flag, text);
+}
+
+void BinaryMetafileWriter::restrictedTextReal(const RealVdcCoordinate &width, const RealVdcCoordinate &height,
+        const RealVdcPoint &position, TextFlag flag, std::string_view text)
+{
+    validateTextFlag(flag);
+    requireVdcType(VdcType::Real);
+    if (isNegativeVdc(width) || isNegativeVdc(height))
+        throw std::invalid_argument("Restricted text dimensions must be nonnegative");
+    const std::uint64_t encodedWidth = encodeVdcReal(width);
+    const std::uint64_t encodedHeight = encodeVdcReal(height);
+    const Point<std::uint64_t> point = encodeVdcPoint(position);
+    startElement(4, Rex_Text);
+    writeUnsignedInt(encodedWidth, m_vdcPrecision.realWidth);
+    writeUnsignedInt(encodedHeight, m_vdcPrecision.realWidth);
+    writeEncodedVdcPoint(point);
+    writeTextTail(flag, text);
+}
+
+void BinaryMetafileWriter::appendText(TextFlag flag, std::string_view text)
+{
+    validateTextFlag(flag);
+    startElement(4, App_Text);
     writeTextTail(flag, text);
 }
 
@@ -966,6 +1006,7 @@ void BinaryMetafileWriter::writeTextTail(TextFlag flag, std::string_view text)
 
     flushElement(Flush::Final);
     flushBuffer();
+    m_textOpen = flag == TextFlag::NotFinal;
 }
 
 void BinaryMetafileWriter::polygon(const std::vector<Point<int>> &points)

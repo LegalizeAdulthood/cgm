@@ -64,6 +64,10 @@ public:
     void polymarker(const std::vector<Point<int>> &points) override;
     void polymarkerReal(const std::vector<RealVdcPoint> &points) override;
     void text(Point<int> point, TextFlag flag, std::string_view text) override;
+    void restrictedText(int width, int height, Point<int> position, TextFlag flag, std::string_view text) override;
+    void restrictedTextReal(const RealVdcCoordinate &width, const RealVdcCoordinate &height,
+        const RealVdcPoint &position, TextFlag flag, std::string_view text) override;
+    void appendText(TextFlag flag, std::string_view text) override;
     void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text) override;
     void polygon(const std::vector<Point<int>> &points) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;

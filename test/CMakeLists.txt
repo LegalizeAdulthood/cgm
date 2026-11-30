@@ -19,6 +19,7 @@ add_executable(test-cgm
     RasterWriter.cpp
     RasterReader.cpp
     StringWriter.cpp
+    ContinuedTextWriter.cpp
     TextReader.cpp
     TextGeometryReader.cpp
     ElementListReader.cpp

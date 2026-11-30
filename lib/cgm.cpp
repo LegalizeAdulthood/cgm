@@ -290,6 +290,22 @@ void MetafileWriter::alternateCharacterSetIndex(int index)
     throw std::logic_error("Character sets are unsupported by this writer");
 }
 
+void MetafileWriter::restrictedText(int width, int height, Point<int> position, TextFlag flag, std::string_view text)
+{
+    throw std::logic_error("Continued text is unsupported by this writer");
+}
+
+void MetafileWriter::restrictedTextReal(const RealVdcCoordinate &width, const RealVdcCoordinate &height,
+        const RealVdcPoint &position, TextFlag flag, std::string_view text)
+{
+    throw std::logic_error("Continued text is unsupported by this writer");
+}
+
+void MetafileWriter::appendText(TextFlag flag, std::string_view text)
+{
+    throw std::logic_error("Continued text is unsupported by this writer");
+}
+
 void MetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag> &flags)
 {
     throw std::logic_error("Aspect source flags are unsupported by this writer");

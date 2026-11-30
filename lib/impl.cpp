@@ -315,6 +315,42 @@ void validateAspectSourceFlags(const std::vector<cgm::AspectSourceFlag> &flags)
     }
 }
 
+bool allowsTextContinuation(int elementClass, int elementId)
+{
+    if (elementClass == 0)
+        return elementId == No_Op;
+    if (elementClass == 3)
+        return elementId == AuxCol || elementId == Transp;
+    if (elementClass == 4)
+        return elementId == App_Text;
+    if (elementClass == 6)
+        return elementId == C_Escape;
+    if (elementClass != 5)
+        return false;
+    constexpr int textScoreType = 41;
+    switch (elementId)
+    {
+    case TFIndex: case TPrec: case CExpFac: case CSpace: case TColour: case CHeight:
+    case CSetIndex: case AltCSetIndex: case TBIndex: case textScoreType:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void validateTextFlag(cgm::TextFlag flag)
+{
+    if (flag != cgm::TextFlag::Final && flag != cgm::TextFlag::NotFinal)
+        throw std::invalid_argument("Invalid text finality");
+}
+
+bool isNegativeVdc(const cgm::RealVdcCoordinate &coordinate)
+{
+    if (const double *value = std::get_if<double>(&coordinate))
+        return *value < 0;
+    return std::get<cgm::FixedPointReal>(coordinate).whole < 0;
+}
+
 bool isSizeSpecificationModeElement(int elementId)
 {
     return elementId == LWidSpecMode || elementId == MarkSizSpecMode || elementId == EdWidSpecMode;

@@ -157,6 +157,9 @@ void validateCharacterSetList(const std::vector<cgm::CharacterSetDesignator> &se
 void validateCharacterCoding(cgm::CharCodeAnnouncer value);
 extern const int aspectAttributeIds[18];
 void validateAspectSourceFlags(const std::vector<cgm::AspectSourceFlag> &flags);
+bool allowsTextContinuation(int elementClass, int elementId);
+void validateTextFlag(cgm::TextFlag flag);
+bool isNegativeVdc(const cgm::RealVdcCoordinate &coordinate);
 bool isSizeSpecificationModeElement(int elementId);
 bool supportsSizeSpecificationMode(cgm::SpecificationMode mode, int version);
 bool isSupportedBinaryIntegerWidth(std::int64_t width);

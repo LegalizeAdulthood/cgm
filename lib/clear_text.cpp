@@ -724,6 +724,7 @@ void ClearTextMetafileWriter::polymarkerReal(const std::vector<RealVdcPoint> &po
 void ClearTextMetafileWriter::text(Point<int> point, TextFlag flag, std::string_view text)
 {
     requireVdcType(VdcType::Integer);
+    validateTextFlag(flag);
     startElement(4, Text);
     writeIntPoint(point.x, point.y);
     writeTextTail(flag, text);
@@ -733,8 +734,46 @@ void ClearTextMetafileWriter::textReal(const RealVdcPoint &point, TextFlag flag,
 {
     requireVdcType(VdcType::Real);
     const std::string token = formatVdcPoint(point);
+    validateTextFlag(flag);
     startElement(4, Text);
     writeString(token.c_str());
+    writeTextTail(flag, text);
+}
+
+void ClearTextMetafileWriter::restrictedText(int width, int height, Point<int> position, TextFlag flag, std::string_view text)
+{
+    validateTextFlag(flag);
+    requireVdcType(VdcType::Integer);
+    if (width < 0 || height < 0)
+        throw std::invalid_argument("Restricted text dimensions must be nonnegative");
+    startElement(4, Rex_Text);
+    writeSignedInt(width);
+    writeSignedInt(height);
+    writeIntPoint(position.x, position.y);
+    writeTextTail(flag, text);
+}
+
+void ClearTextMetafileWriter::restrictedTextReal(const RealVdcCoordinate &width, const RealVdcCoordinate &height,
+        const RealVdcPoint &position, TextFlag flag, std::string_view text)
+{
+    validateTextFlag(flag);
+    requireVdcType(VdcType::Real);
+    if (isNegativeVdc(width) || isNegativeVdc(height))
+        throw std::invalid_argument("Restricted text dimensions must be nonnegative");
+    const std::string widthToken = " " + formatVdcCoordinate(width);
+    const std::string heightToken = " " + formatVdcCoordinate(height);
+    const std::string point = formatVdcPoint(position);
+    startElement(4, Rex_Text);
+    writeString(widthToken.c_str());
+    writeString(heightToken.c_str());
+    writeString(point.c_str());
+    writeTextTail(flag, text);
+}
+
+void ClearTextMetafileWriter::appendText(TextFlag flag, std::string_view text)
+{
+    validateTextFlag(flag);
+    startElement(4, App_Text);
     writeTextTail(flag, text);
 }
 
@@ -745,6 +784,7 @@ void ClearTextMetafileWriter::writeTextTail(TextFlag flag, std::string_view text
     writeQuotedString(text);
 
     flushElement();
+    m_textOpen = flag == TextFlag::NotFinal;
 }
 
 void ClearTextMetafileWriter::polygon(const std::vector<Point<int>> &points)
