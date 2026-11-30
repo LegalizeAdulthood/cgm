@@ -390,7 +390,8 @@ TEST_CASE("The reader requires exactly one version and one element list", "[read
 
 TEST_CASE("The reader reports unsupported versions and commands", "[reader]")
 {
-    const std::string command = GENERATE("MFVERSION 5;"s, "SYMBOLLIBLIST 'library';"s);
+    const bool version = GENERATE(false, true);
+    const std::string command = version ? "MFVERSION 5;" : "UNKNOWNCOMMAND;";
     std::istringstream stream(clearBegin + command);
     std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
     REQUIRE(reader->next().has_value());
@@ -398,7 +399,7 @@ TEST_CASE("The reader reports unsupported versions and commands", "[reader]")
     const cgm::ReadError error = readFailure(*reader);
 
     CHECK(error.kind == cgm::ReadErrorKind::Unsupported);
-    CHECK(error.element.has_value());
+    CHECK(error.element.has_value() == version);
 }
 
 namespace

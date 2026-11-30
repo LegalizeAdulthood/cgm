@@ -65,6 +65,14 @@ private:
     PictureDirectory clearPictureDirectory(const std::vector<ClearToken> &parameters) const;
     PictureDirectory binaryPictureDirectory(const std::vector<std::uint8_t> &data) const;
     std::uint32_t directoryLocation(const ClearToken &token, DirectoryLocationType type) const;
+    SymbolLibraries clearSymbolLibraries(const std::vector<ClearToken> &parameters);
+    SymbolLibraries binarySymbolLibraries(const std::vector<std::uint8_t> &data);
+    SymbolLibraries symbolLibraries(std::vector<std::string> names);
+    SymbolLibraryIndex symbolLibrary(std::int64_t index) const;
+    Element clearSymbolAttribute(int id, const std::vector<ClearToken> &parameters) const;
+    Element binarySymbolAttribute(int id, const std::vector<std::uint8_t> &data) const;
+    SymbolSize symbolSize(SymbolScale scale, NumericOperand height, NumericOperand width) const;
+    SymbolOrientation symbolOrientation(const std::array<VdcPoint, 2> &vectors) const;
     FontProperties clearFontProperties(const std::vector<ClearToken> &parameters) const;
     FontProperties binaryFontProperties(const std::vector<std::uint8_t> &data) const;
     GlyphMapping clearGlyphMapping(const std::vector<ClearToken> &parameters);
@@ -358,6 +366,7 @@ private:
     BinaryRealPrecision m_generalRealPrecision = defaultBinaryVdcRealPrecision;
     ClearTextRealPrecision m_generalClearRealPrecision{-32767.0, 32767.0, 4};
     int m_indexWidth = 16;
+    std::size_t m_symbolLibraryCount = 0;
     std::size_t m_fontCount = 0;
     std::size_t m_characterSetCount = 0;
     std::set<std::int64_t> m_glyphIndices;
@@ -689,6 +698,10 @@ std::optional<Element> StreamReader::nextClear()
         return MaximumVdcExtent{rectangle(clearPointList(parameters, 2))};
     if (m_element->elementClass == 1 && id == PictureDirectoryId)
         return clearPictureDirectory(parameters);
+    if (m_element->elementClass == 1 && id == SymbolLibraryListId)
+        return clearSymbolLibraries(parameters);
+    if (m_element->elementClass == 5 && id >= SymbolLibIndex && id <= SymbolOrientationId)
+        return clearSymbolAttribute(id, parameters);
     if (m_element->elementClass == 1 && id == FontPropertiesId)
         return clearFontProperties(parameters);
     if (m_element->elementClass == 1 && id == GlyphMappingId)
@@ -3914,6 +3927,101 @@ PictureDirectory StreamReader::binaryPictureDirectory(const std::vector<std::uin
     return result;
 }
 
+SymbolLibraries StreamReader::symbolLibraries(std::vector<std::string> names)
+{
+    if (names.empty())
+        fail(ReadErrorKind::Malformed, "Expected a symbol library name");
+    m_symbolLibraryCount = names.size();
+    return {std::move(names)};
+}
+
+SymbolLibraries StreamReader::clearSymbolLibraries(const std::vector<ClearToken> &parameters)
+{
+    std::vector<std::string> names;
+    std::size_t position = 0;
+    while (position < parameters.size())
+    {
+        clearPointSeparator(parameters, position);
+        names.push_back(clearQuotedOperand(parameters, position));
+    }
+    return symbolLibraries(std::move(names));
+}
+
+SymbolLibraries StreamReader::binarySymbolLibraries(const std::vector<std::uint8_t> &data)
+{
+    std::vector<std::string> names;
+    std::size_t position = 0;
+    while (position < data.size())
+        names.push_back(binaryString(data, position));
+    return symbolLibraries(std::move(names));
+}
+
+SymbolLibraryIndex StreamReader::symbolLibrary(std::int64_t index) const
+{
+    if (index <= 0 || static_cast<std::uint64_t>(index) > m_symbolLibraryCount)
+        fail(ReadErrorKind::Malformed, "Symbol library index names no declared library");
+    return {index};
+}
+
+SymbolSize StreamReader::symbolSize(SymbolScale scale, NumericOperand height, NumericOperand width) const
+{
+    if (!positiveVdc(height) || !positiveVdc(width))
+        fail(ReadErrorKind::Malformed, "Symbol dimensions must be positive");
+    return {scale, std::move(height), std::move(width)};
+}
+
+SymbolOrientation StreamReader::symbolOrientation(const std::array<VdcPoint, 2> &vectors) const
+{
+    if (!validSymbolOrientation(vectors[0], vectors[1]))
+        fail(ReadErrorKind::Malformed, "Symbol orientation requires non-collinear vectors");
+    return {vectors[0], vectors[1]};
+}
+
+Element StreamReader::clearSymbolAttribute(int id, const std::vector<ClearToken> &parameters) const
+{
+    if (id == SymbolLibIndex)
+        return symbolLibrary(clearSingleInteger(parameters));
+    if (id == SymbolOrientationId)
+        return symbolOrientation(clearAttributePoints<2>(parameters, false));
+    std::size_t position = 0;
+    if (id == SymbolColorId)
+    {
+        const ColorValue value = clearColorOperand(parameters, position, clearPictureColorLimit());
+        if (position != parameters.size())
+            fail(ReadErrorKind::Malformed, "Unexpected symbol colour operands");
+        return SymbolColor{value};
+    }
+    const SymbolScale scale = static_cast<SymbolScale>(
+        clearEnumeration(clearOperand(parameters, position, false), {"HEIGHT", "WIDTH", "BOTH"}));
+    const NumericOperand height = clearVdcOperand(clearOperand(parameters, position, true));
+    const NumericOperand width = clearVdcOperand(clearOperand(parameters, position, true));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected symbol size operands");
+    return symbolSize(scale, height, width);
+}
+
+Element StreamReader::binarySymbolAttribute(int id, const std::vector<std::uint8_t> &data) const
+{
+    if (id == SymbolLibIndex)
+        return symbolLibrary(binarySingleInteger(data, m_indexWidth));
+    if (id == SymbolOrientationId)
+        return symbolOrientation(binaryAttributePoints<2>(data));
+    std::size_t position = 0;
+    if (id == SymbolColorId)
+    {
+        const ColorValue value = binaryColorOperand(data, position);
+        if (position != data.size())
+            fail(ReadErrorKind::Malformed, "Unexpected symbol colour operands");
+        return SymbolColor{value};
+    }
+    const SymbolScale scale = static_cast<SymbolScale>(binaryEnumeration(binaryInteger(data, position, 16), 2));
+    const NumericOperand height = binaryVdcOperand(data, position);
+    const NumericOperand width = binaryVdcOperand(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected symbol size operands");
+    return symbolSize(scale, height, width);
+}
+
 FontProperties StreamReader::clearFontProperties(const std::vector<ClearToken> &parameters) const
 {
     FontProperties result;
@@ -4329,6 +4437,10 @@ Element StreamReader::nextBinary()
         return MaximumVdcExtent{rectangle(binaryPointList(data, 2))};
     if (m_element->elementClass == 1 && id == PictureDirectoryId)
         return binaryPictureDirectory(data);
+    if (m_element->elementClass == 1 && id == SymbolLibraryListId)
+        return binarySymbolLibraries(data);
+    if (m_element->elementClass == 5 && id >= SymbolLibIndex && id <= SymbolOrientationId)
+        return binarySymbolAttribute(id, data);
     if (m_element->elementClass == 1 && id == FontPropertiesId)
         return binaryFontProperties(data);
     if (m_element->elementClass == 1 && id == GlyphMappingId)

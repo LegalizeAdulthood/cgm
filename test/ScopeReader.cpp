@@ -903,3 +903,28 @@ TEST_CASE("Spline counts are checked against the remaining command", "[scopes]")
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Symbol library selections retain a declared reference", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x12\xe4\x01" "a\x01" "b\x00\x62\x01p\x00\x80\x56\x02\x00\x02"s
+        : "SYMBOLLIBLIST 'a' 'b'; BEGPIC 'p'; BEGPICBODY; SYMBOLINDEX 2;", 3, false);
+    const cgm::SymbolLibraries libraries = std::get<cgm::SymbolLibraries>(*input.reader->next());
+    readElements(*input.reader, 2);
+
+    const cgm::SymbolLibraryIndex selected = std::get<cgm::SymbolLibraryIndex>(*input.reader->next());
+
+    CHECK(libraries.names == std::vector<std::string>{"a", "b"});
+    CHECK(selected.index == 2);
+}
+
+TEST_CASE("Symbol orientation rejects collinear vectors", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x56\x68\x00\x01\x00\x02\x00\x02\x00\x04"s
+        : "SYMBOlORI 1,2 2,4;", 3);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

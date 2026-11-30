@@ -367,6 +367,12 @@ using ColorPrecisionValue = std::variant<BinaryIntegerPrecision, ClearTextColorL
 struct ColorPrecision { ColorPrecisionValue value; };
 struct ColorIndexPrecision { ColorPrecisionValue value; };
 struct MaximumColorIndex { ColorIndex index; };
+struct SymbolLibraries { std::vector<std::string> names; };
+struct SymbolLibraryIndex { std::int64_t index; };
+struct SymbolColor { ColorValue value; };
+struct SymbolSize { SymbolScale scale; NumericOperand height; NumericOperand width; };
+struct SymbolOrientation { VdcPoint up; VdcPoint base; };
+
 struct FontProperties { std::vector<FontProperty> values; };
 struct ColorScaleOffsetExtent { std::array<ColorScaleOffset, 3> components; };
 struct ColorValueExtent { DirectColor minimum; DirectColor maximum; };
@@ -551,7 +557,8 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     Polymarker, Polygon, DisjointPolyline, PolygonSet, Rectangle, Circle, Ellipse,
     CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, HyperbolicArc, ParabolicArc, NonUniformBSpline, NonUniformRationalBSpline, PolyBezier, VdcExtent, MaximumVdcExtent, PictureDirectory, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorScaleOffsetExtent, ColorModel, ColorCalibration, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
-    AspectSourceFlags, FontListDescriptor, FontProperties, GlyphMapping, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
+    AspectSourceFlags, FontListDescriptor, FontProperties, GlyphMapping, SymbolLibraries,
+    SymbolLibraryIndex, SymbolColor, SymbolSize, SymbolOrientation, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment, TextScoreType, RestrictedTextType,
     InterpolatedInterior, StrokeCap, StrokeJoin, StrokeContinuation, StrokeInitialOffset, MitreLimit,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
