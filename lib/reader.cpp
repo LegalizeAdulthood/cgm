@@ -3257,6 +3257,8 @@ void StreamReader::validateSegmentReference(std::int64_t name) const
 {
     if (!m_segments.contains(name) || m_segments.active == name)
         fail(ReadErrorKind::Malformed, "COPY SEGMENT requires an existing, closed segment");
+    if (m_applications.hasContextIndependentFrame() && m_segments.definedInPictureBody(name))
+        fail(ReadErrorKind::Malformed, "COPY SEGMENT in a context-independent application structure requires a descriptor segment");
 }
 
 void StreamReader::validateSegmentAttribute(int id, std::int64_t name) const

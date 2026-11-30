@@ -1187,3 +1187,69 @@ TEST_CASE("Complete metafiles round trip representative versioned commands", "[s
         ended = std::holds_alternative<cgm::EndMetafile>(*event);
     CHECK(ended);
 }
+
+namespace
+{
+std::string copyInApplication(bool binary, int placement, bool independent, bool nested)
+{
+    const std::string segment = binary ? "\x00\xc2\x00\x04\x00\xe0"s : "BEGSEG 4; ENDSEG;";
+    const std::string picture = binary ? "\x00\x62\x01p"s : "BEGPIC 'p';";
+    const std::string body = binary ? "\x00\x80"s : "BEGPICBODY;";
+    std::string commands;
+    if (placement == 0)
+        commands += segment;
+    commands += picture;
+    if (placement == 1)
+        commands += segment;
+    commands += body;
+    if (placement == 2)
+        commands += segment;
+
+    if (binary)
+    {
+        commands += "\x02\xa6\x01s\x01t\x00"s;
+        commands += static_cast<char>(independent);
+        commands += "\x02\xc0"s;
+        if (nested)
+            commands += "\x02\xa6\x01n\x01t\x00\x00\x02\xc0"s;
+        commands += "\x80\x38\x00\x04\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            "\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"s;
+    }
+    else
+    {
+        commands += independent ? "BEGAPS 's' 't' APS;" : "BEGAPS 's' 't' STLIST;";
+        commands += "BEGAPSBODY;";
+        if (nested)
+            commands += "BEGAPS 'n' 't' STLIST; BEGAPSBODY;";
+        commands += "COPYSEG 4 1 0 0 1 0 0 NO;";
+    }
+    return commands;
+}
+}
+
+TEST_CASE("The reader rejects a picture-body copy inside an independent structure", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool nested = GENERATE(false, true);
+    ScopeInput input(binary, copyInApplication(binary, 2, true, nested), 4, false);
+    readElements(*input.reader, nested ? 8 : 6);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+    REQUIRE(error.element);
+    CHECK(error.element->elementClass == 8);
+    CHECK(error.element->elementId == 1);
+}
+
+TEST_CASE("The reader accepts copies from segment placements visible in an application structure", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const int placement = GENERATE(0, 1, 2);
+    ScopeInput input(binary, copyInApplication(binary, placement, placement != 2, false), 4, false);
+    readElements(*input.reader, 6);
+
+    const cgm::CopySegment copy = std::get<cgm::CopySegment>(*input.reader->next());
+
+    CHECK(copy.name == 4);
+}

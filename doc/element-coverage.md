@@ -35,6 +35,8 @@ for the Windows test run.
   the supported API.
 - For ISO 2022 clear text, supply the designation final byte agreed for
   the selected ISO 646 repertoire. The library preserves string bytes.
+- Context-independent application structures can copy segments defined
+  in metafile or picture descriptors.
 - Picture and application directories preserve explicit locations. The
   reader processes the metafile sequentially.
 - `ReadLimits` configures command sizes, binary partition counts,
@@ -51,8 +53,6 @@ for the Windows test run.
 
 ## Gaps found in the audit
 
-The application structure codec restores the encoding context. It still
-needs to distinguish picture-descriptor and picture-body segment names
-for context-independent COPY SEGMENT. Tile validation checks stream
-length and padding. It still needs to check component and index values
-against declared limits and admit registered method-specific precisions.
+Tile validation checks stream length and padding. It still needs to
+check component and index values against declared limits and admit
+registered method-specific precisions.
