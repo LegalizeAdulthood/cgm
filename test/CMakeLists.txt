@@ -16,6 +16,7 @@ add_executable(test-cgm
     Workstation.cpp
     AttributeWriter.cpp
     AttributeReader.cpp
+    ShapeWriter.cpp
     RasterWriter.cpp
     RasterReader.cpp
     StringWriter.cpp

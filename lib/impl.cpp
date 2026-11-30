@@ -315,6 +315,27 @@ void validateAspectSourceFlags(const std::vector<cgm::AspectSourceFlag> &flags)
     }
 }
 
+void validateDisjointPointCount(std::size_t count)
+{
+    if (count < 2 || count % 2 != 0)
+        throw std::invalid_argument("Disjoint polylines require complete endpoint pairs");
+}
+
+const char *polygonEdgeName(cgm::PolygonEdge edge)
+{
+    constexpr const char *names[] = {" Invis", " Vis", " CloseInvis", " CloseVis"};
+    const std::size_t index = static_cast<std::size_t>(edge);
+    if (index >= std::size(names))
+        throw std::invalid_argument("Invalid polygon edge flag");
+    return names[index];
+}
+
+void validatePolygonVertexCount(std::size_t count)
+{
+    if (count < 3)
+        throw std::invalid_argument("A polygon set requires at least three vertices");
+}
+
 bool allowsTextContinuation(int elementClass, int elementId)
 {
     if (elementClass == 0)

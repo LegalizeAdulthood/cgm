@@ -208,6 +208,15 @@ struct Point
 using RealVdcCoordinate = std::variant<double, FixedPointReal>;
 using RealVdcPoint = Point<RealVdcCoordinate>;
 
+enum class PolygonEdge { Invisible, Visible, CloseInvisible, CloseVisible };
+
+template<typename Coordinate>
+struct PolygonVertex
+{
+    Point<Coordinate> point;
+    PolygonEdge edge;
+};
+
 struct ColorIndex
 {
     std::uint32_t value;
@@ -327,6 +336,10 @@ public:
     virtual void appendText(TextFlag flag, std::string_view text);
     virtual void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text);
     virtual void polygon(const std::vector<Point<int>> &points) = 0;
+    virtual void disjointPolyline(const std::vector<Point<int>> &endpoints);
+    virtual void disjointPolylineReal(const std::vector<RealVdcPoint> &endpoints);
+    virtual void polygonSet(const std::vector<PolygonVertex<int>> &vertices);
+    virtual void polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices);
     virtual void polygonReal(const std::vector<RealVdcPoint> &points);
     virtual void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid);
     virtual void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid);

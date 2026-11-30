@@ -157,6 +157,9 @@ void validateCharacterSetList(const std::vector<cgm::CharacterSetDesignator> &se
 void validateCharacterCoding(cgm::CharCodeAnnouncer value);
 extern const int aspectAttributeIds[18];
 void validateAspectSourceFlags(const std::vector<cgm::AspectSourceFlag> &flags);
+void validateDisjointPointCount(std::size_t count);
+const char *polygonEdgeName(cgm::PolygonEdge edge);
+void validatePolygonVertexCount(std::size_t count);
 bool allowsTextContinuation(int elementClass, int elementId);
 void validateTextFlag(cgm::TextFlag flag);
 bool isNegativeVdc(const cgm::RealVdcCoordinate &coordinate);

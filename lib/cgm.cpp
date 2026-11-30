@@ -306,6 +306,26 @@ void MetafileWriter::appendText(TextFlag flag, std::string_view text)
     throw std::logic_error("Continued text is unsupported by this writer");
 }
 
+void MetafileWriter::disjointPolyline(const std::vector<Point<int>> &endpoints)
+{
+    throw std::logic_error("This point-list primitive is unsupported by this writer");
+}
+
+void MetafileWriter::disjointPolylineReal(const std::vector<RealVdcPoint> &endpoints)
+{
+    throw std::logic_error("This point-list primitive is unsupported by this writer");
+}
+
+void MetafileWriter::polygonSet(const std::vector<PolygonVertex<int>> &vertices)
+{
+    throw std::logic_error("This point-list primitive is unsupported by this writer");
+}
+
+void MetafileWriter::polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices)
+{
+    throw std::logic_error("This point-list primitive is unsupported by this writer");
+}
+
 void MetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag> &flags)
 {
     throw std::logic_error("Aspect source flags are unsupported by this writer");

@@ -70,6 +70,10 @@ public:
     void appendText(TextFlag flag, std::string_view text) override;
     void textReal(const RealVdcPoint &point, TextFlag flag, std::string_view text) override;
     void polygon(const std::vector<Point<int>> &points) override;
+    void disjointPolyline(const std::vector<Point<int>> &endpoints) override;
+    void disjointPolylineReal(const std::vector<RealVdcPoint> &endpoints) override;
+    void polygonSet(const std::vector<PolygonVertex<int>> &vertices) override;
+    void polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices) override;
     void polygonReal(const std::vector<RealVdcPoint> &points) override;
     void cellArray(Point<int> p, Point<int> q, Point<int> r, const ColorGrid &grid) override;
     void cellArrayRows(Point<int> p, Point<int> q, Point<int> r, const ColorRowGrid &grid) override;

@@ -1016,6 +1016,60 @@ void BinaryMetafileWriter::polygon(const std::vector<Point<int>> &points)
     writeIntegerPoints(4, C_Polygon, points.data(), points.size());
 }
 
+void BinaryMetafileWriter::disjointPolyline(const std::vector<Point<int>> &endpoints)
+{
+    validateDisjointPointCount(endpoints.size());
+    writeIntegerPoints(4, Dis_Poly, endpoints.data(), endpoints.size());
+}
+
+void BinaryMetafileWriter::disjointPolylineReal(const std::vector<RealVdcPoint> &endpoints)
+{
+    validateDisjointPointCount(endpoints.size());
+    writeRealPoints(4, Dis_Poly, endpoints.data(), endpoints.size());
+}
+
+void BinaryMetafileWriter::polygonSet(const std::vector<PolygonVertex<int>> &vertices)
+{
+    requireVdcType(VdcType::Integer);
+    validatePolygonVertexCount(vertices.size());
+    for (const PolygonVertex<int> &vertex : vertices)
+    {
+        validateIntegerVdc(vertex.point.x);
+        validateIntegerVdc(vertex.point.y);
+        polygonEdgeName(vertex.edge);
+    }
+    startElement(4, Poly_Set);
+    for (const PolygonVertex<int> &vertex : vertices)
+    {
+        writeVDCSignedInt(vertex.point.x);
+        writeVDCSignedInt(vertex.point.y);
+        writeEnumeration(static_cast<int>(vertex.edge));
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices)
+{
+    requireVdcType(VdcType::Real);
+    validatePolygonVertexCount(vertices.size());
+    std::vector<Point<std::uint64_t>> points;
+    points.reserve(vertices.size());
+    for (const PolygonVertex<RealVdcCoordinate> &vertex : vertices)
+    {
+        polygonEdgeName(vertex.edge);
+        points.push_back(encodeVdcPoint(vertex.point));
+    }
+    startElement(4, Poly_Set);
+    for (std::size_t i = 0; i < points.size(); ++i)
+    {
+        writeEncodedVdcPoint(points[i]);
+        writeEnumeration(static_cast<int>(vertices[i].edge));
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)
 {
     if (points.size() < 3)

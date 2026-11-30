@@ -794,6 +794,53 @@ void ClearTextMetafileWriter::polygon(const std::vector<Point<int>> &points)
     writeIntegerPoints(4, C_Polygon, points.data(), points.size());
 }
 
+void ClearTextMetafileWriter::disjointPolyline(const std::vector<Point<int>> &endpoints)
+{
+    validateDisjointPointCount(endpoints.size());
+    writeIntegerPoints(4, Dis_Poly, endpoints.data(), endpoints.size());
+}
+
+void ClearTextMetafileWriter::disjointPolylineReal(const std::vector<RealVdcPoint> &endpoints)
+{
+    validateDisjointPointCount(endpoints.size());
+    writeRealPoints(4, Dis_Poly, endpoints.data(), endpoints.size());
+}
+
+void ClearTextMetafileWriter::polygonSet(const std::vector<PolygonVertex<int>> &vertices)
+{
+    requireVdcType(VdcType::Integer);
+    validatePolygonVertexCount(vertices.size());
+    for (const PolygonVertex<int> &vertex : vertices)
+        polygonEdgeName(vertex.edge);
+    startElement(4, Poly_Set);
+    for (const PolygonVertex<int> &vertex : vertices)
+    {
+        writeIntPoint(vertex.point.x, vertex.point.y);
+        writeString(polygonEdgeName(vertex.edge));
+    }
+    flushElement();
+}
+
+void ClearTextMetafileWriter::polygonSetReal(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices)
+{
+    requireVdcType(VdcType::Real);
+    validatePolygonVertexCount(vertices.size());
+    std::vector<std::string> points;
+    points.reserve(vertices.size());
+    for (const PolygonVertex<RealVdcCoordinate> &vertex : vertices)
+    {
+        polygonEdgeName(vertex.edge);
+        points.push_back(formatVdcPoint(vertex.point));
+    }
+    startElement(4, Poly_Set);
+    for (std::size_t i = 0; i < points.size(); ++i)
+    {
+        writeString(points[i].c_str());
+        writeString(polygonEdgeName(vertices[i].edge));
+    }
+    flushElement();
+}
+
 void ClearTextMetafileWriter::polygonReal(const std::vector<RealVdcPoint> &points)
 {
     if (points.size() < 3)
