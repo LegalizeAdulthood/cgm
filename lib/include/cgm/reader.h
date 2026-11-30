@@ -397,6 +397,11 @@ struct GeneralizedDrawingPrimitive
     std::string record;
 };
 
+struct SegmentTransformation { std::int64_t name; SegmentTransform transform; };
+struct SegmentHighlighting { std::int64_t name; bool highlighted; };
+struct SegmentDisplayPriority { std::int64_t name; std::int64_t priority; };
+struct SegmentPickPriority { std::int64_t name; std::int64_t priority; };
+
 struct CopySegment { std::int64_t name; SegmentTransform transform; bool applySegmentTransform; };
 struct InheritanceFilter { std::vector<InheritanceSelector> selectors; InheritanceSource source; };
 struct BeginSegment { std::int64_t name; };
@@ -430,6 +435,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
+    SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
     CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements

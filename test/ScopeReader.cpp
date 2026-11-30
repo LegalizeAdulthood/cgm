@@ -195,3 +195,69 @@ TEST_CASE("Inheritance filter selectors keep their order", "[scopes]")
     CHECK(filter.source == cgm::InheritanceSource::Segment);
     CHECK(std::get<cgm::ClipInheritance>(*input.reader->next()) == cgm::ClipInheritance::Intersection);
 }
+
+TEST_CASE("Segment attributes retain distinct values", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x00\xc2\xff\xfd\x80\x96\xff\xfd\x00\x01\x00\x00\x00\x00\x80\x00\xff\xff\xc0\x00"
+          "\x00\x02\x00\x00\x00\x07\xff\xf8\x80\xa4\xff\xfd\x00\x01\x80\xc4\xff\xfd\x00\x09"
+          "\x80\xe4\xff\xfd\x00\x0c\x00\xe0"s
+        : "BEGSEG -3; SEGTRAN -3 1 .5 -.25 2 7 -8; SEGHIGHL -3 HIGHL; SEGDISPPRI -3 9; SEGPICKPRI -3 12; ENDSEG;",
+        2, false);
+    readElements(*input.reader, 1);
+
+    const cgm::SegmentTransformation transformation = std::get<cgm::SegmentTransformation>(*input.reader->next());
+    const cgm::SegmentHighlighting highlighting = std::get<cgm::SegmentHighlighting>(*input.reader->next());
+    const cgm::SegmentDisplayPriority display = std::get<cgm::SegmentDisplayPriority>(*input.reader->next());
+    const cgm::SegmentPickPriority pick = std::get<cgm::SegmentPickPriority>(*input.reader->next());
+
+    CHECK(transformation.name == -3);
+    CHECK(std::get<cgm::Point<std::int64_t>>(transformation.transform.translation).y == -8);
+    CHECK(highlighting.highlighted);
+    CHECK(display.priority == 9);
+    CHECK(pick.priority == 12);
+}
+
+TEST_CASE("Segment attributes cannot name a different open segment", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x00\xc2\x00\x03\x80\xa4\x00\x02\x00\x01"s
+        : "BEGSEG 3; SEGHIGHL 2 HIGHL;", 2, false);
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("A segment definition and its later copy round trip", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(2);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    writer->beginSegment(4);
+    writer->segmentDisplayPriority(4, 27);
+    writer->endSegment();
+    const std::string segment = output.str();
+    output.str("");
+
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    writer->copySegment(4, {{1.0, 0.0, 0.0, 1.0}, cgm::Point<std::int64_t>{2, 3}}, true);
+    std::istringstream stream(segment + output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 4);
+
+    const cgm::SegmentDisplayPriority priority = std::get<cgm::SegmentDisplayPriority>(*reader->next());
+    readElements(*reader, 3);
+    const cgm::CopySegment copy = std::get<cgm::CopySegment>(*reader->next());
+
+    CHECK(priority.priority == 27);
+    CHECK(copy.name == priority.name);
+    CHECK(copy.applySegmentTransform);
+}

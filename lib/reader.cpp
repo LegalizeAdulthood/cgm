@@ -230,6 +230,10 @@ private:
     std::int64_t binaryName(const std::vector<std::uint8_t> &data, std::size_t &position) const;
     SegmentTransform clearSegmentMatrix(const std::vector<ClearToken> &parameters, std::size_t &position) const;
     SegmentTransform binarySegmentMatrix(const std::vector<std::uint8_t> &data, std::size_t &position) const;
+    Element clearSegmentAttribute(int id, const std::vector<ClearToken> &parameters) const;
+    Element binarySegmentAttribute(int id, const std::vector<std::uint8_t> &data) const;
+    Element segmentPriority(int id, std::int64_t name, std::int64_t value) const;
+    void validateSegmentAttribute(int id, std::int64_t name) const;
     Element clearSegmentControl(int id, const std::vector<ClearToken> &parameters) const;
     Element binarySegmentControl(int id, const std::vector<std::uint8_t> &data) const;
     void validateSegmentReference(std::int64_t name) const;
@@ -696,6 +700,8 @@ std::optional<Element> StreamReader::nextClear()
         return figureElement(!parameters.empty());
     if (m_element->elementClass == 8 && id >= CopySeg && id <= ClipInh)
         return clearSegmentControl(id, parameters);
+    if (m_element->elementClass == 8 && id >= SegTran && id <= SegPickPri)
+        return clearSegmentAttribute(id, parameters);
     if (m_element->elementClass == 4 && id == Text)
         return clearText(parameters);
     if (m_element->elementClass == 4 && id == Rex_Text)
@@ -2361,6 +2367,60 @@ void StreamReader::validateSegmentReference(std::int64_t name) const
         fail(ReadErrorKind::Malformed, "COPY SEGMENT requires an existing, closed segment");
 }
 
+void StreamReader::validateSegmentAttribute(int id, std::int64_t name) const
+{
+    if (!m_segments.allowsAttribute(id, name))
+        fail(ReadErrorKind::Malformed, "Segment attribute must define the open segment before its contents");
+}
+
+Element StreamReader::segmentPriority(int id, std::int64_t name, std::int64_t value) const
+{
+    if (value < 0)
+        fail(ReadErrorKind::Malformed, "Segment priority must be nonnegative");
+    if (id == SegDispPri)
+        return SegmentDisplayPriority{name, value};
+    return SegmentPickPriority{name, value};
+}
+
+Element StreamReader::clearSegmentAttribute(int id, const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::int64_t name = clearName(clearOperand(parameters, position, false));
+    validateSegmentAttribute(id, name);
+    Element result;
+    if (id == SegTran)
+        result = SegmentTransformation{name, clearSegmentMatrix(parameters, position)};
+    else
+    {
+        clearPointSeparator(parameters, position);
+        const ClearToken &operand = clearOperand(parameters, position, false);
+        if (id == SegHigl)
+            result = SegmentHighlighting{name, clearEnumeration(operand, {"NORMAL", "HIGHL"}) != 0};
+        else
+            result = segmentPriority(id, name, clearInteger(operand));
+    }
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected segment attribute operands");
+    return result;
+}
+
+Element StreamReader::binarySegmentAttribute(int id, const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t name = binaryName(data, position);
+    validateSegmentAttribute(id, name);
+    Element result;
+    if (id == SegTran)
+        result = SegmentTransformation{name, binarySegmentMatrix(data, position)};
+    else if (id == SegHigl)
+        result = SegmentHighlighting{name, binaryEnumeration(binaryInteger(data, position, 16), 1) != 0};
+    else
+        result = segmentPriority(id, name, binaryInteger(data, position, m_integerWidth));
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected segment attribute operands");
+    return result;
+}
+
 Element StreamReader::clearSegmentControl(int id, const std::vector<ClearToken> &parameters) const
 {
     if (id == ClipInh)
@@ -2945,9 +3005,11 @@ std::optional<Element> StreamReader::next()
 
     try
     {
-        if (m_encoding == Encoding::Binary)
-            return nextBinary();
-        return nextClear();
+        std::optional<Element> event = m_encoding == Encoding::Binary
+            ? std::optional<Element>{nextBinary()} : nextClear();
+        if (event && m_element)
+            m_segments.advance(m_element->elementClass, m_element->elementId);
+        return event;
     }
     catch (const ReadError &)
     {
@@ -3163,6 +3225,8 @@ Element StreamReader::nextBinary()
         return figureElement(!data.empty());
     if (m_element->elementClass == 8 && id >= CopySeg && id <= ClipInh)
         return binarySegmentControl(id, data);
+    if (m_element->elementClass == 8 && id >= SegTran && id <= SegPickPri)
+        return binarySegmentAttribute(id, data);
     if (m_element->elementClass == 4 && id == Text)
         return binaryText(data);
     if (m_element->elementClass == 4 && id == Rex_Text)
