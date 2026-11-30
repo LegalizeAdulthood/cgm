@@ -467,6 +467,46 @@ void BinaryMetafileWriter::writeSegmentMatrix(int elementCode, int name, const S
     flushBuffer();
 }
 
+void BinaryMetafileWriter::segmentTransformation(int name, const SegmentTransform &transform)
+{
+    validateSegmentAttribute(SegTran, name);
+    writeSegmentMatrix(SegTran, name, transform, std::nullopt);
+}
+
+void BinaryMetafileWriter::segmentHighlighting(int name, bool highlighted)
+{
+    validateSegmentAttribute(SegHigl, name);
+    startElement(8, SegHigl);
+    writeName(name);
+    writeEnumeration(highlighted ? 1 : 0);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::segmentDisplayPriority(int name, int priority)
+{
+    validateSegmentAttribute(SegDispPri, name);
+    if (priority < 0)
+        throw std::invalid_argument("Segment priority must be nonnegative");
+    startElement(8, SegDispPri);
+    writeName(name);
+    writeSignedInt(priority);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::segmentPickPriority(int name, int priority)
+{
+    validateSegmentAttribute(SegPickPri, name);
+    if (priority < 0)
+        throw std::invalid_argument("Segment priority must be nonnegative");
+    startElement(8, SegPickPri);
+    writeName(name);
+    writeSignedInt(priority);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform)
 {
     if (!m_segments.contains(name) || m_segments.active == name)

@@ -329,6 +329,10 @@ public:
     virtual void beginMetafile(std::string_view identifier) = 0;
     virtual void endMetafile() = 0;
     virtual void beginPicture(std::string_view identifier) = 0;
+    virtual void segmentTransformation(int name, const SegmentTransform &transform);
+    virtual void segmentHighlighting(int name, bool highlighted);
+    virtual void segmentDisplayPriority(int name, int priority);
+    virtual void segmentPickPriority(int name, int priority);
     virtual void copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform);
     virtual void inheritanceFilter(const std::vector<InheritanceSelector> &selectors, InheritanceSource source);
     virtual void clipInheritance(ClipInheritance value);

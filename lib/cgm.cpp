@@ -404,6 +404,26 @@ void MetafileWriter::fillRepresentation(int index, InteriorStyle style, const Co
     throw std::logic_error("This bundle representation is unsupported");
 }
 
+void MetafileWriter::segmentTransformation(int name, const SegmentTransform &transform)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::segmentHighlighting(int name, bool highlighted)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::segmentDisplayPriority(int name, int priority)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::segmentPickPriority(int name, int priority)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform)
 {
     throw std::logic_error("This CGM element is unsupported by the writer");

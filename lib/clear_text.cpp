@@ -282,6 +282,43 @@ void ClearTextMetafileWriter::writeSegmentMatrix(int elementCode, int name, cons
     flushElement();
 }
 
+void ClearTextMetafileWriter::segmentTransformation(int name, const SegmentTransform &transform)
+{
+    validateSegmentAttribute(SegTran, name);
+    writeSegmentMatrix(SegTran, name, transform, std::nullopt);
+}
+
+void ClearTextMetafileWriter::segmentHighlighting(int name, bool highlighted)
+{
+    validateSegmentAttribute(SegHigl, name);
+    startElement(8, SegHigl);
+    writeName(name);
+    writeString(highlighted ? " Highl" : " Normal");
+    flushElement();
+}
+
+void ClearTextMetafileWriter::segmentDisplayPriority(int name, int priority)
+{
+    validateSegmentAttribute(SegDispPri, name);
+    if (priority < 0)
+        throw std::invalid_argument("Segment priority must be nonnegative");
+    startElement(8, SegDispPri);
+    writeName(name);
+    writeSignedInt(priority);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::segmentPickPriority(int name, int priority)
+{
+    validateSegmentAttribute(SegPickPri, name);
+    if (priority < 0)
+        throw std::invalid_argument("Segment priority must be nonnegative");
+    startElement(8, SegPickPri);
+    writeName(name);
+    writeSignedInt(priority);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform)
 {
     if (!m_segments.contains(name) || m_segments.active == name)

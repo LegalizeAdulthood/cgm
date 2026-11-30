@@ -394,6 +394,23 @@ void SegmentState::begin(std::int64_t name, bool global)
 {
     (global ? globalNames : localNames).insert(name);
     active = name;
+    attributesOpen = true;
+    seenAttributes = 0;
+}
+
+bool SegmentState::allowsAttribute(int id, std::int64_t name) const
+{
+    return active == name && attributesOpen && (seenAttributes & (1u << id)) == 0;
+}
+
+void SegmentState::advance(int elementClass, int id)
+{
+    if (!active || (elementClass == 0 && (id == B_Seg || id == No_Op)))
+        return;
+    if (elementClass == 8 && id >= SegTran && id <= SegPickPri)
+        seenAttributes |= 1u << id;
+    else
+        attributesOpen = false;
 }
 
 static constexpr const char *inheritanceNames[] = {

@@ -155,3 +155,35 @@ TEST_CASE("An empty inheritance selector list writes nothing", "[scopes]")
 
     CHECK(out.stream.str().empty());
 }
+
+TEST_CASE("Segment attributes emit their independent operands", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.writer->beginSegment(-3);
+    out.stream.str("");
+    const cgm::SegmentTransform matrix{{1.0, 0.5, -0.25, 2.0}, cgm::Point<std::int64_t>{7, -8}};
+
+    out.writer->segmentTransformation(-3, matrix);
+    out.writer->segmentHighlighting(-3, true);
+    out.writer->segmentDisplayPriority(-3, 9);
+    out.writer->segmentPickPriority(-3, 12);
+
+    CHECK(out.stream.str() == (binary
+        ? "\x80\x96\xff\xfd\x00\x01\x00\x00\x00\x00\x80\x00\xff\xff\xc0\x00\x00\x02\x00\x00"
+          "\x00\x07\xff\xf8\x80\xa4\xff\xfd\x00\x01\x80\xc4\xff\xfd\x00\x09\x80\xe4\xff\xfd\x00\x0c"s
+        : "SegTran -3 1 0.5 -0.25 2 7 -8;\nSegHighl -3 Highl;\nSegDispPri -3 9;\nSegPickPri -3 12;\n"));
+}
+
+TEST_CASE("Segment attributes cannot change after the first primitive", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.writer->beginSegment(3);
+    out.writer->polyline({{1, 2}, {3, 4}});
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->segmentHighlighting(3, true), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

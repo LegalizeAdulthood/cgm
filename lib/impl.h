@@ -175,13 +175,17 @@ struct SegmentState
 
     bool contains(std::int64_t name) const;
     void begin(std::int64_t name, bool global);
+    bool allowsAttribute(int id, std::int64_t name) const;
+    void advance(int elementClass, int id);
+    bool attributesOpen = false;
+    unsigned int seenAttributes = 0;
 };
 
 enum class PrimitiveScope { None, Figure };
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
 PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
 int scopeElementVersion(int elementClass, int id);
-enum SegmentElement { CopySeg = 1, InhFilter, ClipInh };
+enum SegmentElement { CopySeg = 1, InhFilter, ClipInh, SegTran, SegHigl, SegDispPri, SegPickPri };
 const char *inheritanceSelectorName(cgm::InheritanceSelector selector);
 std::optional<cgm::InheritanceSelector> inheritanceSelector(std::string_view token);
 void validateInheritanceFilter(const std::vector<cgm::InheritanceSelector> &selectors, cgm::InheritanceSource source);

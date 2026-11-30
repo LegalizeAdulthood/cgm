@@ -14,6 +14,10 @@ public:
     void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
     void beginPicture(std::string_view identifier) override;
+    void segmentTransformation(int name, const SegmentTransform &transform) override;
+    void segmentHighlighting(int name, bool highlighted) override;
+    void segmentDisplayPriority(int name, int priority) override;
+    void segmentPickPriority(int name, int priority) override;
     void copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform) override;
     void inheritanceFilter(const std::vector<InheritanceSelector> &selectors, InheritanceSource source) override;
     void clipInheritance(ClipInheritance value) override;

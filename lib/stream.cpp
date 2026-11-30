@@ -199,6 +199,12 @@ std::string MetafileStreamWriter::captureDefaults(const std::function<void(Metaf
     return payload;
 }
 
+void MetafileStreamWriter::validateSegmentAttribute(int id, int name) const
+{
+    if (!m_segments.allowsAttribute(id, name))
+        throw std::logic_error("Segment attribute must define the open segment before its contents");
+}
+
 void MetafileStreamWriter::validateSegmentName(int name) const
 {
     if (m_segments.contains(name))
@@ -310,6 +316,7 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
 void MetafileStreamWriter::recordElement()
 {
     m_primitiveScope = nextPrimitiveScope(m_primitiveScope, m_elementClass, m_elementId);
+    m_segments.advance(m_elementClass, m_elementId);
     if (m_elementClass == 1 || m_defaultsOutput)
         m_requiredMetafileVersion = std::max(m_requiredMetafileVersion, scopeElementVersion(m_elementClass, m_elementId));
     if (m_elementClass == 0 && m_elementId == E_Seg)
