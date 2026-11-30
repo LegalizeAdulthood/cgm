@@ -650,3 +650,41 @@ TEST_CASE("Restricted text type requires version three", "[scopes]")
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Structured data record decoding preserves nested fixed strings", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, "", 3);
+    const std::string payload = binary
+        ? "\x00\x06\x00\x02\x00\x08\xff\xfe\x00\x01\x00\x01\x0a\x00\x0e\x00\x01\x05glyph"s
+        : "6 2 8 -2 1 1 '14 1 \"glyph\"'";
+
+    const cgm::StructuredDataRecord record = input.reader->decodeStructuredDataRecord(payload);
+
+    REQUIRE(record.members.size() == 2);
+    CHECK(std::get<std::int64_t>(record.members[0].values[1]) == -2);
+    const std::shared_ptr<const cgm::StructuredDataRecord> &child =
+        std::get<std::shared_ptr<const cgm::StructuredDataRecord>>(record.members[1].values[0]);
+    REQUIRE(child->members.size() == 1);
+    CHECK(child->members[0].type == cgm::SdrType::FixedString);
+    CHECK(std::get<std::string>(child->members[0].values[0]) == "glyph");
+}
+
+TEST_CASE("A structured data record rejects a truncated operand", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, "", 3);
+    const std::string payload = binary ? "\x00\x06\x00\x01\x00"s : "6 1";
+
+    CHECK_THROWS_AS(input.reader->decodeStructuredDataRecord(payload), cgm::ReadError);
+}
+
+TEST_CASE("Structured data record decoding bounds nested operands", "[scopes]")
+{
+    ScopeInput input(true, "", 3);
+    std::string payload;
+    for (int i = 0; i < 33; ++i)
+        payload = "\x00\x01\x00\x01"s + static_cast<char>(payload.size()) + payload;
+
+    CHECK_THROWS_AS(input.reader->decodeStructuredDataRecord(payload), cgm::ReadError);
+}

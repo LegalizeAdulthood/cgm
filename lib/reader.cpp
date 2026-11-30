@@ -25,6 +25,11 @@ ReadError::ReadError(ReadErrorKind kind, ReadLocation location, std::optional<El
 {
 }
 
+StructuredDataRecord MetafileReader::decodeStructuredDataRecord(std::string_view encoded) const
+{
+    throw std::logic_error("Structured data record decoding is not supported");
+}
+
 namespace
 {
 
@@ -40,6 +45,7 @@ struct ClearToken
     ClearKind kind;
     std::string text;
     bool softSeparator;
+    char quote = 0;
 };
 
 class StreamReader final : public MetafileReader
@@ -51,9 +57,18 @@ public:
             m_location = {0, 1, 1};
     }
 
+    StructuredDataRecord decodeStructuredDataRecord(std::string_view encoded) const override;
     std::optional<Element> next() override;
 
 private:
+    StructuredDataRecord clearSdr(std::string_view encoded, char outerQuote, std::size_t depth) const;
+    StructuredDataRecord binarySdr(std::string_view encoded, std::size_t depth) const;
+    SdrValue clearSdrOperand(SdrType type, const std::vector<ClearToken> &tokens,
+        std::size_t &position, char outerQuote, std::size_t depth) const;
+    SdrValue binarySdrOperand(SdrType type, const std::vector<std::uint8_t> &data,
+        std::size_t &position, std::size_t depth) const;
+    SdrType sdrType(std::int64_t ordinal) const;
+    std::size_t sdrCount(std::int64_t count, std::size_t remaining) const;
     Element nextBinary();
     std::optional<Element> nextClear();
     MetafileDefaultsReplacement clearDefaults(const std::vector<ClearToken> &parameters);
@@ -461,7 +476,7 @@ ClearToken StreamReader::clearToken()
             if (value == first)
             {
                 if (peek() != first)
-                    return {ClearKind::String, std::move(text), separated};
+                    return {ClearKind::String, std::move(text), separated, static_cast<char>(first)};
                 octet();
             }
             text.push_back(static_cast<char>(value));
@@ -3366,6 +3381,182 @@ MetafileElementList StreamReader::binaryElementList(const std::vector<std::uint8
         }
     }
     return list;
+}
+
+StructuredDataRecord StreamReader::decodeStructuredDataRecord(std::string_view encoded) const
+{
+    return m_encoding == Encoding::Binary ? binarySdr(encoded, 0) : clearSdr(encoded, 0, 0);
+}
+
+SdrType StreamReader::sdrType(std::int64_t ordinal) const
+{
+    if (ordinal < 1 || ordinal > 22 || ordinal == 7)
+        fail(ReadErrorKind::Malformed, "Invalid SDR member type");
+    if (ordinal == static_cast<int>(SdrType::Bitstream) || ordinal == static_cast<int>(SdrType::ColorList))
+        fail(ReadErrorKind::Unsupported, "SDR operand requires element-specific framing");
+    return static_cast<SdrType>(ordinal);
+}
+
+std::size_t StreamReader::sdrCount(std::int64_t count, std::size_t remaining) const
+{
+    if (count < 0 || static_cast<std::uint64_t>(count) > remaining)
+        fail(ReadErrorKind::Malformed, "SDR operand count exceeds the payload");
+    return static_cast<std::size_t>(count);
+}
+
+StructuredDataRecord StreamReader::binarySdr(std::string_view encoded, std::size_t depth) const
+{
+    if (depth >= maxSdrDepth || encoded.size() > maxSdrBytes)
+        fail(ReadErrorKind::Malformed, "SDR nesting or byte limit exceeded");
+    const std::vector<std::uint8_t> data(encoded.begin(), encoded.end());
+    StructuredDataRecord record;
+    std::size_t position = 0;
+    while (position < data.size())
+    {
+        const SdrType type = sdrType(binaryInteger(data, position, m_indexWidth));
+        const std::int64_t count = binaryInteger(data, position, m_integerWidth);
+        const std::size_t operands = sdrCount(count, data.size() - position);
+        SdrMember member{type, {}};
+        for (std::size_t i = 0; i < operands; ++i)
+            member.values.push_back(binarySdrOperand(type, data, position, depth));
+        record.members.push_back(std::move(member));
+    }
+    return record;
+}
+
+SdrValue StreamReader::binarySdrOperand(SdrType type, const std::vector<std::uint8_t> &data,
+    std::size_t &position, std::size_t depth) const
+{
+    switch (type)
+    {
+    case SdrType::Record:
+        return std::make_shared<const StructuredDataRecord>(binarySdr(binaryString(data, position), depth + 1));
+    case SdrType::ColorIndex: return binaryColorIndex(data, position);
+    case SdrType::DirectColor: return binaryDirectColor(data, position);
+    case SdrType::Name: return binaryName(data, position);
+    case SdrType::Enumeration: return binaryInteger(data, position, 16);
+    case SdrType::Integer: return binaryInteger(data, position, m_integerWidth);
+    case SdrType::Integer8: return binaryInteger(data, position, 8);
+    case SdrType::Integer16: return binaryInteger(data, position, 16);
+    case SdrType::Integer32: return binaryInteger(data, position, 32);
+    case SdrType::Index: return binaryInteger(data, position, m_indexWidth);
+    case SdrType::Real: return binaryReal(data, position, m_generalRealPrecision);
+    case SdrType::String:
+    case SdrType::FixedString: return binaryString(data, position);
+    case SdrType::ViewportCoordinate:
+        if (m_picture.viewportMode == DeviceViewportMode::Fraction)
+            return binaryReal(data, position, m_generalRealPrecision);
+        return binaryInteger(data, position, m_integerWidth);
+    case SdrType::Vdc:
+        if (m_vdcType == VdcType::Real)
+            return binaryRealVdcCoordinate(data, position);
+        return binaryInteger(data, position, m_picture.integerWidth);
+    case SdrType::ColorComponent: return binaryBits(data, position, m_colorWidth);
+    case SdrType::Unsigned8: return binaryBits(data, position, 8);
+    case SdrType::Unsigned16: return binaryBits(data, position, 16);
+    case SdrType::Unsigned32: return binaryBits(data, position, 32);
+    default: fail(ReadErrorKind::Unsupported, "SDR operand requires element-specific framing");
+    }
+}
+
+StructuredDataRecord StreamReader::clearSdr(std::string_view encoded, char outerQuote, std::size_t depth) const
+{
+    if (depth >= maxSdrDepth || encoded.size() > maxSdrBytes)
+        fail(ReadErrorKind::Malformed, "SDR nesting or byte limit exceeded");
+    std::istringstream stream(std::string(encoded) + ';');
+    StreamReader lexer(stream, Encoding::ClearText);
+    std::vector<ClearToken> tokens;
+    try
+    {
+        for (;;)
+        {
+            ClearToken token = lexer.clearToken();
+            if (token.kind == ClearKind::Terminator)
+            {
+                if (lexer.m_location.offset != encoded.size() + 1)
+                    fail(ReadErrorKind::Malformed, "Unexpected terminator in an SDR");
+                break;
+            }
+            if (token.kind != ClearKind::Word && token.kind != ClearKind::String && token.kind != ClearKind::Comma)
+                fail(ReadErrorKind::Malformed, "Unexpected clear-text SDR token");
+            if (!tokens.empty() && token.kind != ClearKind::Comma && tokens.back().kind != ClearKind::Comma
+                && !token.softSeparator)
+                fail(ReadErrorKind::Malformed, "Missing clear-text SDR separator");
+            tokens.push_back(std::move(token));
+        }
+    }
+    catch (const ReadError &)
+    {
+        fail(ReadErrorKind::Malformed, "Invalid clear-text SDR framing");
+    }
+
+    StructuredDataRecord record;
+    std::size_t position = 0;
+    while (position < tokens.size())
+    {
+        const SdrType type = sdrType(clearInteger(clearOperand(tokens, position, !record.members.empty())));
+        const std::int64_t count = clearInteger(clearOperand(tokens, position, true));
+        const std::size_t operands = sdrCount(count, tokens.size() - position);
+        SdrMember member{type, {}};
+        for (std::size_t i = 0; i < operands; ++i)
+            member.values.push_back(clearSdrOperand(type, tokens, position, outerQuote, depth));
+        record.members.push_back(std::move(member));
+    }
+    return record;
+}
+
+SdrValue StreamReader::clearSdrOperand(SdrType type, const std::vector<ClearToken> &tokens,
+    std::size_t &position, char outerQuote, std::size_t depth) const
+{
+    clearPointSeparator(tokens, position);
+    if (position == tokens.size())
+        fail(ReadErrorKind::Malformed, "Missing clear-text SDR operand");
+    if (type == SdrType::DirectColor)
+        return clearDirectColor(tokens, position);
+    const ClearToken &token = tokens[position++];
+    const auto boundedInteger = [this, &token](std::int64_t minimum, std::int64_t maximum) {
+        const std::int64_t value = clearInteger(token);
+        if (value < minimum || value > maximum)
+            fail(ReadErrorKind::Malformed, "SDR integer exceeds its precision");
+        return value;
+    };
+    switch (type)
+    {
+    case SdrType::Record:
+        if (token.kind != ClearKind::String || token.quote == outerQuote)
+            fail(ReadErrorKind::Malformed, "Nested SDR requires an alternating quote");
+        return std::make_shared<const StructuredDataRecord>(clearSdr(token.text, token.quote, depth + 1));
+    case SdrType::ColorIndex: return clearColorIndex(token);
+    case SdrType::Name: return clearName(token);
+    case SdrType::Enumeration:
+        if (token.kind != ClearKind::Word || token.text.empty())
+            fail(ReadErrorKind::Malformed, "Invalid clear-text SDR enumeration");
+        return token.text;
+    case SdrType::Integer:
+    case SdrType::Index: return clearInteger(token);
+    case SdrType::Integer8: return boundedInteger(-128, 127);
+    case SdrType::Integer16: return boundedInteger(-32768, 32767);
+    case SdrType::Integer32: return boundedInteger(INT32_MIN, INT32_MAX);
+    case SdrType::Real: return RealOperand{clearGeneralReal(token)};
+    case SdrType::String:
+    case SdrType::FixedString:
+        if (token.kind != ClearKind::String)
+            fail(ReadErrorKind::Malformed, "Missing quoted SDR string");
+        return token.text;
+    case SdrType::ViewportCoordinate:
+        if (m_picture.viewportMode == DeviceViewportMode::Fraction)
+            return RealOperand{clearGeneralReal(token)};
+        return clearInteger(token);
+    case SdrType::Vdc:
+        if (m_vdcType == VdcType::Real)
+            return clearRealVdcCoordinate(token);
+        return clearVdcCoordinate(token);
+    case SdrType::ColorComponent: return static_cast<std::uint64_t>(clearUnsignedColor(token, m_colorComponentLimit));
+    case SdrType::Unsigned8: return static_cast<std::uint64_t>(boundedInteger(0, UINT8_MAX));
+    case SdrType::Unsigned16: return static_cast<std::uint64_t>(boundedInteger(0, UINT16_MAX));
+    case SdrType::Unsigned32: return static_cast<std::uint64_t>(boundedInteger(0, UINT32_MAX));
+    default: fail(ReadErrorKind::Unsupported, "SDR operand requires element-specific framing");
+    }
 }
 
 std::string StreamReader::binaryString(const std::vector<std::uint8_t> &data) const

@@ -556,6 +556,8 @@ class MetafileReader
 public:
     virtual ~MetafileReader() = default;
     // Includes EndMetafile, then returns nullopt. Read errors are terminal.
+    // Decode a payload whose schema is known to use SDR, using the current precisions.
+    virtual StructuredDataRecord decodeStructuredDataRecord(std::string_view encoded) const;
     virtual std::optional<Element> next() = 0;
 };
 
