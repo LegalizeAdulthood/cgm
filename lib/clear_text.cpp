@@ -1782,6 +1782,31 @@ void ClearTextMetafileWriter::ellipticalArcReal(const RealVdcPoint & center, con
         points, std::size(points), false, std::nullopt, closure);
 }
 
+void ClearTextMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
+{
+    if (!validConicPoints(points))
+        throw std::invalid_argument("Invalid conic points or direction vectors");
+    std::vector<std::string> encoded;
+    for (const VdcPoint &point : points)
+        encoded.push_back(formatVdcOperandPoint(point));
+
+    startElement(4, id);
+    for (const std::string &point : encoded)
+        writeString(point);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::hyperbolicArc(const VdcPoint &center, const VdcPoint &transverse,
+    const VdcPoint &conjugate, const VdcPoint &startVector, const VdcPoint &endVector)
+{
+    writeConic(HyperbolicArcId, {center, transverse, conjugate, startVector, endVector});
+}
+
+void ClearTextMetafileWriter::parabolicArc(const VdcPoint &tangentIntersection, const VdcPoint &start, const VdcPoint &end)
+{
+    writeConic(ParabolicArcId, {tangentIntersection, start, end});
+}
+
 void ClearTextMetafileWriter::rectangle(Point<int> first, Point<int> second)
 {
     const Point<int> points[] = {first, second};

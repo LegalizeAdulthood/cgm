@@ -651,3 +651,18 @@ TEST_CASE("Advanced edge caps are illegal inside a figure", "[scopes]")
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("A hyperbolic arc requires metafile version three", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.beginPicture();
+    const std::string prefix = out.stream.str();
+    const cgm::VdcPoint origin = cgm::Point<std::int64_t>{0, 0};
+    const cgm::VdcPoint first = cgm::Point<std::int64_t>{1, 0};
+    const cgm::VdcPoint second = cgm::Point<std::int64_t>{0, 1};
+
+    CHECK_THROWS_AS(out.writer->hyperbolicArc(origin, first, second, first, second), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

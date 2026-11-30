@@ -2017,6 +2017,36 @@ void BinaryMetafileWriter::ellipticalArcReal(const RealVdcPoint & center, const 
         points, std::size(points), std::nullopt, closure);
 }
 
+void BinaryMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
+{
+    if (!validConicPoints(points))
+        throw std::invalid_argument("Invalid conic points or direction vectors");
+    std::vector<Point<std::uint64_t>> encoded;
+    for (const VdcPoint &point : points)
+        encoded.push_back(encodeVdcOperandPoint(point));
+
+    startElement(4, id);
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    for (const Point<std::uint64_t> &point : encoded)
+    {
+        writeUnsignedInt(point.x, width);
+        writeUnsignedInt(point.y, width);
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::hyperbolicArc(const VdcPoint &center, const VdcPoint &transverse,
+    const VdcPoint &conjugate, const VdcPoint &startVector, const VdcPoint &endVector)
+{
+    writeConic(HyperbolicArcId, {center, transverse, conjugate, startVector, endVector});
+}
+
+void BinaryMetafileWriter::parabolicArc(const VdcPoint &tangentIntersection, const VdcPoint &start, const VdcPoint &end)
+{
+    writeConic(ParabolicArcId, {tangentIntersection, start, end});
+}
+
 void BinaryMetafileWriter::rectangle(Point<int> first, Point<int> second)
 {
     const Point<int> points[] = {first, second};

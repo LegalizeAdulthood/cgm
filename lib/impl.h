@@ -3,6 +3,7 @@
 #include <cgm/cgm.h>
 
 #include <algorithm>
+#include <initializer_list>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -95,7 +96,7 @@ enum cgm_class_4 {
     PolyLine = 1, Dis_Poly, PolyMarker, Text, Rex_Text, App_Text, C_Polygon, 
     Poly_Set, Cell_Array, Gen_D_Prim, C_Rectangle, Cgm_Circle, Circ_3, 
     Circ_3_Close, Circ_Centre, Circ_C_Close, C_Ellipse, Ellip_Arc,
-    El_Arc_Close, Circ_C_Reversed, ConnectingEdge };
+    El_Arc_Close, Circ_C_Reversed, ConnectingEdge, HyperbolicArcId, ParabolicArcId };
 
 
 /* class 5, attribute elements */
@@ -217,6 +218,7 @@ bool validInterpolationGeometry(const std::vector<std::variant<Operands...>> &ge
     return (nextX != 0 || nextY != 0) && (nextX != x || nextY != y);
 }
 
+bool validConicPoints(std::initializer_list<cgm::VdcPoint> points);
 bool distinctVdcPoints(const cgm::VdcPoint &first, const cgm::VdcPoint &second);
 void validateHatchDefinition(int index, cgm::HatchStyle style, const std::vector<int> &gaps,
     const std::vector<int> &lineTypes);

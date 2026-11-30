@@ -147,6 +147,9 @@ public:
         const RealVdcCoordinate &radius, std::optional<ArcClosure> closure) override;
     void ellipticalArcReal(const RealVdcPoint & center, const RealVdcPoint & firstAxis, const RealVdcPoint & secondAxis,
         const RealVdcPoint & startVector, const RealVdcPoint & endVector, std::optional<ArcClosure> closure) override;
+    void hyperbolicArc(const VdcPoint &center, const VdcPoint &transverse,
+        const VdcPoint &conjugate, const VdcPoint &startVector, const VdcPoint &endVector) override;
+    void parabolicArc(const VdcPoint &tangentIntersection, const VdcPoint &start, const VdcPoint &end) override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;
@@ -314,6 +317,7 @@ private:
         std::optional<bool> applySegmentTransform);
     void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
+    void writeConic(int id, std::initializer_list<VdcPoint> points);
     Point<std::uint64_t> encodeVdcOperandPoint(const VdcPoint &point) const;
     std::string encodeSdr(const StructuredDataRecord &record, std::size_t depth) const;
     void appendSdrOperand(std::string &result, SdrType type, const SdrValue &value, std::size_t depth) const;

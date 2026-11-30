@@ -568,6 +568,9 @@ public:
         const RealVdcCoordinate &radius, std::optional<ArcClosure> closure = std::nullopt);
     virtual void ellipticalArcReal(const RealVdcPoint & center, const RealVdcPoint & firstAxis, const RealVdcPoint & secondAxis,
         const RealVdcPoint & startVector, const RealVdcPoint & endVector, std::optional<ArcClosure> closure = std::nullopt);
+    virtual void hyperbolicArc(const VdcPoint &center, const VdcPoint &transverse,
+        const VdcPoint &conjugate, const VdcPoint &startVector, const VdcPoint &endVector);
+    virtual void parabolicArc(const VdcPoint &tangentIntersection, const VdcPoint &start, const VdcPoint &end);
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);

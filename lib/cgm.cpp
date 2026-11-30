@@ -264,6 +264,17 @@ void MetafileWriter::pictureDirectory(DirectoryLocationType type, const std::vec
     throw std::logic_error("Picture directory is not supported");
 }
 
+void MetafileWriter::hyperbolicArc(const VdcPoint &center, const VdcPoint &transverse,
+    const VdcPoint &conjugate, const VdcPoint &startVector, const VdcPoint &endVector)
+{
+    throw std::logic_error("Conic arcs are not supported");
+}
+
+void MetafileWriter::parabolicArc(const VdcPoint &tangentIntersection, const VdcPoint &start, const VdcPoint &end)
+{
+    throw std::logic_error("Conic arcs are not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

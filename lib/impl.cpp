@@ -516,6 +516,19 @@ bool validInterpolationStages(cgm::InterpolationStyle style, const std::vector<c
     return !stages.empty();
 }
 
+bool validConicPoints(std::initializer_list<cgm::VdcPoint> points)
+{
+    const cgm::VdcPoint *center = points.begin();
+    if (!distinctVdcPoints(center[0], center[1]) || !distinctVdcPoints(center[0], center[2])
+        || !distinctVdcPoints(center[1], center[2]))
+        return false;
+    if (points.size() == 3)
+        return true;
+    const cgm::VdcPoint zero = center[0].index() == 0
+        ? cgm::VdcPoint{cgm::Point<std::int64_t>{}} : cgm::VdcPoint{cgm::RealVdcPoint{}};
+    return distinctVdcPoints(zero, center[3]) && distinctVdcPoints(zero, center[4]);
+}
+
 bool distinctVdcPoints(const cgm::VdcPoint &first, const cgm::VdcPoint &second)
 {
     if (first.index() != second.index())
@@ -738,6 +751,7 @@ int scopeElementVersion(int elementClass, int id)
         || (elementClass == 1 && id >= ColorModelId && id <= GlyphMappingId)
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
         || (elementClass == 5 && id >= TextScore && id <= InterpInterior)
+        || (elementClass == 4 && (id == HyperbolicArcId || id == ParabolicArcId))
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == MaxVdcExt || id == SegPriExt))
