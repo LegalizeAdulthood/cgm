@@ -742,3 +742,37 @@ TEST_CASE("CMYK rasters round trip their fourth component across a row", "[scope
     REQUIRE(array.grid.cells.size() == 2);
     CHECK(std::get<cgm::DirectColor>(array.grid.cells[1]).black == 8);
 }
+
+TEST_CASE("CMYK calibration pairs grid component and coordinate lists", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    std::string zeros;
+    for (int i = 0; i < 22; ++i)
+        zeros += " 0";
+    ScopeInput input(binary, binary
+        ? "\x12\x62\x00\x04\x12\x9f\x00\x6a\x00\x09"s + std::string(86, '\0')
+          + "\x00\x01\x01\x02\x03\x04\x00\x01\x00\x00\x00\x02\x00\x00\x00\x03\x00\x00"s
+        : "COLRMODEL 4; COLRCALIB 9" + zeros + " 1 1 2 3 4 1 2 3;", 3, false);
+    readElements(*input.reader, 1);
+
+    const cgm::ColorCalibration calibration = std::get<cgm::ColorCalibration>(*input.reader->next());
+
+    REQUIRE(calibration.gridLocations.size() == 1);
+    CHECK(calibration.gridLocations.front().black == 4);
+    REQUIRE(calibration.gridValues.size() == 1);
+    CHECK(calibration.selection == cgm::ColorCalibrationSelection::WhiteAndGrid);
+}
+
+TEST_CASE("Colour calibration rejects a truncated lookup table", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    std::string zeros;
+    for (int i = 0; i < 21; ++i)
+        zeros += " 0";
+    ScopeInput input(binary, binary ? "\x12\x9f\x00\x58\x00\x04"s + std::string(84, '\0') + "\x00\x01"s
+        : "COLRCALIB 4" + zeros + " 1;", 3, false);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

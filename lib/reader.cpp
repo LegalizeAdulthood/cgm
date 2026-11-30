@@ -95,6 +95,10 @@ private:
     void validateColorTableSize(ColorIndex startIndex, std::size_t count, std::uint32_t limit) const;
     Element clearColorDescriptor(int id, const std::vector<ClearToken> &parameters);
     Element binaryColorDescriptor(int id, const std::vector<std::uint8_t> &data);
+    ColorCalibration clearColorCalibration(const std::vector<ClearToken> &parameters) const;
+    ColorCalibration binaryColorCalibration(const std::vector<std::uint8_t> &data) const;
+    std::size_t calibrationCount(std::int64_t count, std::size_t available) const;
+    ColorCalibrationSelection calibrationSelection(std::int64_t selection) const;
     ColorModel setColorModel(std::int64_t ordinal);
     DirectColor clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position, std::uint32_t limit) const;
     DirectColor clearDirectColor(const std::vector<ClearToken> &parameters, std::size_t &position) const;
@@ -655,6 +659,8 @@ std::optional<Element> StreamReader::nextClear()
                 {"BASIC7BIT", "BASIC8BIT", "EXTD7BIT", "EXTD8BIT"}));
         }
     }
+    if (m_element->elementClass == 1 && id == ColorCalibrationId)
+        return clearColorCalibration(parameters);
     if (m_element->elementClass == 1 && isColorDescriptor(id))
         return clearColorDescriptor(id, parameters);
     if (m_element->elementClass == 2 && id == ColSelMode)
@@ -1916,6 +1922,89 @@ DirectColor StreamReader::binaryDirectColor(const std::vector<std::uint8_t> &dat
     if (m_colorModel == ColorModel::CMYK)
         color.black = static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth));
     return color;
+}
+
+std::size_t StreamReader::calibrationCount(std::int64_t count, std::size_t available) const
+{
+    if (count < 0 || static_cast<std::uint64_t>(count) > available)
+        fail(ReadErrorKind::Malformed, "Calibration count exceeds available operands");
+    return static_cast<std::size_t>(count);
+}
+
+ColorCalibrationSelection StreamReader::calibrationSelection(std::int64_t selection) const
+{
+    if (selection < 1)
+        fail(ReadErrorKind::Malformed, "Invalid calibration selection");
+    if (selection > 9)
+        fail(ReadErrorKind::Unsupported, "Unrecognized registered calibration selection");
+    return static_cast<ColorCalibrationSelection>(selection);
+}
+
+template<typename ReadReal, typename ReadCount, typename ReadComponent, typename ReadLocation>
+ColorCalibration readCalibrationFields(ColorCalibrationSelection selection, ReadReal real, ReadCount count,
+    ReadComponent component, ReadLocation location)
+{
+    ColorCalibration result;
+    result.selection = selection;
+    for (RealOperand &value : result.referenceWhite)
+        value = real();
+    for (RealOperand &value : result.matrix1)
+        value = real();
+    for (RealOperand &value : result.matrix2)
+        value = real();
+    const std::size_t lookupCount = count(6);
+    for (auto &table : result.lookupTables)
+        for (std::size_t i = 0; i < lookupCount; ++i)
+            table.push_back({component(), component()});
+    const std::size_t gridCount = count(7);
+    for (std::size_t i = 0; i < gridCount; ++i)
+        result.gridLocations.push_back(location());
+    for (std::size_t i = 0; i < gridCount; ++i)
+        result.gridValues.push_back({real(), real(), real()});
+    return result;
+}
+
+ColorCalibration StreamReader::clearColorCalibration(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const auto operand = [&] () -> const ClearToken & {
+        return clearOperand(parameters, position, position != 0);
+    };
+    const ColorCalibrationSelection selection = calibrationSelection(clearInteger(operand()));
+    const ColorCalibration value = readCalibrationFields(selection,
+        [&] { return clearGeneralReal(operand()); },
+        [&](std::size_t group) {
+            const std::int64_t count = clearInteger(operand());
+            return calibrationCount(count, (parameters.size() - position) / group);
+        },
+        [&] { return clearUnsignedColor(operand(), m_colorComponentLimit); },
+        [&] {
+            DirectColor color{clearUnsignedColor(operand(), m_colorComponentLimit),
+                clearUnsignedColor(operand(), m_colorComponentLimit), clearUnsignedColor(operand(), m_colorComponentLimit)};
+            color.black = clearUnsignedColor(operand(), m_colorComponentLimit);
+            return color;
+        });
+    if (position != parameters.size() || !validColorCalibration(value, m_colorModel))
+        fail(ReadErrorKind::Malformed, "Invalid calibration for the active colour model");
+    return value;
+}
+
+ColorCalibration StreamReader::binaryColorCalibration(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const ColorCalibrationSelection selection = calibrationSelection(binaryInteger(data, position, m_indexWidth));
+    const auto component = [&] { return static_cast<std::uint32_t>(binaryBits(data, position, m_colorWidth)); };
+    const ColorCalibration value = readCalibrationFields(selection,
+        [&] { return binaryReal(data, position, m_generalRealPrecision); },
+        [&](std::size_t group) {
+            const std::int64_t count = binaryInteger(data, position, m_integerWidth);
+            return calibrationCount(count, (data.size() - position) / group);
+        },
+        component,
+        [&] { return DirectColor{component(), component(), component(), component()}; });
+    if (position != data.size() || !validColorCalibration(value, m_colorModel))
+        fail(ReadErrorKind::Malformed, "Invalid calibration for the active colour model");
+    return value;
 }
 
 ColorModel StreamReader::setColorModel(std::int64_t ordinal)
@@ -3870,6 +3959,8 @@ Element StreamReader::nextBinary()
             return static_cast<CharCodeAnnouncer>(binaryEnumeration(binarySingleInteger(data, 16), 3));
         }
     }
+    if (m_element->elementClass == 1 && id == ColorCalibrationId)
+        return binaryColorCalibration(data);
     if (m_element->elementClass == 1 && isColorDescriptor(id))
         return binaryColorDescriptor(id, data);
     if (m_element->elementClass == 2 && id == ColSelMode)
