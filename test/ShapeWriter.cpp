@@ -208,3 +208,15 @@ TEST_CASE("Invalid closure is rejected before any arc bytes are written", "[shap
 
     CHECK(output.str().empty());
 }
+
+TEST_CASE("Binary arcs reject vectors that round down to zero", "[shapes]")
+{
+    WriterFixture<cgm::Encoding::Binary> fixture;
+    fixture.writer->vdcType(cgm::VdcType::Real);
+    fixture.stream.str("");
+
+    CHECK_THROWS_AS(fixture.writer->circularArcCenterReal({0.25, 0.5},
+        {0x1p-20, 0.0}, {0.5, 0.25}, 0.75), std::invalid_argument);
+
+    CHECK(fixture.stream.str().empty());
+}

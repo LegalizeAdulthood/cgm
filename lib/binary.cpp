@@ -939,9 +939,31 @@ void BinaryMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     encoded.reserve(count);
     for (std::size_t i = 0; i < count; ++i)
         encoded.push_back(encodeVdcPoint(points[i]));
-    if (elementClass == 4 && (elementCode == C_Ellipse || elementCode == Ellip_Arc || elementCode == El_Arc_Close)
-        && !distinctEllipsePoints(encoded[0], encoded[1], encoded[2]))
-        throw std::invalid_argument("Encoded ellipse points must be distinct");
+    if (elementClass == 4)
+    {
+        const auto geometricPoint = [this](Point<std::uint64_t> point) {
+            if (m_vdcPrecision.realRepresentation == RealPrecision::Floating)
+            {
+                // Treat both IEEE signs of zero as the same geometric coordinate.
+                const std::uint64_t sign = std::uint64_t{1} << (m_vdcPrecision.realWidth - 1);
+                if (point.x == sign)
+                    point.x = 0;
+                if (point.y == sign)
+                    point.y = 0;
+            }
+            return point;
+        };
+        const bool ellipticalArc = elementCode == Ellip_Arc || elementCode == El_Arc_Close;
+        if ((elementCode == C_Ellipse || ellipticalArc)
+            && !distinctEllipsePoints(geometricPoint(encoded[0]), geometricPoint(encoded[1]), geometricPoint(encoded[2])))
+            throw std::invalid_argument("Encoded ellipse points must be distinct");
+        if (elementCode == Circ_Centre || elementCode == Circ_C_Close || ellipticalArc)
+        {
+            const std::size_t start = ellipticalArc ? 3 : 1;
+            if (!nonzeroArcVectors(geometricPoint(encoded[start]), geometricPoint(encoded[start + 1])))
+                throw std::invalid_argument("Arc vectors must remain nonzero at the active VDC precision");
+        }
+    }
 
     startElement(elementClass, elementCode);
     for (const Point<std::uint64_t> &point : encoded)
