@@ -391,9 +391,18 @@ bool SegmentState::contains(std::int64_t name) const
     return globalNames.count(name) != 0 || localNames.count(name) != 0;
 }
 
-void SegmentState::begin(std::int64_t name, bool global)
+bool SegmentState::definedInPictureBody(std::int64_t name) const
 {
-    (global ? globalNames : localNames).insert(name);
+    const auto found = localNames.find(name);
+    return found != localNames.end() && found->second == SegmentScope::PictureBody;
+}
+
+void SegmentState::begin(std::int64_t name, SegmentScope scope)
+{
+    if (scope == SegmentScope::MetafileDescriptor)
+        globalNames.insert(name);
+    else
+        localNames.emplace(name, scope);
     active = name;
     attributesOpen = true;
     seenAttributes = 0;
@@ -744,6 +753,13 @@ void ApplicationScopes::advance(int elementClass, int id)
 bool ApplicationScopes::finalAppendAllowed() const
 {
     return m_frames.empty() || !current().spansText;
+}
+
+bool ApplicationScopes::hasContextIndependentFrame() const
+{
+    return std::any_of(m_frames.begin(), m_frames.end(), [](const ApplicationFrame &frame) {
+        return frame.inheritance == cgm::ApplicationInheritance::ApplicationStructure;
+    });
 }
 
 const ApplicationFrame &ApplicationScopes::current() const

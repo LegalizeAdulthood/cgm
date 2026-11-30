@@ -3378,7 +3378,9 @@ BeginSegment StreamReader::beginSegment(std::int64_t name)
 {
     if (m_segments.contains(name))
         fail(ReadErrorKind::Malformed, "Duplicate segment name");
-    m_segments.begin(name, m_phase == Phase::MetafileDescriptor);
+    const SegmentScope scope = m_phase == Phase::PictureBody ? SegmentScope::PictureBody
+        : m_phase == Phase::PictureDescriptor ? SegmentScope::PictureDescriptor : SegmentScope::MetafileDescriptor;
+    m_segments.begin(name, scope);
     m_segmentContexts.clear();
     return {name};
 }

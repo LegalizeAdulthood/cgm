@@ -81,6 +81,8 @@ protected:
     PictureState m_pictureState = PictureState::Outside;
     void validateSegmentAttribute(int id, int name) const;
     void validateSegmentName(int name) const;
+    void recordSegmentDefinition(int name);
+    void validateCopiedSegment(int name) const;
     SegmentState m_segments;
     std::set<int> m_pictureContexts;
     std::set<int> m_segmentContexts;

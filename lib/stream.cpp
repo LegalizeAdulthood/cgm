@@ -235,6 +235,21 @@ void MetafileStreamWriter::validateSegmentName(int name) const
         throw std::invalid_argument("Duplicate segment name");
 }
 
+void MetafileStreamWriter::recordSegmentDefinition(int name)
+{
+    const SegmentScope scope = m_pictureState == PictureState::Body ? SegmentScope::PictureBody
+        : m_pictureState == PictureState::Descriptor ? SegmentScope::PictureDescriptor : SegmentScope::MetafileDescriptor;
+    m_segments.begin(name, scope);
+}
+
+void MetafileStreamWriter::validateCopiedSegment(int name) const
+{
+    if (!m_segments.contains(name) || m_segments.active == name)
+        throw std::invalid_argument("COPY SEGMENT requires an existing, closed segment");
+    if (m_applications.hasContextIndependentFrame() && m_segments.definedInPictureBody(name))
+        throw std::invalid_argument("COPY SEGMENT in a context-independent application structure requires a descriptor segment");
+}
+
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();

@@ -921,3 +921,50 @@ TEST_CASE("Run-length tiles emit the run count precision record", "[scopes]")
         ? "\x43\x8f\x00\x06\x00\x00\x00\x01\x06\x00\x06\x00\x01\x00\x02\xe0\x00\x00"s
         : "BitonalTile 6 0 0 1 \"6 1 2\" E;\n"));
 }
+
+TEST_CASE("COPY SEGMENT cannot use a picture-body name inside an independent structure", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool nested = GENERATE(false, true);
+    ScopeOutput out(binary, 4);
+    out.beginPicture();
+    out.writer->beginSegment(4);
+    out.writer->endSegment();
+    out.writer->beginApplicationStructure("outer", "t", cgm::ApplicationInheritance::ApplicationStructure);
+    out.writer->beginApplicationStructureBody();
+    if (nested)
+    {
+        out.writer->beginApplicationStructure("inner", "t", cgm::ApplicationInheritance::StateList);
+        out.writer->beginApplicationStructureBody();
+    }
+    const cgm::SegmentTransform identity{{1.0, 0.0, 0.0, 1.0}, cgm::Point<std::int64_t>{0, 0}};
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->copySegment(4, identity, false), std::invalid_argument);
+
+    CHECK(out.stream.str() == prefix);
+}
+
+TEST_CASE("COPY SEGMENT accepts names visible to the application's inherited context", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const int before = GENERATE(0, 1, 2);
+    ScopeOutput out(binary, 4);
+    if (before >= 1)
+        out.writer->beginPicture("p");
+    if (before == 2)
+        out.writer->beginPictureBody();
+    out.writer->beginSegment(4);
+    out.writer->endSegment();
+    if (before == 0)
+        out.writer->beginPicture("p");
+    if (before < 2)
+        out.writer->beginPictureBody();
+    const cgm::ApplicationInheritance inheritance = before == 2
+        ? cgm::ApplicationInheritance::StateList : cgm::ApplicationInheritance::ApplicationStructure;
+    out.writer->beginApplicationStructure("s", "t", inheritance);
+    out.writer->beginApplicationStructureBody();
+    const cgm::SegmentTransform identity{{1.0, 0.0, 0.0, 1.0}, cgm::Point<std::int64_t>{0, 0}};
+
+    CHECK_NOTHROW(out.writer->copySegment(4, identity, false));
+}

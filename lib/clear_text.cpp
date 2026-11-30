@@ -332,8 +332,7 @@ void ClearTextMetafileWriter::segmentPickPriority(int name, int priority)
 
 void ClearTextMetafileWriter::copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform)
 {
-    if (!m_segments.contains(name) || m_segments.active == name)
-        throw std::invalid_argument("COPY SEGMENT requires an existing, closed segment");
+    validateCopiedSegment(name);
     writeSegmentMatrix(CopySeg, name, transform, applySegmentTransform);
 }
 
@@ -364,7 +363,7 @@ void ClearTextMetafileWriter::beginSegment(int name)
     startElement(0, B_Seg);
     writeName(name);
     flushElement();
-    m_segments.begin(name, m_pictureState == PictureState::Outside);
+    recordSegmentDefinition(name);
 }
 
 void ClearTextMetafileWriter::endSegment()

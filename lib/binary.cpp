@@ -497,8 +497,7 @@ void BinaryMetafileWriter::segmentPickPriority(int name, int priority)
 
 void BinaryMetafileWriter::copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform)
 {
-    if (!m_segments.contains(name) || m_segments.active == name)
-        throw std::invalid_argument("COPY SEGMENT requires an existing, closed segment");
+    validateCopiedSegment(name);
     writeSegmentMatrix(CopySeg, name, transform, applySegmentTransform);
 }
 
@@ -529,7 +528,7 @@ void BinaryMetafileWriter::beginSegment(int name)
     writeName(name);
     flushElement(Flush::Final);
     flushBuffer();
-    m_segments.begin(name, m_pictureState == PictureState::Outside);
+    recordSegmentDefinition(name);
 }
 
 void BinaryMetafileWriter::endSegment()

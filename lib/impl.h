@@ -172,14 +172,17 @@ bool isVersionTwoPictureDescriptor(int elementId);
 const char *viewportModeName(cgm::DeviceViewportMode mode);
 const char *viewportHorizontalName(cgm::ViewportHorizontalAlignment horizontal);
 const char *viewportVerticalName(cgm::ViewportVerticalAlignment vertical);
+enum class SegmentScope { MetafileDescriptor, PictureDescriptor, PictureBody };
+
 struct SegmentState
 {
     std::optional<std::int64_t> active;
     std::set<std::int64_t> globalNames;
-    std::set<std::int64_t> localNames;
+    std::map<std::int64_t, SegmentScope> localNames;
 
     bool contains(std::int64_t name) const;
-    void begin(std::int64_t name, bool global);
+    bool definedInPictureBody(std::int64_t name) const;
+    void begin(std::int64_t name, SegmentScope scope);
     bool allowsAttribute(int id, std::int64_t name) const;
     void advance(int elementClass, int id);
     bool attributesOpen = false;
@@ -251,6 +254,7 @@ public:
     void advance(int elementClass, int id);
     void end();
     bool finalAppendAllowed() const;
+    bool hasContextIndependentFrame() const;
     const ApplicationFrame &current() const;
 
 private:
