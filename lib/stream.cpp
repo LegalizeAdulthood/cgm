@@ -202,6 +202,13 @@ std::string MetafileStreamWriter::captureDefaults(const std::function<void(Metaf
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();
+    const int scopeVersion = scopeElementVersion(elementClass, elementId);
+    if (scopeVersion > 1 && m_metafileVersion < scopeVersion)
+        throw std::logic_error("Element requires a later metafile version");
+    if (!allowsPrimitiveScope(m_primitiveScope, elementClass, elementId))
+        throw std::logic_error("Element is illegal in the current primitive scope");
+    if (elementClass == 0 && elementId == B_Figure && m_pictureState != PictureState::Body)
+        throw std::logic_error("BEGIN FIGURE requires a picture body");
     if (elementClass == 2 && isVersionTwoPictureDescriptor(elementId) && (m_hasVersion || !m_metafileOpen) && m_metafileVersion < 2)
         throw std::logic_error("Picture descriptor requires metafile version 2 or later");
     if (elementClass == 4 && elementId == Circ_C_Reversed && m_metafileVersion < 2)
@@ -278,6 +285,7 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
 
 void MetafileStreamWriter::recordElement()
 {
+    m_primitiveScope = nextPrimitiveScope(m_primitiveScope, m_elementClass, m_elementId);
     if (m_elementClass == 2 && isVersionTwoPictureDescriptor(m_elementId))
         m_requiredMetafileVersion = std::max(2, m_requiredMetafileVersion);
     if (m_elementClass == 0 && m_elementId == B_Mf)

@@ -239,6 +239,30 @@ void ClearTextMetafileWriter::beginPicture(std::string_view identifier)
     flushElement();
 }
 
+void ClearTextMetafileWriter::beginFigure()
+{
+    startElement(0, B_Figure);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::endFigure()
+{
+    startElement(0, E_Figure);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::newRegion()
+{
+    startElement(3, NewRegion);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::connectingEdge()
+{
+    startElement(4, ConnectingEdge);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::beginPictureBody()
 {
     startElement(0, (int) B_Pic_Body);

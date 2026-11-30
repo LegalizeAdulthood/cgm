@@ -421,6 +421,34 @@ void BinaryMetafileWriter::beginPicture(std::string_view identifier)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::beginFigure()
+{
+    startElement(0, B_Figure);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::endFigure()
+{
+    startElement(0, E_Figure);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::newRegion()
+{
+    startElement(3, NewRegion);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::connectingEdge()
+{
+    startElement(4, ConnectingEdge);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::beginPictureBody()
 {
     startElement(0, (int) B_Pic_Body);

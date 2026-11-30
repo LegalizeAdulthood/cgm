@@ -404,6 +404,26 @@ void MetafileWriter::fillRepresentation(int index, InteriorStyle style, const Co
     throw std::logic_error("This bundle representation is unsupported");
 }
 
+void MetafileWriter::beginFigure()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::endFigure()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::newRegion()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::connectingEdge()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
 {
     throw std::logic_error("Bundle representations are unsupported by this writer");

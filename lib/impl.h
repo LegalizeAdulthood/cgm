@@ -62,7 +62,7 @@ enum enum_cgm_fun {
 /* class 0, delimiter elements */
 
 enum cgm_class_0 {
-    No_Op = 0, B_Mf, E_Mf, B_Pic, B_Pic_Body, E_Pic };
+    No_Op = 0, B_Mf, E_Mf, B_Pic, B_Pic_Body, E_Pic, B_Seg, E_Seg, B_Figure, E_Figure };
 
 
 /* class 1, metafile descriptor elements */
@@ -83,7 +83,7 @@ enum cgm_class_2 {
 /* class 3, control elements */
 
 enum cgm_class_3 {
-    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic };
+    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion };
 
 
 /* class 4, graphical primitives */
@@ -92,7 +92,7 @@ enum cgm_class_4 {
     PolyLine = 1, Dis_Poly, PolyMarker, Text, Rex_Text, App_Text, C_Polygon, 
     Poly_Set, Cell_Array, Gen_D_Prim, C_Rectangle, Cgm_Circle, Circ_3, 
     Circ_3_Close, Circ_Centre, Circ_C_Close, C_Ellipse, Ellip_Arc,
-    El_Arc_Close, Circ_C_Reversed };
+    El_Arc_Close, Circ_C_Reversed, ConnectingEdge };
 
 
 /* class 5, attribute elements */
@@ -166,6 +166,10 @@ bool isVersionTwoPictureDescriptor(int elementId);
 const char *viewportModeName(cgm::DeviceViewportMode mode);
 const char *viewportHorizontalName(cgm::ViewportHorizontalAlignment horizontal);
 const char *viewportVerticalName(cgm::ViewportVerticalAlignment vertical);
+enum class PrimitiveScope { None, Figure };
+bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
+PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
+int scopeElementVersion(int elementClass, int id);
 bool allowsTextContinuation(int elementClass, int elementId);
 void validateTextFlag(cgm::TextFlag flag);
 bool equalVdc(const cgm::RealVdcCoordinate &a, const cgm::RealVdcCoordinate &b);

@@ -70,6 +70,7 @@ protected:
         Body
     };
     PictureState m_pictureState = PictureState::Outside;
+    PrimitiveScope m_primitiveScope = PrimitiveScope::None;
     bool m_textOpen = false;
     bool m_metafileOpen = false;
     bool m_explicitMetafileWritten = false;

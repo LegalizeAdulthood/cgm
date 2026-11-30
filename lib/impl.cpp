@@ -384,6 +384,46 @@ const char *viewportVerticalName(cgm::ViewportVerticalAlignment vertical)
     throw std::invalid_argument("Invalid vertical viewport alignment");
 }
 
+int scopeElementVersion(int elementClass, int id)
+{
+    if ((elementClass == 0 && (id == B_Figure || id == E_Figure))
+        || (elementClass == 3 && id == NewRegion) || (elementClass == 4 && id == ConnectingEdge))
+        return 2;
+    return 1;
+}
+
+static bool figurePrimitive(int id)
+{
+    return id == PolyLine || id == Dis_Poly || (id >= C_Polygon && id <= Poly_Set)
+        || (id >= Gen_D_Prim && id <= ConnectingEdge);
+}
+
+bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id)
+{
+    if (scope == PrimitiveScope::None)
+        return !(elementClass == 0 && id == E_Figure)
+            && !(elementClass == 3 && id == NewRegion)
+            && !(elementClass == 4 && id == ConnectingEdge);
+    if (elementClass == 0)
+        return id == E_Figure || id == No_Op;
+    if (elementClass == 3)
+        return id == vdcIntPrec || id == vdcRPrec || id == AuxCol || id == Transp || id == NewRegion;
+    if (elementClass == 4)
+        return figurePrimitive(id);
+    if (elementClass == 5)
+        return (id >= EdBIndex && id <= EdVis) || id == AspsFlags;
+    return elementClass == 6 || elementClass == 7;
+}
+
+PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id)
+{
+    if (elementClass == 0 && id == B_Figure)
+        return PrimitiveScope::Figure;
+    if (elementClass == 0 && id == E_Figure)
+        return PrimitiveScope::None;
+    return scope;
+}
+
 bool allowsTextContinuation(int elementClass, int elementId)
 {
     if (elementClass == 0)

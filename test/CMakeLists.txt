@@ -20,6 +20,7 @@ add_executable(test-cgm
     AttributeReader.cpp
     ExternalWriter.cpp
     ExternalReader.cpp
+    ScopeWriter.cpp
     ShapeWriter.cpp
     ShapeReader.cpp
     RasterWriter.cpp

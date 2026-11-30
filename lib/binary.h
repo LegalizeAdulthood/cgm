@@ -15,6 +15,10 @@ public:
     void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
     void beginPicture(std::string_view identifier) override;
+    void beginFigure() override;
+    void endFigure() override;
+    void newRegion() override;
+    void connectingEdge() override;
     void beginPictureBody() override;
     void endPicture() override;
     void metafileVersion(int value) override;

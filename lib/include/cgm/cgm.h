@@ -299,6 +299,10 @@ public:
     virtual void beginMetafile(std::string_view identifier) = 0;
     virtual void endMetafile() = 0;
     virtual void beginPicture(std::string_view identifier) = 0;
+    virtual void beginFigure();
+    virtual void endFigure();
+    virtual void newRegion();
+    virtual void connectingEdge();
     virtual void beginPictureBody() = 0;
     virtual void endPicture() = 0;
     virtual void metafileVersion(int value) = 0;
