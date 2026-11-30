@@ -1,11 +1,42 @@
 #include "ReaderFixture.h"
 
 #include <sstream>
+#include <tuple>
 
 using namespace cgm_test;
 
 namespace
 {
+double vdcNumber(cgm::FixedPointReal fixed)
+{
+    return fixed.whole + fixed.fraction / 4294967296.0;
+}
+
+template<typename... Alternatives>
+double vdcNumber(const std::variant<Alternatives...> &number)
+{
+    return std::visit([](auto value) -> double {
+        if constexpr (std::is_same_v<decltype(value), cgm::FixedPointReal>)
+            return vdcNumber(value);
+        else
+            return static_cast<double>(value);
+    }, number);
+}
+
+double vdcPointX(const cgm::VdcPoint &point)
+{
+    if (const cgm::RealVdcPoint *real = std::get_if<cgm::RealVdcPoint>(&point))
+        return vdcNumber(real->x);
+    return static_cast<double>(std::get<cgm::Point<std::int64_t>>(point).x);
+}
+
+double vdcPointY(const cgm::VdcPoint &point)
+{
+    if (const cgm::RealVdcPoint *real = std::get_if<cgm::RealVdcPoint>(&point))
+        return vdcNumber(real->y);
+    return static_cast<double>(std::get<cgm::Point<std::int64_t>>(point).y);
+}
+
 struct ShapeInput
 {
     ShapeInput(cgm::Encoding encoding, const std::string &body, bool real = false)
@@ -173,4 +204,93 @@ TEST_CASE("An incremental clear-text line round trips as absolute positions", "[
     CHECK(line.points[1].y == 5);
     CHECK(line.points[2].x == 2);
     CHECK(line.points[2].y == 2);
+}
+
+TEST_CASE("Rectangle corners retain their input order", "[shapes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    const std::string command = binary
+        ? (real ? "\x41\x70\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\xc0\x00\x00\x01\x00\x00"s : "\x41\x68\xff\xff\x00\x02\x00\x03\x00\x04"s)
+        : (real ? "RECT (.125,.25) (.75,1);" : "RECT -1,2 3,4;");
+    ShapeInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, command, real);
+
+    const cgm::Rectangle rectangle = std::get<cgm::Rectangle>(*input.reader->next());
+
+    if (real)
+    {
+        const cgm::RealVdcRectangle points = std::get<cgm::RealVdcRectangle>(rectangle.corners);
+        CHECK(vdcNumber(points[0].x) == 0.125);
+        CHECK(vdcNumber(points[1].y) == 1.0);
+    }
+    else
+    {
+        const cgm::IntegerVdcRectangle points = std::get<cgm::IntegerVdcRectangle>(rectangle.corners);
+        CHECK(points[0].x == -1);
+        CHECK(points[1].y == 4);
+    }
+}
+
+TEST_CASE("Circle radius is a separate scalar at VDC precision", "[shapes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    const std::string command = binary
+        ? (real ? "\x41\x8c\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x80\x00"s : "\x41\x86\x00\x01\x00\x02\x00\x05"s)
+        : (real ? "CIRCLE (.125,.25) .5;" : "CIRCLE 1,2 5;");
+    ShapeInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, command, real);
+
+    const cgm::Circle circle = std::get<cgm::Circle>(*input.reader->next());
+
+    CHECK(vdcPointX(circle.center) == (real ? 0.125 : 1.0));
+    CHECK(vdcNumber(circle.radius) == (real ? 0.5 : 5.0));
+}
+
+TEST_CASE("Ellipse decoding identifies both conjugate endpoints", "[shapes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    const std::string command = binary
+        ? (real ? "\x42\x38\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x80\x00\x00\x00\x40\x00\x00\x00\x20\x00\x00\x00\xc0\x00"s : "\x42\x2c\x00\x01\x00\x02\x00\x03\x00\x02\x00\x01\x00\x04"s)
+        : (real ? "ELLIPSE (.125,.25) (.5,.25) (.125,.75);" : "ELLIPSE 1,2 3,2 1,4;");
+    ShapeInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, command, real);
+
+    const cgm::Ellipse ellipse = std::get<cgm::Ellipse>(*input.reader->next());
+
+    CHECK(vdcPointX(ellipse.center) == (real ? 0.125 : 1.0));
+    CHECK(vdcPointX(ellipse.firstAxis) == (real ? 0.5 : 3.0));
+    CHECK(vdcPointY(ellipse.secondAxis) == (real ? 0.75 : 4.0));
+}
+
+TEST_CASE("Primitive decoders reject missing or invalid geometry", "[shapes]")
+{
+    const bool binary = GENERATE(false, true);
+    using Sample = std::tuple<std::string, std::string>;
+    const Sample sample = GENERATE(values<Sample>({
+        {"\x41\x64\x00\x01\x00\x02"s, "RECT 1,2;"},
+        {"\x41\x86\x00\x01\x00\x02\xff\xff"s, "CIRCLE 1,2 -1;"},
+        {"\x42\x2c\x00\x01\x00\x02\x00\x03\x00\x04\x00\x03\x00\x04"s, "ELLIPSE 1,2 3,4 3,4;"}}));
+    ShapeInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText,
+        binary ? std::get<0>(sample) : std::get<1>(sample));
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Circle geometry round trips in both encodings", "[shapes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->vdcType(cgm::VdcType::Real);
+    output.str("");
+    writer->circleReal({0.25, 0.125}, 0.75);
+    ShapeInput input(encoding, output.str(), true);
+
+    const cgm::Circle circle = std::get<cgm::Circle>(*input.reader->next());
+
+    CHECK(vdcPointX(circle.center) == 0.25);
+    CHECK(vdcPointY(circle.center) == 0.125);
+    CHECK(vdcNumber(circle.radius) == 0.75);
 }

@@ -153,6 +153,10 @@ private:
     PolygonSet clearPolygonSet(const std::vector<ClearToken> &parameters, bool incremental) const;
     PolygonSet binaryPolygonSet(const std::vector<std::uint8_t> &data) const;
     PolygonSet polygonSet(std::vector<FlaggedVdcPoint> vertices) const;
+    Circle clearCircle(const std::vector<ClearToken> &parameters) const;
+    Circle binaryCircle(const std::vector<std::uint8_t> &data) const;
+    Ellipse ellipse(const std::array<VdcPoint, 3> &points) const;
+    void validateRadius(const NumericOperand &radius) const;
     static std::size_t minimumPrimitivePoints(int id);
     Element pointPrimitive(int id, VdcPointList points) const;
     VdcRectangle rectangle(VdcPointList points) const;
@@ -598,6 +602,12 @@ std::optional<Element> StreamReader::nextClear()
         return clearRestrictedText(parameters);
     if (m_element->elementClass == 4 && id == App_Text)
         return clearTextPiece(parameters, 0);
+    if (m_element->elementClass == 4 && id == C_Rectangle)
+        return Rectangle{rectangle(clearPointList(parameters, 2))};
+    if (m_element->elementClass == 4 && id == Cgm_Circle)
+        return clearCircle(parameters);
+    if (m_element->elementClass == 4 && id == C_Ellipse)
+        return ellipse(clearAttributePoints<3>(parameters, true));
     if (m_element->elementClass == 4 && id == Poly_Set)
         return clearPolygonSet(parameters, incremental);
     if (m_element->elementClass == 4 && (id == PolyLine || id == Dis_Poly || id == PolyMarker || id == C_Polygon))
@@ -1284,6 +1294,46 @@ void StreamReader::validateTextExtents(const NumericOperand &width, const Numeri
 {
     if (isNegative(width) || isNegative(height))
         fail(ReadErrorKind::Malformed, "Restricted text dimensions must be nonnegative");
+}
+
+void StreamReader::validateRadius(const NumericOperand &radius) const
+{
+    if (isNegative(radius))
+        fail(ReadErrorKind::Malformed, "Radius must be nonnegative");
+}
+
+Circle StreamReader::clearCircle(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const VdcPoint center = clearVdcPoint(parameters, position, true);
+    clearPointSeparator(parameters, position);
+    const NumericOperand radius = clearVdcOperand(clearOperand(parameters, position, false));
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected circle operands");
+    validateRadius(radius);
+    return {center, radius};
+}
+
+Circle StreamReader::binaryCircle(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const VdcPoint center = binaryVdcPoint(data, position);
+    const NumericOperand radius = binaryVdcOperand(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected circle operands");
+    validateRadius(radius);
+    return {center, radius};
+}
+
+Ellipse StreamReader::ellipse(const std::array<VdcPoint, 3> &points) const
+{
+    const bool distinct = std::visit([&points](const auto &center) {
+        using PointType = std::decay_t<decltype(center)>;
+        return distinctEllipsePoints(center, std::get<PointType>(points[1]), std::get<PointType>(points[2]));
+    }, points[0]);
+    if (!distinct)
+        fail(ReadErrorKind::Malformed, "Ellipse points must be distinct");
+    return {points[0], points[1], points[2]};
 }
 
 CharacterHeight StreamReader::clearCharacterHeight(const std::vector<ClearToken> &parameters) const
@@ -2427,6 +2477,12 @@ Element StreamReader::nextBinary()
         return binaryRestrictedText(data);
     if (m_element->elementClass == 4 && id == App_Text)
         return binaryTextPiece(data, 0);
+    if (m_element->elementClass == 4 && id == C_Rectangle)
+        return Rectangle{rectangle(binaryPointList(data, 2))};
+    if (m_element->elementClass == 4 && id == Cgm_Circle)
+        return binaryCircle(data);
+    if (m_element->elementClass == 4 && id == C_Ellipse)
+        return ellipse(binaryAttributePoints<3>(data));
     if (m_element->elementClass == 4 && id == Poly_Set)
         return binaryPolygonSet(data);
     if (m_element->elementClass == 4 && (id == PolyLine || id == Dis_Poly || id == PolyMarker || id == C_Polygon))
