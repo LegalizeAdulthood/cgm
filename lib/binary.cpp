@@ -957,7 +957,7 @@ void BinaryMetafileWriter::writeRealPoints(int elementClass, int elementCode,
         if ((elementCode == C_Ellipse || ellipticalArc)
             && !distinctEllipsePoints(geometricPoint(encoded[0]), geometricPoint(encoded[1]), geometricPoint(encoded[2])))
             throw std::invalid_argument("Encoded ellipse points must be distinct");
-        if (elementCode == Circ_Centre || elementCode == Circ_C_Close || ellipticalArc)
+        if (elementCode == Circ_Centre || elementCode == Circ_C_Close || elementCode == Circ_C_Reversed || ellipticalArc)
         {
             const std::size_t start = ellipticalArc ? 3 : 1;
             if (!nonzeroArcVectors(geometricPoint(encoded[start]), geometricPoint(encoded[start + 1])))
@@ -1128,6 +1128,23 @@ void BinaryMetafileWriter::circularArcThreePoint(Point<int> start, Point<int> in
     const Point<int> points[] = {start, intermediate, end};
     writeIntegerPoints(4, closure ? Circ_3_Close : Circ_3,
         points, std::size(points), std::nullopt, closure);
+}
+
+void BinaryMetafileWriter::circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    const Point<int> points[] = {center, startVector, endVector};
+    writeIntegerPoints(4, Circ_C_Reversed, points, std::size(points), radius);
+}
+
+void BinaryMetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
+        const RealVdcPoint &endVector, const RealVdcCoordinate &radius)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    const RealVdcPoint points[] = {center, startVector, endVector};
+    writeRealPoints(4, Circ_C_Reversed, points, std::size(points), radius);
 }
 
 void BinaryMetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,

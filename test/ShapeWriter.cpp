@@ -220,3 +220,35 @@ TEST_CASE("Binary arcs reject vectors that round down to zero", "[shapes]")
 
     CHECK(fixture.stream.str().empty());
 }
+
+TEST_CASE("Reversed centre arcs keep the centre vectors and radius in order", "[shapes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output,
+        binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    writer->metafileVersion(2);
+    if (real)
+        writer->vdcType(cgm::VdcType::Real);
+    output.str("");
+
+    if (real)
+        writer->circularArcCenterReversedReal({0.125, 0.25}, {0.375, 0.5}, {0.625, 0.75}, 0.875);
+    else
+        writer->circularArcCenterReversed({1, 2}, {3, 4}, {5, 6}, 7);
+
+    CHECK(output.str() == (binary ? (real ? "\x42\x9c\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00"s : "\x42\x8e\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x06\x00\x07"s)
+        : (real ? "ArcCtrRev 0.125,0.25 0.375,0.5 0.625,0.75 0.875;\n" : "ArcCtrRev 1,2 3,4 5,6 7;\n")));
+}
+
+TEST_CASE("Reversed centre arcs require version two or later", "[shapes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+
+    CHECK_THROWS_AS(writer->circularArcCenterReversed({1, 2}, {3, 4}, {5, 6}, 7), std::logic_error);
+
+    CHECK(output.str().empty());
+}

@@ -194,6 +194,8 @@ std::string MetafileStreamWriter::captureDefaults(const std::function<void(Metaf
 void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
 {
     checkOutput();
+    if (elementClass == 4 && elementId == Circ_C_Reversed && m_metafileVersion < 2)
+        throw std::logic_error("CIRCULAR ARC CENTRE REVERSED requires metafile version 2 or later");
     if (elementClass == 4 && elementId == App_Text && !m_textOpen)
         throw std::logic_error("APPEND TEXT requires an open text run");
     if (m_textOpen && !allowsTextContinuation(elementClass, elementId))

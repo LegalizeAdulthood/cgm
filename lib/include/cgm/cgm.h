@@ -362,6 +362,9 @@ public:
     virtual void polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list);
     virtual void circularArcThreePoint(Point<int> start, Point<int> intermediate, Point<int> end,
         std::optional<ArcClosure> closure = std::nullopt);
+    virtual void circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius);
+    virtual void circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
+        const RealVdcPoint &endVector, const RealVdcCoordinate &radius);
     virtual void circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure = std::nullopt);
     virtual void ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,

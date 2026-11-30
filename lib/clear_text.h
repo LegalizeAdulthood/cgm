@@ -86,6 +86,9 @@ public:
     void polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list) override;
     void circularArcThreePoint(Point<int> start, Point<int> intermediate, Point<int> end,
         std::optional<ArcClosure> closure) override;
+    void circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius) override;
+    void circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
+        const RealVdcPoint &endVector, const RealVdcCoordinate &radius) override;
     void circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure) override;
     void ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,

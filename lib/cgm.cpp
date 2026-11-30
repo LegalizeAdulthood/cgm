@@ -382,6 +382,17 @@ void MetafileWriter::circularArcThreePoint(Point<int> start, Point<int> intermed
     throw std::logic_error("Arcs are unsupported by this writer");
 }
 
+void MetafileWriter::circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius)
+{
+    throw std::logic_error("Reversed centre arcs are unsupported by this writer");
+}
+
+void MetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
+        const RealVdcPoint &endVector, const RealVdcCoordinate &radius)
+{
+    throw std::logic_error("Reversed centre arcs are unsupported by this writer");
+}
+
 void MetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure)
 {

@@ -970,6 +970,23 @@ void ClearTextMetafileWriter::circularArcThreePoint(Point<int> start, Point<int>
         points, std::size(points), false, std::nullopt, closure);
 }
 
+void ClearTextMetafileWriter::circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    const Point<int> points[] = {center, startVector, endVector};
+    writeIntegerPoints(4, Circ_C_Reversed, points, std::size(points), false, radius);
+}
+
+void ClearTextMetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
+        const RealVdcPoint &endVector, const RealVdcCoordinate &radius)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    const RealVdcPoint points[] = {center, startVector, endVector};
+    writeRealPoints(4, Circ_C_Reversed, points, std::size(points), false, radius);
+}
+
 void ClearTextMetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
         int radius, std::optional<ArcClosure> closure)
 {

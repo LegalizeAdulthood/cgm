@@ -92,7 +92,7 @@ enum cgm_class_4 {
     PolyLine = 1, Dis_Poly, PolyMarker, Text, Rex_Text, App_Text, C_Polygon, 
     Poly_Set, Cell_Array, Gen_D_Prim, C_Rectangle, Cgm_Circle, Circ_3, 
     Circ_3_Close, Circ_Centre, Circ_C_Close, C_Ellipse, Ellip_Arc,
-    El_Arc_Close };
+    El_Arc_Close, Circ_C_Reversed };
 
 
 /* class 5, attribute elements */
