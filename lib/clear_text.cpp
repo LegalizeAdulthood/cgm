@@ -551,9 +551,9 @@ void ClearTextMetafileWriter::connectingEdge()
 
 void ClearTextMetafileWriter::beginPictureBody()
 {
-    startElement(0, (int) B_Pic_Body);
-
+    startElement(0, B_Pic_Body);
     flushElement();
+    m_applicationVdc.startPicture(m_vdcRealRange);
 }
 
 void ClearTextMetafileWriter::endPicture()
@@ -1378,6 +1378,8 @@ void ClearTextMetafileWriter::restrictedTextReal(const RealVdcCoordinate &width,
 void ClearTextMetafileWriter::appendText(TextFlag flag, std::string_view text)
 {
     validateTextFlag(flag);
+    if (flag == TextFlag::Final && !m_applications.finalAppendAllowed())
+        throw std::logic_error("An application structure substring must leave text open");
     startElement(4, App_Text);
     writeTextTail(flag, text);
 }
@@ -2005,6 +2007,45 @@ void ClearTextMetafileWriter::writeTile(int id, const TilePayload &payload, std:
         writeString(token);
     }
     flushElement();
+}
+
+void ClearTextMetafileWriter::beginApplicationStructure(std::string_view identifier, std::string_view type,
+    ApplicationInheritance inheritance)
+{
+    if (!m_applications.canBegin(identifier, type, inheritance))
+        throw std::invalid_argument("Invalid application structure identity or inheritance");
+    startElement(0, B_Application);
+    writeQuotedString(identifier);
+    writeQuotedString(type);
+    writeString(inheritance == ApplicationInheritance::StateList ? " StList" : " APS");
+    flushElement();
+    m_applications.begin(identifier, type, inheritance, m_textOpen);
+    m_applicationModes.begin(m_applications.current(), m_modes);
+    m_applicationVdc.begin(m_applications.current(), m_vdcRealRange);
+}
+
+void ClearTextMetafileWriter::applicationStructureAttribute(std::string_view type, const StructuredDataRecord &record)
+{
+    const std::string payload = encodeStructuredDataRecord(record);
+    startElement(9, ApplicationAttributeId);
+    writeQuotedString(type);
+    writeQuotedString(payload);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::beginApplicationStructureBody()
+{
+    startElement(0, B_ApplicationBody);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::endApplicationStructure()
+{
+    startElement(0, E_Application);
+    flushElement();
+    m_applicationVdc.end(m_applications.current(), m_vdcRealRange);
+    m_applicationModes.end(m_applications.current(), m_modes);
+    m_applications.end();
 }
 
 void ClearTextMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)

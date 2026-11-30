@@ -248,6 +248,9 @@ void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
         throw std::logic_error("Tile array is missing tiles");
     if (isTileElement(elementClass, elementId) && m_tilesRemaining == 0)
         throw std::logic_error("Tile exceeds the array's declared count");
+    if (!m_applications.allows(elementClass, elementId, m_pictureState == PictureState::Body,
+        m_segments.active.has_value(), m_primitiveScope != PrimitiveScope::None, m_textOpen))
+        throw std::logic_error("Element is out of place in an application structure");
     if (!allowsPrimitiveScope(m_primitiveScope, elementClass, elementId))
         throw std::logic_error("Element is illegal in the current primitive scope");
     if (elementClass == 0 && isPrimitiveScopeDelimiter(elementId) && m_pictureState != PictureState::Body && !m_segments.active)
@@ -270,7 +273,8 @@ void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
         throw std::logic_error("CIRCULAR ARC CENTRE REVERSED requires metafile version 2 or later");
     if (elementClass == 4 && elementId == App_Text && !m_textOpen)
         throw std::logic_error("APPEND TEXT requires an open text run");
-    if (m_textOpen && !allowsTextContinuation(elementClass, elementId))
+    if (m_textOpen && !allowsTextContinuation(elementClass, elementId)
+        && !isApplicationElement(elementClass, elementId))
         throw std::logic_error("Element is illegal before the final APPEND TEXT");
     if (m_defaultsOutput)
     {
@@ -357,6 +361,7 @@ void MetafileStreamWriter::recordElement()
     if (m_elementClass == 0 && m_elementId == E_TileArray)
         m_tileArray.reset();
     m_primitiveScope = nextPrimitiveScope(m_primitiveScope, m_elementClass, m_elementId);
+    m_applications.advance(m_elementClass, m_elementId);
     m_segments.advance(m_elementClass, m_elementId);
     if (m_elementClass == 1 || m_defaultsOutput)
         m_requiredMetafileVersion = std::max(m_requiredMetafileVersion, scopeElementVersion(m_elementClass, m_elementId));
@@ -377,6 +382,8 @@ void MetafileStreamWriter::recordElement()
         m_metafileVersion = 1;
         m_requiredMetafileVersion = 1;
         m_hasPictures = false;
+        m_applications = {};
+        m_applicationModes = {};
         m_segments = {};
         m_pictureContexts.clear();
         m_segmentContexts.clear();
@@ -393,10 +400,14 @@ void MetafileStreamWriter::recordElement()
         case B_Pic:
             m_pictureState = PictureState::Descriptor;
             m_hasPictures = true;
+            m_applications.nextPicture();
             m_segments.localNames.clear();
             m_pictureContexts.clear();
             break;
-        case B_Pic_Body: m_pictureState = PictureState::Body; break;
+        case B_Pic_Body:
+            m_pictureState = PictureState::Body;
+            m_applicationModes.startPicture(m_modes);
+            break;
         case E_Pic: m_pictureState = PictureState::Outside; break;
         }
     }

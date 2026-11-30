@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <map>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -66,7 +67,7 @@ enum enum_cgm_fun {
 
 enum cgm_class_0 {
     No_Op = 0, B_Mf, E_Mf, B_Pic, B_Pic_Body, E_Pic, B_Seg, E_Seg, B_Figure, E_Figure, B_ProtRegion = 13, E_ProtRegion,
-    B_CompoundLine, E_CompoundLine, B_CompoundTextPath, E_CompoundTextPath, B_TileArray, E_TileArray };
+    B_CompoundLine, E_CompoundLine, B_CompoundTextPath, E_CompoundTextPath, B_TileArray, E_TileArray, B_Application, B_ApplicationBody, E_Application };
 
 
 /* class 1, metafile descriptor elements */
@@ -224,6 +225,77 @@ bool validSymbolOrientation(const cgm::VdcPoint &up, const cgm::VdcPoint &base);
 std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::TileArrayDefinition &array,
     unsigned colorBits, unsigned alignment);
 int componentBitWidth(std::uint32_t limit);
+constexpr int ApplicationAttributeId = 1;
+bool isApplicationElement(int elementClass, int id);
+
+struct ApplicationFrame
+{
+    std::string identifier;
+    cgm::ApplicationInheritance inheritance;
+    bool inBody = false;
+    bool spansText = false;
+    bool hasSubstring = false;
+};
+
+class ApplicationScopes
+{
+public:
+    bool canBegin(std::string_view identifier, std::string_view type, cgm::ApplicationInheritance inheritance) const;
+    bool allows(int elementClass, int id, bool pictureBody, bool segment,
+        bool primitiveOpen, bool textOpen) const;
+    void begin(std::string_view identifier, std::string_view type, cgm::ApplicationInheritance inheritance, bool spansText);
+    void nextPicture();
+    void advance(int elementClass, int id);
+    void end();
+    bool finalAppendAllowed() const;
+    const ApplicationFrame &current() const;
+
+private:
+    struct Definition
+    {
+        std::string type;
+        cgm::ApplicationInheritance inheritance;
+        std::size_t picture;
+    };
+    std::map<std::string, Definition, std::less<>> m_definitions;
+    std::vector<ApplicationFrame> m_frames;
+    std::size_t m_picture = 0;
+};
+
+template<typename State>
+class ApplicationContexts
+{
+public:
+    void startPicture(const State &state)
+    {
+        m_pictureStart = state;
+        m_saved.clear();
+    }
+
+    void begin(const ApplicationFrame &frame, State &state)
+    {
+        if (frame.inheritance != cgm::ApplicationInheritance::ApplicationStructure)
+            return;
+        m_outer.push_back(state);
+        const auto found = m_saved.find(frame.identifier);
+        state = found == m_saved.end() ? m_pictureStart : found->second;
+    }
+
+    void end(const ApplicationFrame &frame, State &state)
+    {
+        if (frame.inheritance != cgm::ApplicationInheritance::ApplicationStructure)
+            return;
+        m_saved.insert_or_assign(frame.identifier, state);
+        state = m_outer.back();
+        m_outer.pop_back();
+    }
+
+private:
+    State m_pictureStart{};
+    std::vector<State> m_outer;
+    std::map<std::string, State, std::less<>> m_saved;
+};
+
 bool validTileArray(const cgm::TileArrayDefinition &definition);
 std::uint64_t tileArrayCount(const cgm::TileArrayDefinition &definition);
 bool isTileElement(int elementClass, int id);

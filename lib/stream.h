@@ -85,6 +85,8 @@ protected:
     std::set<int> m_pictureContexts;
     std::set<int> m_segmentContexts;
     std::set<int> &contextNames();
+    ApplicationScopes m_applications;
+    ApplicationContexts<PictureModes> m_applicationModes;
     std::optional<TileArrayDefinition> m_tileArray;
     std::uint64_t m_tilesRemaining = 0;
     PrimitiveScope m_primitiveScope = PrimitiveScope::None;

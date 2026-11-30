@@ -345,6 +345,26 @@ void MetafileWriter::tile(const ColorTile &tile)
     throw std::logic_error("tile is not supported");
 }
 
+void MetafileWriter::beginApplicationStructure(std::string_view identifier, std::string_view type, ApplicationInheritance inheritance)
+{
+    throw std::logic_error("beginApplicationStructure is not supported");
+}
+
+void MetafileWriter::applicationStructureAttribute(std::string_view type, const StructuredDataRecord &record)
+{
+    throw std::logic_error("applicationStructureAttribute is not supported");
+}
+
+void MetafileWriter::beginApplicationStructureBody()
+{
+    throw std::logic_error("beginApplicationStructureBody is not supported");
+}
+
+void MetafileWriter::endApplicationStructure()
+{
+    throw std::logic_error("endApplicationStructure is not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

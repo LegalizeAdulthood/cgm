@@ -163,6 +163,10 @@ public:
     void endTileArray() override;
     void bitonalTile(const BitonalTile &tile) override;
     void tile(const ColorTile &tile) override;
+    void beginApplicationStructure(std::string_view identifier, std::string_view type, ApplicationInheritance inheritance) override;
+    void applicationStructureAttribute(std::string_view type, const StructuredDataRecord &record) override;
+    void beginApplicationStructureBody() override;
+    void endApplicationStructure() override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;
@@ -344,6 +348,7 @@ private:
         RealPrecision realRepresentation = RealPrecision::Fixed;
         int realWidth = 32;
     };
+    ApplicationContexts<VdcPrecision> m_applicationVdc;
     VdcPrecision m_vdcPrecision;
     VdcPrecision m_defaultVdcPrecision;
     int m_colorPrecision = 8;

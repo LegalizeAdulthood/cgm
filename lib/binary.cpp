@@ -746,10 +746,10 @@ void BinaryMetafileWriter::connectingEdge()
 
 void BinaryMetafileWriter::beginPictureBody()
 {
-    startElement(0, (int) B_Pic_Body);
-
+    startElement(0, B_Pic_Body);
     flushElement(Flush::Final);
     flushBuffer();
+    m_applicationVdc.startPicture(m_vdcPrecision);
 }
 
 void BinaryMetafileWriter::endPicture()
@@ -1651,6 +1651,8 @@ void BinaryMetafileWriter::restrictedTextReal(const RealVdcCoordinate &width, co
 void BinaryMetafileWriter::appendText(TextFlag flag, std::string_view text)
 {
     validateTextFlag(flag);
+    if (flag == TextFlag::Final && !m_applications.finalAppendAllowed())
+        throw std::logic_error("An application structure substring must leave text open");
     startElement(4, App_Text);
     writeTextTail(flag, text);
 }
@@ -2254,6 +2256,49 @@ void BinaryMetafileWriter::writeTile(int id, const TilePayload &payload, std::ui
         writeByte(0);
     flushElement(Flush::Final);
     flushBuffer();
+}
+
+void BinaryMetafileWriter::beginApplicationStructure(std::string_view identifier, std::string_view type,
+    ApplicationInheritance inheritance)
+{
+    if (!m_applications.canBegin(identifier, type, inheritance))
+        throw std::invalid_argument("Invalid application structure identity or inheritance");
+    startElement(0, B_Application);
+    writeString(identifier);
+    writeString(type);
+    writeEnumeration(static_cast<int>(inheritance));
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_applications.begin(identifier, type, inheritance, m_textOpen);
+    m_applicationModes.begin(m_applications.current(), m_modes);
+    m_applicationVdc.begin(m_applications.current(), m_vdcPrecision);
+}
+
+void BinaryMetafileWriter::applicationStructureAttribute(std::string_view type, const StructuredDataRecord &record)
+{
+    const std::string payload = encodeStructuredDataRecord(record);
+    startElement(9, ApplicationAttributeId);
+    writeString(type);
+    writeString(payload);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::beginApplicationStructureBody()
+{
+    startElement(0, B_ApplicationBody);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::endApplicationStructure()
+{
+    startElement(0, E_Application);
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_applicationVdc.end(m_applications.current(), m_vdcPrecision);
+    m_applicationModes.end(m_applications.current(), m_modes);
+    m_applications.end();
 }
 
 void BinaryMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)

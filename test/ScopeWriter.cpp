@@ -824,3 +824,31 @@ TEST_CASE("Opaque compressed tile payloads are emitted byte for byte", "[scopes]
         ? "\x43\x8b\x00\x02\x00\x00\x00\x01\x00\x12\x34\x56\x78\x00"s
         : "BitonalTile 2 0 0 1 \"\" 12345678;\n"));
 }
+
+TEST_CASE("A version four application structure can delimit a nonfinal text substring", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 4);
+    out.beginPicture();
+    out.writer->text({0, 0}, cgm::TextFlag::NotFinal, "a");
+    out.writer->beginApplicationStructure("s", "text", cgm::ApplicationInheritance::StateList);
+    out.writer->applicationStructureAttribute("role", {});
+    out.writer->beginApplicationStructureBody();
+    out.writer->appendText(cgm::TextFlag::NotFinal, "b");
+
+    out.writer->endApplicationStructure();
+
+    CHECK_NOTHROW(out.writer->appendText(cgm::TextFlag::Final, "c"));
+}
+
+TEST_CASE("Application structure attributes follow their opening delimiter", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 4);
+    out.beginPicture();
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->applicationStructureAttribute("role", {}), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

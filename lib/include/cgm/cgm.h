@@ -478,6 +478,8 @@ struct ColorTile
     std::uint32_t localColorPrecision;
 };
 
+enum class ApplicationInheritance { StateList, ApplicationStructure };
+
 class MetafileWriter
 {
 public:
@@ -650,6 +652,10 @@ public:
     virtual void endTileArray();
     virtual void bitonalTile(const BitonalTile &tile);
     virtual void tile(const ColorTile &tile);
+    virtual void beginApplicationStructure(std::string_view identifier, std::string_view type, ApplicationInheritance inheritance);
+    virtual void applicationStructureAttribute(std::string_view type, const StructuredDataRecord &record);
+    virtual void beginApplicationStructureBody();
+    virtual void endApplicationStructure();
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);

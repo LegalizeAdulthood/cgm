@@ -672,6 +672,84 @@ std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::Tile
     return logical;
 }
 
+bool isApplicationElement(int elementClass, int id)
+{
+    return (elementClass == 0 && id >= B_Application && id <= E_Application)
+        || (elementClass == 9 && id == ApplicationAttributeId);
+}
+
+bool ApplicationScopes::canBegin(std::string_view identifier, std::string_view type,
+    cgm::ApplicationInheritance inheritance) const
+{
+    if (inheritance != cgm::ApplicationInheritance::StateList
+        && inheritance != cgm::ApplicationInheritance::ApplicationStructure)
+        return false;
+    const auto previous = m_definitions.find(identifier);
+    if (previous != m_definitions.end() && (previous->second.type != type
+        || previous->second.inheritance != inheritance || previous->second.picture != m_picture))
+        return false;
+    return std::none_of(m_frames.begin(), m_frames.end(), [identifier](const ApplicationFrame &frame) {
+        return frame.identifier == identifier;
+    });
+}
+
+bool ApplicationScopes::allows(int elementClass, int id, bool pictureBody, bool segment,
+    bool primitiveOpen, bool textOpen) const
+{
+    if (!m_frames.empty() && !current().inBody)
+        return (elementClass == 9 && id == ApplicationAttributeId)
+            || (elementClass == 0 && id == B_ApplicationBody);
+    if (elementClass == 9)
+        return false;
+    if (elementClass != 0)
+        return true;
+    if (id == B_Application)
+        return pictureBody && !segment && !primitiveOpen && (m_frames.empty() || !current().spansText);
+    if (id == B_ApplicationBody)
+        return false;
+    if (id == E_Application)
+        return !m_frames.empty() && !segment && !primitiveOpen
+            && (current().spansText ? textOpen && current().hasSubstring : !textOpen);
+    return m_frames.empty() || (id != E_Pic && id != E_Mf);
+}
+
+void ApplicationScopes::begin(std::string_view identifier, std::string_view type,
+    cgm::ApplicationInheritance inheritance, bool spansText)
+{
+    m_definitions.try_emplace(std::string(identifier), Definition{std::string(type), inheritance, m_picture});
+    m_frames.push_back({std::string(identifier), inheritance, false, spansText, false});
+}
+
+void ApplicationScopes::nextPicture()
+{
+    ++m_picture;
+}
+
+void ApplicationScopes::advance(int elementClass, int id)
+{
+    if (m_frames.empty())
+        return;
+    if (elementClass == 0 && id == B_ApplicationBody)
+        m_frames.back().inBody = true;
+    if (elementClass == 4 && id == App_Text)
+        m_frames.back().hasSubstring = true;
+}
+
+bool ApplicationScopes::finalAppendAllowed() const
+{
+    return m_frames.empty() || !current().spansText;
+}
+
+const ApplicationFrame &ApplicationScopes::current() const
+{
+    return m_frames.back();
+}
+
+void ApplicationScopes::end()
+{
+    m_frames.pop_back();
+}
+
 bool validTileArray(const cgm::TileArrayDefinition &definition)
 {
     const int path = static_cast<int>(definition.pathDirection);
@@ -950,7 +1028,7 @@ bool validStrokeReal(int id, const cgm::RealOperand &value)
 
 int scopeElementVersion(int elementClass, int id)
 {
-    if (elementClass == 1 && id == PictureDirectoryId)
+    if ((elementClass == 1 && id == PictureDirectoryId) || isApplicationElement(elementClass, id))
         return 4;
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
