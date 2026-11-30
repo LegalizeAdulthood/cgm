@@ -404,6 +404,21 @@ void MetafileWriter::fillRepresentation(int index, InteriorStyle style, const Co
     throw std::logic_error("This bundle representation is unsupported");
 }
 
+void MetafileWriter::copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::inheritanceFilter(const std::vector<InheritanceSelector> &selectors, InheritanceSource source)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::clipInheritance(ClipInheritance value)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::beginSegment(int name)
 {
     throw std::logic_error("This CGM element is unsupported by the writer");

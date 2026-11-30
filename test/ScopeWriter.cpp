@@ -110,3 +110,48 @@ TEST_CASE("Version two rejects segments in the picture descriptor", "[scopes]")
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("COPY SEGMENT orders the name matrix translations and flag", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.writer->beginSegment(-3);
+    out.writer->endSegment();
+    out.beginPicture();
+    out.stream.str("");
+    const cgm::SegmentTransform matrix{{1.0, 0.5, -0.25, 2.0}, cgm::Point<std::int64_t>{7, -8}};
+
+    out.writer->copySegment(-3, matrix, true);
+
+    CHECK(out.stream.str() == (binary
+        ? "\x80\x38\xff\xfd\x00\x01\x00\x00\x00\x00\x80\x00\xff\xff\xc0\x00\x00\x02\x00\x00"
+          "\x00\x07\xff\xf8\x00\x01"s
+        : "CopySeg -3 1 0.5 -0.25 2 7 -8 Yes;\n"));
+}
+
+TEST_CASE("Inheritance filters write the ordered selectors and final setting", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->inheritanceFilter({cgm::InheritanceSelector::Linetype, cgm::InheritanceSelector::AllLine},
+        cgm::InheritanceSource::Segment);
+    out.writer->clipInheritance(cgm::ClipInheritance::Intersection);
+
+    CHECK(out.stream.str() == (binary ? "\x80\x46\x00\x01\x00\x40\x00\x01\x80\x62\x00\x01"s
+        : "InhFilter LINETYPE ALLLINE Seg;\nClipInh Intersection;\n"));
+}
+
+TEST_CASE("An empty inheritance selector list writes nothing", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.beginPicture();
+    out.stream.str("");
+
+    CHECK_THROWS_AS(out.writer->inheritanceFilter({}, cgm::InheritanceSource::Segment), std::invalid_argument);
+
+    CHECK(out.stream.str().empty());
+}

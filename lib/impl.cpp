@@ -275,7 +275,8 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
         || (elementClass == 3 && elementId >= vdcIntPrec && elementId <= ClipIndic)
         || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags)
         || (elementClass == 6 && elementId == C_Escape)
-        || (elementClass == 7 && (elementId == Message || elementId == Ap_Data));
+        || (elementClass == 7 && (elementId == Message || elementId == Ap_Data))
+        || (elementClass == 8 && (elementId == InhFilter || elementId == ClipInh));
 }
 
 const char *const characterSetTypeNames[] = {
@@ -395,9 +396,59 @@ void SegmentState::begin(std::int64_t name, bool global)
     active = name;
 }
 
+static constexpr const char *inheritanceNames[] = {
+    "LINEINDEX", "LINETYPE", "LINEWIDTH", "LINECOLR", "LINECLIPMODE", "MARKERINDEX",
+    "MARKERTYPE", "MARKERSIZE", "MARKERCOLR", "MARKERCLIPMODE", "TEXTINDEX", "TEXTFONTINDEX",
+    "TEXTPREC", "CHAREXPAN", "CHARSPACE", "TEXTCOLR", "CHARHEIGHT", "CHARORI",
+    "TEXTPATH", "TEXTALIGN", "FILLINDEX", "INTSTYLE", "FILLCOLR", "HATCHINDEX",
+    "PATINDEX", "EDGEINDEX", "EDGETYPE", "EDGEWIDTH", "EDGECOLR", "EDGEVIS",
+    "EDGECLIPMODE", "FILLREFPT", "PATSIZE", "AUXCOLR", "TRANSPARENCY", "LINEATTR",
+    "MARKERATTR", "TEXPRESANDPLACEMATTR", "TEXTPLACEMANDORIATTR", "FILLATTR", "EDGEATTR", "PATATTR",
+    "OUTPUTCTRL", "PICKID", "ALLATTRCTRL", "ALLINH", "LINETYPEASF", "LINEWIDTHASF",
+    "LINECOLRASF", "MARKERTYPEASF", "MARKERSIZEASF", "MARKERCOLRASF", "TEXTFONTINDEXASF", "TEXTPRECASF",
+    "CHAREXPANASF", "CHARSPACEASF", "TEXTCOLRASF", "INTSTYLEASF", "FILLCOLRASF", "HATCHINDEXASF",
+    "PATINDEXASF", "EDGETYPEASF", "EDGEWIDTHASF", "EDGECOLRASF", "ALLLINE", "ALLMARKER",
+    "ALLTEXT", "ALLFILL", "ALLEDGE", "ALL", "MITRELIMIT", "LINECAP",
+    "LINEJOIN", "LINETYPECONT", "LINETYPEINITOFFSET", "TEXTSCORETYPE", "RESTRTEXTTYPE", "INTERPOLATEDINTERIOR",
+    "EDGECAP", "EDGEJOIN", "EDGETYPECONT", "EDGETYPEINITOFFSET", "SYMBOLLIBINDEX", "SYMBOLCOLR",
+    "SYMBOLSIZE", "SYMBOLORI", "SYMBOLATTR"
+};
+
+const char *inheritanceSelectorName(cgm::InheritanceSelector selector)
+{
+    const std::size_t index = static_cast<std::size_t>(selector);
+    if (index >= std::size(inheritanceNames))
+        throw std::invalid_argument("Invalid inheritance selector");
+    return inheritanceNames[index];
+}
+
+std::optional<cgm::InheritanceSelector> inheritanceSelector(std::string_view token)
+{
+    for (std::size_t i = 0; i < std::size(inheritanceNames); ++i)
+    {
+        if (token == inheritanceNames[i])
+            return static_cast<cgm::InheritanceSelector>(i);
+    }
+    return std::nullopt;
+}
+
+void validateInheritanceFilter(const std::vector<cgm::InheritanceSelector> &selectors, cgm::InheritanceSource source)
+{
+    if (selectors.empty() || (source != cgm::InheritanceSource::StateList && source != cgm::InheritanceSource::Segment))
+        throw std::invalid_argument("Invalid inheritance filter");
+    for (cgm::InheritanceSelector selector : selectors)
+        inheritanceSelectorName(selector);
+}
+
+void validateClipInheritance(cgm::ClipInheritance value)
+{
+    if (value != cgm::ClipInheritance::StateList && value != cgm::ClipInheritance::Intersection)
+        throw std::invalid_argument("Invalid clip inheritance mode");
+}
+
 int scopeElementVersion(int elementClass, int id)
 {
-    if ((elementClass == 1 && (id == NamePrec || id == SegPriExt))
+    if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == SegPriExt))
         || (elementClass == 0 && (id == B_Seg || id == E_Seg || id == B_Figure || id == E_Figure))
         || (elementClass == 3 && id == NewRegion) || (elementClass == 4 && id == ConnectingEdge))
         return 2;

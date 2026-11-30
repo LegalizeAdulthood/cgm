@@ -15,6 +15,9 @@ public:
     void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
     void beginPicture(std::string_view identifier) override;
+    void copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform) override;
+    void inheritanceFilter(const std::vector<InheritanceSelector> &selectors, InheritanceSource source) override;
+    void clipInheritance(ClipInheritance value) override;
     void beginSegment(int name) override;
     void endSegment() override;
     void namePrecisionBinary(int width) override;
@@ -260,6 +263,8 @@ private:
     int m_intPrecision = 16;
     int m_indexPrecision = 16;
     int m_namePrecision = 16;
+    void writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
+        std::optional<bool> applySegmentTransform);
     void writeName(int name);
     struct VdcPrecision
     {

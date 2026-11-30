@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <iosfwd>
@@ -217,6 +218,35 @@ struct Point
 
 using RealVdcCoordinate = std::variant<double, FixedPointReal>;
 using RealVdcPoint = Point<RealVdcCoordinate>;
+using VdcPoint = std::variant<Point<std::int64_t>, RealVdcPoint>;
+
+struct SegmentTransform
+{
+    std::array<RealOperand, 4> linear; // a11, a12, a21, a22
+    VdcPoint translation;            // a13, a23
+};
+
+enum class InheritanceSelector
+{
+    LineIndex, Linetype, LineWidth, LineColr, LineClipMode, MarkerIndex,
+    MarkerType, MarkerSize, MarkerColr, MarkerClipMode, TextIndex, TextFontIndex,
+    TextPrec, CharExpan, CharSpace, TextColr, CharHeight, CharOri,
+    TextPath, TextAlign, FillIndex, IntStyle, FillColr, HatchIndex,
+    PatIndex, EdgeIndex, EdgeType, EdgeWidth, EdgeColr, EdgeVis,
+    EdgeClipMode, FillRefPt, PatSize, AuxColr, Transparency, LineAttr,
+    MarkerAttr, TexPresAndPlacemAttr, TextPlacemAndOriAttr, FillAttr, EdgeAttr, PatAttr,
+    OutputCtrl, PickId, AllAttrCtrl, AllInh, LinetypeAsf, LineWidthAsf,
+    LineColrAsf, MarkerTypeAsf, MarkerSizeAsf, MarkerColrAsf, TextFontIndexAsf, TextPrecAsf,
+    CharExpanAsf, CharSpaceAsf, TextColrAsf, IntStyleAsf, FillColrAsf, HatchIndexAsf,
+    PatIndexAsf, EdgeTypeAsf, EdgeWidthAsf, EdgeColrAsf, AllLine, AllMarker,
+    AllText, AllFill, AllEdge, All, MitreLimit, LineCap,
+    LineJoin, LineTypeCont, LineTypeInitOffset, TextScoreType, RestrTextType, InterpolatedInterior,
+    EdgeCap, EdgeJoin, EdgeTypeCont, EdgeTypeInitOffset, SymbolLibIndex, SymbolColr,
+    SymbolSize, SymbolOri, SymbolAttr
+};
+enum class InheritanceSource { StateList, Segment };
+enum class ClipInheritance { StateList, Intersection };
+
 using RealViewportPoint = Point<std::variant<double, FixedPointReal>>;
 
 template<typename Entry>
@@ -299,6 +329,9 @@ public:
     virtual void beginMetafile(std::string_view identifier) = 0;
     virtual void endMetafile() = 0;
     virtual void beginPicture(std::string_view identifier) = 0;
+    virtual void copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform);
+    virtual void inheritanceFilter(const std::vector<InheritanceSelector> &selectors, InheritanceSource source);
+    virtual void clipInheritance(ClipInheritance value);
     virtual void beginSegment(int name);
     virtual void endSegment();
     virtual void namePrecisionBinary(int width);

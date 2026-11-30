@@ -248,6 +248,68 @@ void ClearTextMetafileWriter::writeName(int name)
     writeSignedInt(name);
 }
 
+void ClearTextMetafileWriter::writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
+    std::optional<bool> applySegmentTransform)
+{
+    std::array<std::string, 4> linear;
+    for (std::size_t i = 0; i < linear.size(); ++i)
+    {
+        const RealOperand &value = transform.linear[i];
+        if (const double *number = std::get_if<double>(&value))
+            linear[i] = formatReal(*number);
+        else
+            linear[i] = " " + formatFixedPoint(std::get<FixedPointReal>(value));
+    }
+    std::string translation;
+    if (const auto *point = std::get_if<Point<std::int64_t>>(&transform.translation))
+    {
+        requireVdcType(VdcType::Integer);
+        translation = " " + std::to_string(point->x) + " " + std::to_string(point->y);
+    }
+    else
+    {
+        requireVdcType(VdcType::Real);
+        const RealVdcPoint &realPoint = std::get<RealVdcPoint>(transform.translation);
+        translation = " " + formatVdcCoordinate(realPoint.x) + " " + formatVdcCoordinate(realPoint.y);
+    }
+    startElement(8, elementCode);
+    writeName(name);
+    for (const std::string &value : linear)
+        writeString(value.c_str());
+    writeString(translation.c_str());
+    if (applySegmentTransform)
+        writeString(*applySegmentTransform ? " Yes" : " No");
+    flushElement();
+}
+
+void ClearTextMetafileWriter::copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform)
+{
+    if (!m_segments.contains(name) || m_segments.active == name)
+        throw std::invalid_argument("COPY SEGMENT requires an existing, closed segment");
+    writeSegmentMatrix(CopySeg, name, transform, applySegmentTransform);
+}
+
+void ClearTextMetafileWriter::inheritanceFilter(const std::vector<InheritanceSelector> &selectors, InheritanceSource source)
+{
+    validateInheritanceFilter(selectors, source);
+    startElement(8, InhFilter);
+    for (InheritanceSelector selector : selectors)
+    {
+        appendBufferByte(' ');
+        writeString(inheritanceSelectorName(selector));
+    }
+    writeString(source == InheritanceSource::StateList ? " StList" : " Seg");
+    flushElement();
+}
+
+void ClearTextMetafileWriter::clipInheritance(ClipInheritance value)
+{
+    validateClipInheritance(value);
+    startElement(8, ClipInh);
+    writeString(value == ClipInheritance::StateList ? " StList" : " Intersection");
+    flushElement();
+}
+
 void ClearTextMetafileWriter::beginSegment(int name)
 {
     validateSegmentName(name);

@@ -14,6 +14,9 @@ public:
     void beginMetafile(std::string_view identifier) override;
     void endMetafile() override;
     void beginPicture(std::string_view identifier) override;
+    void copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform) override;
+    void inheritanceFilter(const std::vector<InheritanceSelector> &selectors, InheritanceSource source) override;
+    void clipInheritance(ClipInheritance value) override;
     void beginSegment(int name) override;
     void endSegment() override;
     void namePrecisionBinary(int width) override;
@@ -226,6 +229,8 @@ private:
     void writeSizeAttribute(int elementCode, SpecificationMode mode, float value);
     int m_nameMinimum = -32767;
     int m_nameMaximum = 32767;
+    void writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
+        std::optional<bool> applySegmentTransform);
     void writeName(int name);
     void writeIntPoint(int x, int y);
     void writeGdp(int identifier, const std::vector<std::string> &points, std::string_view record);

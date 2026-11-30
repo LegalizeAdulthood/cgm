@@ -210,7 +210,7 @@ void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
     checkOutput();
     const int scopeVersion = scopeElementVersion(elementClass, elementId);
     if (scopeVersion > 1 && m_metafileVersion < scopeVersion
-        && (m_hasVersion || !m_metafileOpen || elementClass != 1))
+        && (m_hasVersion || !m_metafileOpen || (elementClass != 1 && !m_defaultsOutput)))
         throw std::logic_error("Element requires a later metafile version");
     if (!allowsPrimitiveScope(m_primitiveScope, elementClass, elementId))
         throw std::logic_error("Element is illegal in the current primitive scope");
@@ -221,6 +221,8 @@ void MetafileStreamWriter::prepareElement(int elementClass, int elementId)
             || (m_pictureState == PictureState::Outside && m_hasPictures)
             || (m_pictureState == PictureState::Descriptor && m_metafileVersion < 3)))
         throw std::logic_error("BEGIN SEGMENT is illegal in the current state");
+    if (elementClass == 8 && !m_defaultsOutput && m_pictureState != PictureState::Body && !m_segments.active)
+        throw std::logic_error("Segment element requires a picture body or open segment");
     if (elementClass == 0 && elementId == E_Seg && !m_segments.active)
         throw std::logic_error("END SEGMENT requires an open segment");
     if (elementClass == 2 && isVersionTwoPictureDescriptor(elementId) && (m_hasVersion || !m_metafileOpen) && m_metafileVersion < 2)
@@ -308,7 +310,7 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
 void MetafileStreamWriter::recordElement()
 {
     m_primitiveScope = nextPrimitiveScope(m_primitiveScope, m_elementClass, m_elementId);
-    if (m_elementClass == 1)
+    if (m_elementClass == 1 || m_defaultsOutput)
         m_requiredMetafileVersion = std::max(m_requiredMetafileVersion, scopeElementVersion(m_elementClass, m_elementId));
     if (m_elementClass == 0 && m_elementId == E_Seg)
     {

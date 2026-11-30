@@ -426,6 +426,74 @@ void BinaryMetafileWriter::writeName(int name)
     writeSignedIntPrecision(name, m_namePrecision);
 }
 
+void BinaryMetafileWriter::writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
+    std::optional<bool> applySegmentTransform)
+{
+    std::array<std::uint64_t, 4> linear;
+    for (std::size_t i = 0; i < linear.size(); ++i)
+    {
+        const RealOperand &value = transform.linear[i];
+        if (const double *number = std::get_if<double>(&value))
+            linear[i] = encodeReal(*number);
+        else
+            linear[i] = encodeFixedPoint(std::get<FixedPointReal>(value));
+    }
+    Point<std::uint64_t> translation;
+    int width;
+    if (const auto *point = std::get_if<Point<std::int64_t>>(&transform.translation))
+    {
+        requireVdcType(VdcType::Integer);
+        width = m_vdcPrecision.integerWidth;
+        const std::int64_t limit = signedIntegerLimit(width);
+        if (point->x < -limit || point->x >= limit || point->y < -limit || point->y >= limit)
+            throw std::out_of_range("Segment translation exceeds VDC integer precision");
+        translation = {static_cast<std::uint64_t>(point->x), static_cast<std::uint64_t>(point->y)};
+    }
+    else
+    {
+        requireVdcType(VdcType::Real);
+        width = m_vdcPrecision.realWidth;
+        translation = encodeVdcPoint(std::get<RealVdcPoint>(transform.translation));
+    }
+    startElement(8, elementCode);
+    writeName(name);
+    for (std::uint64_t value : linear)
+        writeUnsignedInt(value, m_realWidth);
+    writeUnsignedInt(translation.x, width);
+    writeUnsignedInt(translation.y, width);
+    if (applySegmentTransform)
+        writeEnumeration(*applySegmentTransform ? 1 : 0);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::copySegment(int name, const SegmentTransform &transform, bool applySegmentTransform)
+{
+    if (!m_segments.contains(name) || m_segments.active == name)
+        throw std::invalid_argument("COPY SEGMENT requires an existing, closed segment");
+    writeSegmentMatrix(CopySeg, name, transform, applySegmentTransform);
+}
+
+void BinaryMetafileWriter::inheritanceFilter(const std::vector<InheritanceSelector> &selectors, InheritanceSource source)
+{
+    validateInheritanceFilter(selectors, source);
+    startElement(8, InhFilter);
+    for (InheritanceSelector selector : selectors)
+        writeEnumeration(static_cast<int>(selector));
+    writeEnumeration(static_cast<int>(source));
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::clipInheritance(ClipInheritance value)
+{
+    validateClipInheritance(value);
+    startElement(8, ClipInh);
+    writeEnumeration(static_cast<int>(value));
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::beginSegment(int name)
 {
     validateSegmentName(name);

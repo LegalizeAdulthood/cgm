@@ -177,7 +177,6 @@ struct AttributeSize
     NumericOperand value;
 };
 
-using VdcPoint = std::variant<Point<std::int64_t>, RealVdcPoint>;
 
 struct FillReferencePoint { VdcPoint point; };
 struct PatternSize { VdcPoint height; VdcPoint width; };
