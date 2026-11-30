@@ -88,3 +88,69 @@ TEST_CASE("A figure round trips its scope", "[scopes]")
     CHECK(std::holds_alternative<cgm::NewRegion>(region));
     CHECK(std::holds_alternative<cgm::EndFigure>(end));
 }
+
+TEST_CASE("The reader uses name width independently of integer and index widths", "[scopes]")
+{
+    ScopeInput input(true, "\x10\x82\x00\x08\x10\xc1\x20\x00\x12\x01\x18\x00\x12\x42\x02\x63"
+        "\x00\xc3\xff\xff\xfd\x00\x00\xe0"s, 2, false);
+    readElements(*input.reader, 2);
+
+    const cgm::NamePrecision precision = std::get<cgm::NamePrecision>(*input.reader->next());
+    const cgm::SegmentPriorityExtent extent = std::get<cgm::SegmentPriorityExtent>(*input.reader->next());
+    const cgm::BeginSegment segment = std::get<cgm::BeginSegment>(*input.reader->next());
+
+    CHECK(std::get<cgm::BinaryIntegerPrecision>(precision.value).width == 24);
+    CHECK(extent.minimum == 2);
+    CHECK(extent.maximum == 99);
+    CHECK(segment.name == -3);
+    CHECK(std::holds_alternative<cgm::EndSegment>(*input.reader->next()));
+}
+
+TEST_CASE("Global and local segments round trip and restore the enclosing state", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(3);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    if (!binary)
+        writer->namePrecisionClearText(-400, 400);
+    writer->beginSegment(-5);
+    writer->beginFigure();
+    writer->endFigure();
+    writer->endSegment();
+    writer->beginPicture("p");
+    writer->beginSegment(6);
+    writer->endSegment();
+    writer->beginPictureBody();
+    writer->beginSegment(7);
+    writer->endSegment();
+    writer->endPicture();
+    writer->endMetafile();
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, binary ? 3 : 4);
+
+    CHECK(std::get<cgm::BeginSegment>(*reader->next()).name == -5);
+    readElements(*reader, 3);
+    CHECK(std::holds_alternative<cgm::BeginPicture>(*reader->next()));
+    CHECK(std::get<cgm::BeginSegment>(*reader->next()).name == 6);
+    CHECK(std::holds_alternative<cgm::EndSegment>(*reader->next()));
+    CHECK(std::holds_alternative<cgm::BeginPictureBody>(*reader->next()));
+    CHECK(std::get<cgm::BeginSegment>(*reader->next()).name == 7);
+    CHECK(std::holds_alternative<cgm::EndSegment>(*reader->next()));
+    CHECK(std::holds_alternative<cgm::EndPicture>(*reader->next()));
+}
+
+TEST_CASE("The reader rejects a segment in a version two picture descriptor", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x00\x62\x01p\x00\xc2\x00\x03"s : "BEGPIC 'p'; BEGSEG 3;", 2, false);
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

@@ -398,6 +398,11 @@ struct GeneralizedDrawingPrimitive
     std::string record;
 };
 
+struct BeginSegment { std::int64_t name; };
+struct EndSegment {};
+struct NamePrecision { std::variant<BinaryIntegerPrecision, ClearTextIntegerRange> value; };
+struct SegmentPriorityExtent { std::int64_t minimum; std::int64_t maximum; };
+
 struct BeginFigure {};
 struct EndFigure {};
 struct NewRegion {};
@@ -424,7 +429,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
-    BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
+    BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {

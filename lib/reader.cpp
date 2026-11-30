@@ -226,6 +226,11 @@ private:
     RealVdcCoordinate binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
         std::size_t &position) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
+    std::int64_t clearName(const ClearToken &token) const;
+    std::int64_t binaryName(const std::vector<std::uint8_t> &data, std::size_t &position) const;
+    BeginSegment beginSegment(std::int64_t name);
+    EndSegment endSegment(bool hasParameters);
+    SegmentPriorityExtent segmentPriorityExtent(std::int64_t minimum, std::int64_t maximum) const;
     Element figureElement(bool hasParameters);
     void validatePlacement();
     void requireDescriptor() const;
@@ -249,6 +254,9 @@ private:
     std::optional<ElementId> m_element;
     std::exception_ptr m_failure;
     Phase m_phase = Phase::BeforeBegin;
+    SegmentState m_segments;
+    int m_namePrecision = 16;
+    ClearTextIntegerRange m_nameRange{-32767, 32767};
     PrimitiveScope m_primitiveScope = PrimitiveScope::None;
     bool m_textOpen = false;
     bool m_hasVersion = false;
@@ -530,6 +538,8 @@ std::optional<Element> StreamReader::nextClear()
         {
         case B_Mf: return beginMetafile(clearString(parameters));
         case E_Mf: return endMetafile(!parameters.empty());
+        case B_Seg: return beginSegment(clearName(clearSingleOperand(parameters)));
+        case E_Seg: return endSegment(!parameters.empty());
         case B_Pic: return beginPicture(clearString(parameters));
         case B_Pic_Body: return beginPictureBody(!parameters.empty());
         case E_Pic: return endPicture(!parameters.empty());
@@ -556,6 +566,16 @@ std::optional<Element> StreamReader::nextClear()
             return GeneralRealPrecision{m_generalClearRealPrecision};
         case MfElList:
             return metafileElementList(clearElementList(clearString(parameters)));
+        case NamePrec:
+        {
+            m_nameRange = clearIntegerRange(parameters);
+            return NamePrecision{m_nameRange};
+        }
+        case SegPriExt:
+        {
+            const ClearTextIntegerRange extent = clearIntegerRange(parameters);
+            return segmentPriorityExtent(extent.minimum, extent.maximum);
+        }
         case MfDefRep:
             return clearDefaults(parameters);
         case FontList:
@@ -2294,6 +2314,44 @@ MetafileElementList StreamReader::clearElementList(std::string_view names) const
     return list;
 }
 
+std::int64_t StreamReader::clearName(const ClearToken &token) const
+{
+    const std::int64_t name = clearInteger(token);
+    if (name < m_nameRange.minimum || name > m_nameRange.maximum)
+        fail(ReadErrorKind::Malformed, "Name exceeds the declared range");
+    return name;
+}
+
+std::int64_t StreamReader::binaryName(const std::vector<std::uint8_t> &data, std::size_t &position) const
+{
+    return binaryInteger(data, position, m_namePrecision);
+}
+
+BeginSegment StreamReader::beginSegment(std::int64_t name)
+{
+    if (m_segments.contains(name))
+        fail(ReadErrorKind::Malformed, "Duplicate segment name");
+    m_segments.begin(name, m_phase == Phase::MetafileDescriptor);
+    return {name};
+}
+
+EndSegment StreamReader::endSegment(bool hasParameters)
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "END SEGMENT takes no operands");
+    if (m_phase == Phase::MetafileDescriptor)
+        m_defaultPicture = m_picture;
+    m_segments.active.reset();
+    return {};
+}
+
+SegmentPriorityExtent StreamReader::segmentPriorityExtent(std::int64_t minimum, std::int64_t maximum) const
+{
+    if (minimum < 0 || maximum < minimum)
+        fail(ReadErrorKind::Malformed, "Invalid segment priority extent");
+    return {minimum, maximum};
+}
+
 Element StreamReader::figureElement(bool hasParameters)
 {
     if (hasParameters)
@@ -2314,9 +2372,13 @@ void StreamReader::validatePlacement()
 {
     const int elementClass = m_element->elementClass;
     const int id = m_element->elementId;
-    if (m_metafileVersion < scopeElementVersion(elementClass, id)
-        && scopeElementVersion(elementClass, id) > 1)
-        fail(ReadErrorKind::Malformed, "Element requires a later metafile version");
+    const int scopeVersion = scopeElementVersion(elementClass, id);
+    if (scopeVersion > 1 && m_metafileVersion < scopeVersion)
+    {
+        if (m_hasVersion || elementClass != 1)
+            fail(ReadErrorKind::Malformed, "Element requires a later metafile version");
+        m_requiredMetafileVersion = std::max(scopeVersion, m_requiredMetafileVersion);
+    }
     if (!allowsPrimitiveScope(m_primitiveScope, elementClass, id))
         fail(ReadErrorKind::Malformed, "Element is illegal in the current primitive scope");
     if (elementClass == 2 && isVersionTwoPictureDescriptor(id))
@@ -2339,6 +2401,23 @@ void StreamReader::validatePlacement()
         fail(ReadErrorKind::Malformed, "Element is illegal before the final APPEND TEXT");
     if (elementClass == 0 && id == No_Op)
         return;
+    if (elementClass == 0 && id == B_Seg)
+    {
+        if (m_segments.active || !(m_phase == Phase::MetafileDescriptor || m_phase == Phase::PictureBody
+            || (m_phase == Phase::PictureDescriptor && m_metafileVersion >= 3)))
+            fail(ReadErrorKind::Malformed, "BEGIN SEGMENT is illegal in the current state");
+        return;
+    }
+    if (elementClass == 0 && id == E_Seg && !m_segments.active)
+        fail(ReadErrorKind::Malformed, "END SEGMENT requires an open segment");
+    if (m_segments.active)
+    {
+        const bool delimiter = elementClass == 0 && (id == E_Seg || id == B_Figure || id == E_Figure || id == No_Op);
+        const bool mode = elementClass == 2 && (id == ColSelMode || isSizeSpecificationModeElement(id));
+        if (!delimiter && !mode && elementClass < 3)
+            fail(ReadErrorKind::Malformed, "Element is illegal inside a segment");
+        return;
+    }
     bool valid = m_phase != Phase::BeforeBegin;
     if (elementClass == 0)
     {
@@ -2401,6 +2480,7 @@ EndMetafile StreamReader::endMetafile(bool hasParameters)
 BeginPicture StreamReader::beginPicture(std::string identifier)
 {
     requireDescriptor();
+    m_segments.localNames.clear();
     m_phase = Phase::PictureDescriptor;
     m_picture = m_defaultPicture;
     return BeginPicture{std::move(identifier)};
@@ -2812,6 +2892,10 @@ Element StreamReader::nextBinary()
             return beginMetafile(binaryString(data));
         case E_Mf:
             return endMetafile(!data.empty());
+        case B_Seg:
+            return beginSegment(binarySingleInteger(data, m_namePrecision));
+        case E_Seg:
+            return endSegment(!data.empty());
         case B_Pic:
             return beginPicture(binaryString(data));
         case B_Pic_Body:
@@ -2852,6 +2936,21 @@ Element StreamReader::nextBinary()
         }
         case MfElList:
             return metafileElementList(binaryElementList(data));
+        case NamePrec:
+        {
+            const BinaryIntegerPrecision precision = binaryIntegerPrecision(data);
+            m_namePrecision = precision.width;
+            return NamePrecision{precision};
+        }
+        case SegPriExt:
+        {
+            std::size_t position = 0;
+            const std::int64_t minimum = binaryInteger(data, position, m_integerWidth);
+            const std::int64_t maximum = binaryInteger(data, position, m_integerWidth);
+            if (position != data.size())
+                fail(ReadErrorKind::Malformed, "Unexpected segment priority extent operands");
+            return segmentPriorityExtent(minimum, maximum);
+        }
         case MfDefRep:
             return binaryDefaults(data);
         case FontList:
