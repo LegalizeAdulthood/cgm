@@ -708,8 +708,40 @@ void ClearTextMetafileWriter::colorValueExtent(int redMin, int redMax, int green
         {checkedColorValue(redMax), checkedColorValue(greenMax), checkedColorValue(blueMax)});
 }
 
+void ClearTextMetafileWriter::colorModel(ColorModel model)
+{
+    validateColorModel(model);
+    startElement(1, ColorModelId);
+    writeSignedInt(static_cast<int>(model));
+    flushElement();
+    m_colorModel = model;
+    m_hasColorModel = true;
+}
+
+void ClearTextMetafileWriter::colorValueExtent(const std::array<ColorScaleOffset, 3> &components)
+{
+    if (colorExtentUsesComponents(m_colorModel))
+        throw std::logic_error("The colour model requires minimum and maximum direct colours");
+    std::array<std::string, 6> encoded;
+    std::size_t position = 0;
+    for (const ColorScaleOffset &component : components)
+    {
+        for (const RealOperand *operand : {&component.scale, &component.offset})
+        {
+            const double *number = std::get_if<double>(operand);
+            encoded[position++] = number ? formatReal(*number) : " " + formatFixedPoint(std::get<FixedPointReal>(*operand));
+        }
+    }
+    startElement(1, CVExtent);
+    for (const std::string &value : encoded)
+        writeString(value);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::colorValueExtent(DirectColor minimum, DirectColor maximum)
 {
+    if (!colorExtentUsesComponents(m_colorModel))
+        throw std::logic_error("The colour model requires a scale and offset extent");
     validateDirectColor(minimum, m_colorComponentLimit);
     validateDirectColor(maximum, m_colorComponentLimit);
     startElement(1, CVExtent);
@@ -1514,7 +1546,10 @@ std::string ClearTextMetafileWriter::formatSdrOperand(SdrType type, const SdrVal
     {
         const DirectColor color = std::get<DirectColor>(value);
         validateDirectColor(color, m_colorComponentLimit);
-        return std::to_string(color.red) + " " + std::to_string(color.green) + " " + std::to_string(color.blue);
+        std::string encoded = std::to_string(color.red) + " " + std::to_string(color.green) + " " + std::to_string(color.blue);
+        if (color.black)
+            encoded += " " + std::to_string(*color.black);
+        return encoded;
     }
     case SdrType::Name: return integer(m_nameMinimum, m_nameMaximum);
     case SdrType::Enumeration:
@@ -1897,6 +1932,8 @@ void ClearTextMetafileWriter::writeDirectColor(DirectColor color)
     writeUnsignedColorValue(color.red);
     writeUnsignedColorValue(color.green);
     writeUnsignedColorValue(color.blue);
+    if (color.black)
+        writeUnsignedColorValue(*color.black);
 }
 
 void ClearTextMetafileWriter::writeColorOperand(const ColorValue &color)

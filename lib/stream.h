@@ -30,7 +30,11 @@ protected:
     void validateColorOperand(const ColorValue &color, std::uint32_t limit) const;
     void validateColorIndex(ColorIndex index, std::uint32_t precisionLimit) const;
     void validateColorTable(ColorIndex startIndex, std::size_t count, std::uint32_t precisionLimit) const;
-    static void validateDirectColor(DirectColor color, std::uint32_t precisionLimit);
+    void validateDirectColor(DirectColor color, std::uint32_t precisionLimit) const;
+    void validateColorModel(ColorModel model) const;
+    ColorModel m_colorModel = ColorModel::RGB;
+    bool m_hasColorModel = false;
+    bool m_hasColorExtent = false;
     void setColorExtent(DirectColor minimum, DirectColor maximum);
     void validateSizeMode(SpecificationMode mode) const;
     void requireVdcType(VdcType type) const;

@@ -73,7 +73,7 @@ enum cgm_class_0 {
 enum cgm_class_1 {
     MfVersion = 1, MfDescrip, vdcType, IntPrec, RealPrec, IndexPrec, ColPrec, 
     CIndPrec, MaxCInd, CVExtent, MfElList, MfDefRep, FontList, CharList, 
-    CharAnnounce, NamePrec, MaxVdcExt, SegPriExt };
+    CharAnnounce, NamePrec, MaxVdcExt, SegPriExt, ColorModelId };
 
 
 /* class 2, page descriptor elements */
@@ -245,6 +245,8 @@ void writeBinaryStringPayload(std::string_view value, WriteBytes write)
     }
 }
 
+bool colorExtentUsesComponents(cgm::ColorModel model);
+std::size_t directColorComponentCount(cgm::ColorModel model);
 bool isAdvancedStrokeAttribute(int id);
 bool validStrokeReal(int id, const cgm::RealOperand &value);
 int scopeElementVersion(int elementClass, int id);

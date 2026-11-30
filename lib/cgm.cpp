@@ -254,6 +254,16 @@ void MetafileWriter::maximumColorIndex(ColorIndex max)
     throw std::logic_error("Typed colour operands are unsupported by this writer");
 }
 
+void MetafileWriter::colorModel(ColorModel model)
+{
+    throw std::logic_error("Colour model is not supported");
+}
+
+void MetafileWriter::colorValueExtent(const std::array<ColorScaleOffset, 3> &components)
+{
+    throw std::logic_error("Scale and offset colour extent is not supported");
+}
+
 void MetafileWriter::colorValueExtent(DirectColor minimum, DirectColor maximum)
 {
     throw std::logic_error("Typed colour operands are unsupported by this writer");

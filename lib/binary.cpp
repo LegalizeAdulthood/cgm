@@ -326,6 +326,8 @@ void BinaryMetafileWriter::writeDirectColor(DirectColor color)
     writeUnsignedInt(color.red, m_colorPrecision);
     writeUnsignedInt(color.green, m_colorPrecision);
     writeUnsignedInt(color.blue, m_colorPrecision);
+    if (color.black)
+        writeUnsignedInt(*color.black, m_colorPrecision);
 }
 
 void BinaryMetafileWriter::writeVDCSignedInt(int xin)
@@ -927,8 +929,42 @@ void BinaryMetafileWriter::colorValueExtent(int redMin, int redMax, int greenMin
         {checkedColorValue(redMax), checkedColorValue(greenMax), checkedColorValue(blueMax)});
 }
 
+void BinaryMetafileWriter::colorModel(ColorModel model)
+{
+    validateColorModel(model);
+    startElement(1, ColorModelId);
+    writeSignedIndex(static_cast<int>(model));
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_colorModel = model;
+    m_hasColorModel = true;
+}
+
+void BinaryMetafileWriter::colorValueExtent(const std::array<ColorScaleOffset, 3> &components)
+{
+    if (colorExtentUsesComponents(m_colorModel))
+        throw std::logic_error("The colour model requires minimum and maximum direct colours");
+    std::array<std::uint64_t, 6> encoded;
+    std::size_t position = 0;
+    for (const ColorScaleOffset &component : components)
+    {
+        for (const RealOperand *operand : {&component.scale, &component.offset})
+        {
+            const double *number = std::get_if<double>(operand);
+            encoded[position++] = number ? encodeReal(*number) : encodeFixedPoint(std::get<FixedPointReal>(*operand));
+        }
+    }
+    startElement(1, CVExtent);
+    for (std::uint64_t value : encoded)
+        writeUnsignedInt(value, m_realWidth);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::colorValueExtent(DirectColor minimum, DirectColor maximum)
 {
+    if (!colorExtentUsesComponents(m_colorModel))
+        throw std::logic_error("The colour model requires a scale and offset extent");
     validateDirectColor(minimum, colorComponentLimit());
     validateDirectColor(maximum, colorComponentLimit());
     startElement(1, CVExtent);
@@ -1732,6 +1768,8 @@ void BinaryMetafileWriter::appendSdrOperand(std::string &result, SdrType type, c
         validateDirectColor(color, colorComponentLimit());
         for (std::uint32_t component : {color.red, color.green, color.blue})
             appendSdrUnsigned(result, component, m_colorPrecision);
+        if (color.black)
+            appendSdrUnsigned(result, *color.black, m_colorPrecision);
         break;
     }
     case SdrType::Name: signedValue(m_namePrecision); break;

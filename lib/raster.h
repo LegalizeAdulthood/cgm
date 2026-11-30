@@ -122,6 +122,8 @@ public:
             write(direct.red, width);
             write(direct.green, width);
             write(direct.blue, width);
+            if (direct.black)
+                write(*direct.black, width);
         }
     }
 

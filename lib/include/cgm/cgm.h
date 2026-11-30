@@ -284,11 +284,21 @@ struct ColorIndex
     std::uint32_t value;
 };
 
+enum class ColorModel { RGB = 1, CIELAB, CIELUV, CMYK, RGBRelated };
+
+struct ColorScaleOffset
+{
+    RealOperand scale;
+    RealOperand offset;
+};
+
 struct DirectColor
 {
     std::uint32_t red;
     std::uint32_t green;
     std::uint32_t blue;
+    // For CMYK the first three components are C, M, Y and this is K.
+    std::optional<std::uint32_t> black = std::nullopt;
 };
 
 using ColorValue = std::variant<ColorIndex, DirectColor>;
@@ -417,6 +427,8 @@ public:
     virtual void maximumColorIndex(int max) = 0;
     virtual void maximumColorIndex(ColorIndex max);
     virtual void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) = 0;
+    virtual void colorModel(ColorModel model);
+    virtual void colorValueExtent(const std::array<ColorScaleOffset, 3> &components);
     virtual void colorValueExtent(DirectColor minimum, DirectColor maximum);
     virtual void metafileElementList() = 0;
     virtual void metafileElementList(const std::vector<ElementId> &elements);

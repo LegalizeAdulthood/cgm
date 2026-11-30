@@ -516,3 +516,29 @@ TEST_CASE("Structured record enumerations use their encoding-specific form", "[s
 
     CHECK(encoded == (binary ? "\x00\x05\x00\x01\x00\x01"s : "5 1 ON"));
 }
+
+TEST_CASE("CMYK colour extents write four components per endpoint", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.stream.str("");
+
+    out.writer->colorModel(cgm::ColorModel::CMYK);
+    out.writer->colorValueExtent(cgm::DirectColor{0, 1, 2, 3}, cgm::DirectColor{4, 5, 6, 7});
+
+    CHECK(out.stream.str() == (binary ? "\x12\x62\x00\x04\x11\x48\x00\x01\x02\x03\x04\x05\x06\x07"s
+        : "ColrModel 4;\nColrValueExt 0 1 2 3 4 5 6 7;\n"));
+}
+
+TEST_CASE("A CMYK direct colour requires its black component", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.writer->colorModel(cgm::ColorModel::CMYK);
+    out.writer->beginPicture("p");
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->backgroundColor(cgm::DirectColor{1, 2, 3}), std::invalid_argument);
+
+    CHECK(out.stream.str() == prefix);
+}

@@ -553,6 +553,16 @@ std::string quotedSdrString(std::string_view value, char quote)
     return token;
 }
 
+bool colorExtentUsesComponents(cgm::ColorModel model)
+{
+    return model == cgm::ColorModel::RGB || model == cgm::ColorModel::CMYK;
+}
+
+std::size_t directColorComponentCount(cgm::ColorModel model)
+{
+    return model == cgm::ColorModel::CMYK ? 4 : 3;
+}
+
 bool isAdvancedStrokeAttribute(int id)
 {
     return (id >= LCap && id <= LTypeOffset) || (id >= ECap && id <= ETypeOffset);
@@ -571,6 +581,7 @@ int scopeElementVersion(int elementClass, int id)
 {
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
+        || (elementClass == 1 && id == ColorModelId)
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
         || (elementClass == 5 && id >= TextScore && id <= InterpInterior)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))

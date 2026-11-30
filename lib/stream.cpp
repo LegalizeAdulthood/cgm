@@ -28,6 +28,9 @@ MetafileStreamWriter::MetafileStreamWriter(int fd)
 
 void MetafileStreamWriter::resetMetafileDefaults()
 {
+    m_colorModel = ColorModel::RGB;
+    m_hasColorModel = false;
+    m_hasColorExtent = false;
     m_colorMinimum = {0, 0, 0};
     m_colorMaximum = {255, 255, 255};
     m_maximumColorIndex = defaultMaximumColorIndex;
@@ -80,9 +83,21 @@ void MetafileStreamWriter::validateColorTable(ColorIndex startIndex, std::size_t
         throw std::out_of_range("Colour table ends outside the active index range");
 }
 
-void MetafileStreamWriter::validateDirectColor(DirectColor color, std::uint32_t precisionLimit)
+void MetafileStreamWriter::validateColorModel(ColorModel model) const
 {
-    if (color.red > precisionLimit || color.green > precisionLimit || color.blue > precisionLimit)
+    const int ordinal = static_cast<int>(model);
+    if (ordinal < 1 || ordinal > 5)
+        throw std::invalid_argument("Unsupported colour model");
+    if (m_hasColorModel || m_hasColorExtent)
+        throw std::logic_error("Specify COLOUR MODEL once before COLOUR VALUE EXTENT");
+}
+
+void MetafileStreamWriter::validateDirectColor(DirectColor color, std::uint32_t precisionLimit) const
+{
+    if (color.black.has_value() != (m_colorModel == ColorModel::CMYK))
+        throw std::invalid_argument("Direct colour component count does not match the colour model");
+    if (color.red > precisionLimit || color.green > precisionLimit || color.blue > precisionLimit
+        || (color.black && *color.black > precisionLimit))
         throw std::out_of_range("Colour component exceeds the active precision");
 }
 
@@ -325,6 +340,8 @@ void MetafileStreamWriter::checkPictureElement(int elementClass, int elementId) 
 
 void MetafileStreamWriter::recordElement()
 {
+    if (m_elementClass == 1 && m_elementId == CVExtent)
+        m_hasColorExtent = true;
     m_primitiveScope = nextPrimitiveScope(m_primitiveScope, m_elementClass, m_elementId);
     m_segments.advance(m_elementClass, m_elementId);
     if (m_elementClass == 1 || m_defaultsOutput)
