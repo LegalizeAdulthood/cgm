@@ -149,6 +149,7 @@ struct FixedPointReal
     std::uint32_t fraction;
 };
 
+using RealOperand = std::variant<double, FixedPointReal>;
 using BundleSize = std::variant<int, double, FixedPointReal>;
 
 // A binary real operand supplied with full double precision.
@@ -328,6 +329,9 @@ public:
     virtual void characterSetIndex(int index);
     virtual void alternateCharacterSetIndex(int index);
     virtual void characterCodingAnnouncer(CharCodeAnnouncer value) = 0;
+    virtual void textRepresentation(int index, int fontIndex, TextPrecision precision, const RealOperand &expansion,
+        const RealOperand &spacing, const ColorValue &color);
+    virtual void fillRepresentation(int index, InteriorStyle style, const ColorValue &color, int hatchIndex, int patternIndex);
     virtual void lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color);
     virtual void markerRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color);
     virtual void edgeRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color);

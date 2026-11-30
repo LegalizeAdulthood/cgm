@@ -348,7 +348,7 @@ void validateMessageAction(cgm::MessageAction action)
 bool isVersionTwoPictureDescriptor(int elementId)
 {
     return (elementId >= DevVP && elementId <= DevVPMap)
-        || elementId == LRep || elementId == MRep || elementId == ERep;
+        || (elementId >= LRep && elementId <= ERep);
 }
 
 const char *viewportModeName(cgm::DeviceViewportMode mode)

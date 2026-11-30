@@ -393,6 +393,17 @@ void MetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &center, c
     throw std::logic_error("Reversed centre arcs are unsupported by this writer");
 }
 
+void MetafileWriter::textRepresentation(int index, int fontIndex, TextPrecision precision, const RealOperand &expansion,
+        const RealOperand &spacing, const ColorValue &color)
+{
+    throw std::logic_error("This bundle representation is unsupported");
+}
+
+void MetafileWriter::fillRepresentation(int index, InteriorStyle style, const ColorValue &color, int hatchIndex, int patternIndex)
+{
+    throw std::logic_error("This bundle representation is unsupported");
+}
+
 void MetafileWriter::lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
 {
     throw std::logic_error("Bundle representations are unsupported by this writer");

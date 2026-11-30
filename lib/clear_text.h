@@ -44,6 +44,9 @@ public:
     void characterSetIndex(int index) override;
     void alternateCharacterSetIndex(int index) override;
     void characterCodingAnnouncer(CharCodeAnnouncer value) override;
+    void textRepresentation(int index, int fontIndex, TextPrecision precision, const RealOperand &expansion,
+        const RealOperand &spacing, const ColorValue &color) override;
+    void fillRepresentation(int index, InteriorStyle style, const ColorValue &color, int hatchIndex, int patternIndex) override;
     void lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;
     void markerRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;
     void edgeRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;

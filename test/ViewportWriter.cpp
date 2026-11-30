@@ -191,3 +191,36 @@ TEST_CASE("An absolute real bundle size uses VDC precision", "[bundles]")
     CHECK(output.str() == (binary ? "\x21\xe9\x00\x02\x00\x01\x00\x00\x80\x00\x03\x00"s
         : "EdgeRep 2 1 0.5 3;\n"));
 }
+
+TEST_CASE("Text representations preserve general real and font operands in order", "[bundles]")
+{
+    const bool binary = GENERATE(false, true);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output,
+        binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    writer->metafileVersion(2);
+    output.str("");
+
+    writer->textRepresentation(7, 9, cgm::TextPrecision::Stroke, 1.5, -0.25, cgm::ColorIndex{5});
+
+    CHECK(output.str() == (binary
+        ? "\x21\xaf\x00\x07\x00\x09\x00\x02\x00\x01\x80\x00\xff\xff\xc0\x00\x05\x00"s
+        : "TextRep 7 9 Stroke 1.5 -0.25 5;\n"));
+}
+
+TEST_CASE("Fill representations place direct colour before the hatch and pattern indices", "[bundles]")
+{
+    const bool binary = GENERATE(false, true);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output,
+        binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    writer->metafileVersion(2);
+    writer->colorSelectionMode(cgm::ColorMode::Direct);
+    output.str("");
+
+    writer->fillRepresentation(3, cgm::InteriorStyle::Pattern, cgm::DirectColor{4, 5, 6}, -7, 8);
+
+    CHECK(output.str() == (binary
+        ? "\x21\xcb\x00\x03\x00\x02\x04\x05\x06\xff\xf9\x00\x08\x00"s
+        : "FillRep 3 Pat 4 5 6 -7 8;\n"));
+}

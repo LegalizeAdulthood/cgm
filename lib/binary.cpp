@@ -725,6 +725,52 @@ void BinaryMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::textRepresentation(int index, int fontIndex, TextPrecision precision, const RealOperand &expansion,
+        const RealOperand &spacing, const ColorValue &color)
+{
+    const int ordinal = static_cast<int>(precision);
+    if (index <= 0 || fontIndex <= 0 || ordinal < 0 || ordinal > 2 || isNegativeVdc(expansion))
+        throw std::invalid_argument("Invalid text representation operand");
+    validateColorOperand(color, m_modes.color == ColorMode::Indexed ? colorIndexLimit() : colorComponentLimit());
+    if (index >= signedIntegerLimit(m_indexPrecision) || fontIndex >= signedIntegerLimit(m_indexPrecision))
+        throw std::out_of_range("Bundle index exceeds index precision");
+    const auto encode = [this](const RealOperand &value) {
+        if (const double *real = std::get_if<double>(&value))
+            return encodeReal(*real);
+        return encodeFixedPoint(std::get<FixedPointReal>(value));
+    };
+    const std::uint64_t expansionBits = encode(expansion);
+    const std::uint64_t spacingBits = encode(spacing);
+    startElement(2, TRep);
+    writeSignedIndex(index);
+    writeSignedIndex(fontIndex);
+    writeEnumeration(ordinal);
+    writeUnsignedInt(expansionBits, m_realWidth);
+    writeUnsignedInt(spacingBits, m_realWidth);
+    writeColorOperand(color);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::fillRepresentation(int index, InteriorStyle style, const ColorValue &color, int hatchIndex, int patternIndex)
+{
+    const int ordinal = static_cast<int>(style);
+    if (index <= 0 || patternIndex <= 0 || hatchIndex == 0 || ordinal < 0 || ordinal > 4)
+        throw std::invalid_argument("Invalid fill representation operand");
+    validateColorOperand(color, m_modes.color == ColorMode::Indexed ? colorIndexLimit() : colorComponentLimit());
+    const std::int64_t limit = signedIntegerLimit(m_indexPrecision);
+    if (index >= limit || patternIndex >= limit || hatchIndex < -limit || hatchIndex >= limit)
+        throw std::out_of_range("Fill representation index exceeds index precision");
+    startElement(2, FRep);
+    writeSignedIndex(index);
+    writeEnumeration(ordinal);
+    writeColorOperand(color);
+    writeSignedIndex(hatchIndex);
+    writeSignedIndex(patternIndex);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
 {
     writeBundleRepresentation(LRep, m_modes.lineWidth, bundleIndex, type, size, color);
