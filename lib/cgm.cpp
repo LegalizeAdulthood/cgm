@@ -275,6 +275,21 @@ void MetafileWriter::parabolicArc(const VdcPoint &tangentIntersection, const Vdc
     throw std::logic_error("Conic arcs are not supported");
 }
 
+void MetafileWriter::nonUniformBSpline(const SplineCurve &curve)
+{
+    throw std::logic_error("nonUniformBSpline is not supported");
+}
+
+void MetafileWriter::nonUniformRationalBSpline(const SplineCurve &curve, const std::vector<RealOperand> &weights)
+{
+    throw std::logic_error("nonUniformRationalBSpline is not supported");
+}
+
+void MetafileWriter::polyBezier(BezierContinuity continuity, const std::vector<VdcPoint> &points)
+{
+    throw std::logic_error("polyBezier is not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

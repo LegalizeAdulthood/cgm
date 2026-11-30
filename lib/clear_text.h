@@ -161,6 +161,9 @@ public:
     void hyperbolicArc(const VdcPoint &center, const VdcPoint &transverse,
         const VdcPoint &conjugate, const VdcPoint &startVector, const VdcPoint &endVector) override;
     void parabolicArc(const VdcPoint &tangentIntersection, const VdcPoint &start, const VdcPoint &end) override;
+    void nonUniformBSpline(const SplineCurve &curve) override;
+    void nonUniformRationalBSpline(const SplineCurve &curve, const std::vector<RealOperand> &weights) override;
+    void polyBezier(BezierContinuity continuity, const std::vector<VdcPoint> &points) override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;
@@ -284,6 +287,7 @@ private:
     void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
     std::string formatSizeOperand(SpecificationMode mode, const BundleSize &size, bool allowNegative = false) const;
+    void writeSpline(int id, const SplineCurve &curve, const std::vector<RealOperand> &weights);
     void writeConic(int id, std::initializer_list<VdcPoint> points);
     std::string formatVdcOperandPoint(const VdcPoint &point) const;
     std::string encodeSdr(const StructuredDataRecord &record, char outerQuote, std::size_t depth) const;

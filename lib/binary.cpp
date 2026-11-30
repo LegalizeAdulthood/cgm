@@ -2017,6 +2017,75 @@ void BinaryMetafileWriter::ellipticalArcReal(const RealVdcPoint & center, const 
         points, std::size(points), std::nullopt, closure);
 }
 
+void BinaryMetafileWriter::writeSpline(int id, const SplineCurve &curve, const std::vector<RealOperand> &weights)
+{
+    if (!validSpline(curve, id == NurbId, weights))
+        throw std::invalid_argument("Invalid spline counts, knots, or parameter interval");
+    if (curve.controlPoints.size() > static_cast<std::size_t>(signedIntegerLimit(m_intPrecision) - 1))
+        throw std::out_of_range("Spline count exceeds integer precision");
+    std::vector<Point<std::uint64_t>> encoded;
+    for (const VdcPoint &point : curve.controlPoints)
+        encoded.push_back(encodeVdcOperandPoint(point));
+    std::vector<std::uint64_t> knots;
+    std::vector<std::uint64_t> encodedWeights;
+    const auto real = [this](const RealOperand &value) {
+        const double *number = std::get_if<double>(&value);
+        return number ? encodeReal(*number) : encodeFixedPoint(std::get<FixedPointReal>(value));
+    };
+    for (const RealOperand &knot : curve.knots)
+        knots.push_back(real(knot));
+    knots.push_back(real(curve.start));
+    knots.push_back(real(curve.end));
+    for (const RealOperand &weight : weights)
+        encodedWeights.push_back(real(weight));
+
+    startElement(4, id);
+    writeSignedInt(curve.order);
+    writeSignedInt(static_cast<int>(encoded.size()));
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    for (const Point<std::uint64_t> &point : encoded)
+    {
+        writeUnsignedInt(point.x, width);
+        writeUnsignedInt(point.y, width);
+    }
+    for (std::uint64_t value : knots)
+        writeUnsignedInt(value, m_realWidth);
+    for (std::uint64_t value : encodedWeights)
+        writeUnsignedInt(value, m_realWidth);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::nonUniformBSpline(const SplineCurve &curve)
+{
+    writeSpline(NubId, curve, {});
+}
+
+void BinaryMetafileWriter::nonUniformRationalBSpline(const SplineCurve &curve, const std::vector<RealOperand> &weights)
+{
+    writeSpline(NurbId, curve, weights);
+}
+
+void BinaryMetafileWriter::polyBezier(BezierContinuity continuity, const std::vector<VdcPoint> &points)
+{
+    if (!validBezier(continuity, points.size()))
+        throw std::invalid_argument("Point count does not match Bezier continuity");
+    std::vector<Point<std::uint64_t>> encoded;
+    for (const VdcPoint &point : points)
+        encoded.push_back(encodeVdcOperandPoint(point));
+
+    startElement(4, PolyBezierId);
+    writeSignedIndex(static_cast<int>(continuity));
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    for (const Point<std::uint64_t> &point : encoded)
+    {
+        writeUnsignedInt(point.x, width);
+        writeUnsignedInt(point.y, width);
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

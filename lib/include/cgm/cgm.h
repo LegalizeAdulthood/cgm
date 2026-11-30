@@ -413,6 +413,17 @@ struct PictureDirectoryEntry
     std::uint32_t applicationStructureDirectoryLocation;
 };
 
+struct SplineCurve
+{
+    int order;
+    std::vector<VdcPoint> controlPoints;
+    std::vector<RealOperand> knots;
+    RealOperand start;
+    RealOperand end;
+};
+
+enum class BezierContinuity { Discontinuous = 1, Continuous };
+
 class MetafileWriter
 {
 public:
@@ -571,6 +582,9 @@ public:
     virtual void hyperbolicArc(const VdcPoint &center, const VdcPoint &transverse,
         const VdcPoint &conjugate, const VdcPoint &startVector, const VdcPoint &endVector);
     virtual void parabolicArc(const VdcPoint &tangentIntersection, const VdcPoint &start, const VdcPoint &end);
+    virtual void nonUniformBSpline(const SplineCurve &curve);
+    virtual void nonUniformRationalBSpline(const SplineCurve &curve, const std::vector<RealOperand> &weights);
+    virtual void polyBezier(BezierContinuity continuity, const std::vector<VdcPoint> &points);
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);

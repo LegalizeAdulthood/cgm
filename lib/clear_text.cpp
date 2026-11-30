@@ -1782,6 +1782,65 @@ void ClearTextMetafileWriter::ellipticalArcReal(const RealVdcPoint & center, con
         points, std::size(points), false, std::nullopt, closure);
 }
 
+void ClearTextMetafileWriter::writeSpline(int id, const SplineCurve &curve, const std::vector<RealOperand> &weights)
+{
+    if (!validSpline(curve, id == NurbId, weights))
+        throw std::invalid_argument("Invalid spline counts, knots, or parameter interval");
+    if (curve.controlPoints.size() > static_cast<std::size_t>(INT32_MAX))
+        throw std::out_of_range("Spline count exceeds integer precision");
+    std::vector<std::string> encoded;
+    for (const VdcPoint &point : curve.controlPoints)
+        encoded.push_back(formatVdcOperandPoint(point));
+    std::vector<std::string> knots;
+    std::vector<std::string> encodedWeights;
+    const auto real = [](const RealOperand &value) {
+        const double *number = std::get_if<double>(&value);
+        return number ? formatReal(*number) : " " + formatFixedPoint(std::get<FixedPointReal>(value));
+    };
+    for (const RealOperand &knot : curve.knots)
+        knots.push_back(real(knot));
+    knots.push_back(real(curve.start));
+    knots.push_back(real(curve.end));
+    for (const RealOperand &weight : weights)
+        encodedWeights.push_back(real(weight));
+
+    startElement(4, id);
+    writeSignedInt(curve.order);
+    writeSignedInt(static_cast<int>(encoded.size()));
+    for (const std::string &point : encoded)
+        writeString(point);
+    for (const std::string & value : knots)
+        writeString(value);
+    for (const std::string & value : encodedWeights)
+        writeString(value);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::nonUniformBSpline(const SplineCurve &curve)
+{
+    writeSpline(NubId, curve, {});
+}
+
+void ClearTextMetafileWriter::nonUniformRationalBSpline(const SplineCurve &curve, const std::vector<RealOperand> &weights)
+{
+    writeSpline(NurbId, curve, weights);
+}
+
+void ClearTextMetafileWriter::polyBezier(BezierContinuity continuity, const std::vector<VdcPoint> &points)
+{
+    if (!validBezier(continuity, points.size()))
+        throw std::invalid_argument("Point count does not match Bezier continuity");
+    std::vector<std::string> encoded;
+    for (const VdcPoint &point : points)
+        encoded.push_back(formatVdcOperandPoint(point));
+
+    startElement(4, PolyBezierId);
+    writeSignedInt(static_cast<int>(continuity));
+    for (const std::string &point : encoded)
+        writeString(point);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::writeConic(int id, std::initializer_list<VdcPoint> points)
 {
     if (!validConicPoints(points))

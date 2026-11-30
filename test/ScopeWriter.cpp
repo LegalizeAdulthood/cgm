@@ -666,3 +666,33 @@ TEST_CASE("A hyperbolic arc requires metafile version three", "[scopes]")
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Non-uniform splines accept the corrected inclusive end knot", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+    const cgm::SplineCurve curve{2, {cgm::Point<std::int64_t>{0, 0}, cgm::Point<std::int64_t>{1, 1}},
+        {0.0, 0.0, 1.0, 1.0}, 0.0, 1.0};
+
+    out.writer->nonUniformBSpline(curve);
+
+    CHECK(out.stream.str() == (binary
+        ? "\x43\x1f\x00\x24\x00\x02\x00\x02\x00\x00\x00\x00\x00\x01\x00\x01"s
+            + std::string(8, '\0') + "\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00"s
+        : "NUB 2 2 0 0 1 1 0 0 1 1 0 1;\n"));
+}
+
+TEST_CASE("Continuous Bezier chains require three points after the first curve", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    const std::string prefix = out.stream.str();
+    const std::vector<cgm::VdcPoint> points(5, cgm::Point<std::int64_t>{0, 0});
+
+    CHECK_THROWS_AS(out.writer->polyBezier(cgm::BezierContinuity::Continuous, points), std::invalid_argument);
+
+    CHECK(out.stream.str() == prefix);
+}

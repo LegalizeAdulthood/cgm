@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 
 /* metafile elements */
@@ -516,6 +517,38 @@ bool validInterpolationStages(cgm::InterpolationStyle style, const std::vector<c
     return !stages.empty();
 }
 
+bool validSpline(const cgm::SplineCurve &curve, bool rational, const std::vector<cgm::RealOperand> &weights)
+{
+    const std::size_t count = curve.controlPoints.size();
+    if (curve.order <= 0 || static_cast<std::size_t>(curve.order) > count
+        || curve.knots.size() < count || curve.knots.size() - count != static_cast<std::size_t>(curve.order)
+        || (rational ? weights.size() != count : !weights.empty()))
+        return false;
+    double previous = -std::numeric_limits<double>::infinity();
+    for (const cgm::RealOperand &knot : curve.knots)
+    {
+        const double value = realValue(knot);
+        if (!std::isfinite(value) || value < previous)
+            return false;
+        previous = value;
+    }
+    const double start = realValue(curve.start);
+    const double end = realValue(curve.end);
+    // Corrigendum 1 changes the non-rational upper bound to the (n+1)st knot.
+    return std::isfinite(start) && std::isfinite(end) && start <= end
+        && start >= realValue(curve.knots[static_cast<std::size_t>(curve.order - 1)])
+        && end <= realValue(curve.knots[rational ? count - 1 : count])
+        && std::all_of(weights.begin(), weights.end(), [](const cgm::RealOperand &weight) {
+            return std::isfinite(realValue(weight));
+        });
+}
+
+bool validBezier(cgm::BezierContinuity continuity, std::size_t points)
+{
+    return points >= 4 && ((continuity == cgm::BezierContinuity::Discontinuous && points % 4 == 0)
+        || (continuity == cgm::BezierContinuity::Continuous && (points - 1) % 3 == 0));
+}
+
 bool validConicPoints(std::initializer_list<cgm::VdcPoint> points)
 {
     const cgm::VdcPoint *center = points.begin();
@@ -751,7 +784,7 @@ int scopeElementVersion(int elementClass, int id)
         || (elementClass == 1 && id >= ColorModelId && id <= GlyphMappingId)
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
         || (elementClass == 5 && id >= TextScore && id <= InterpInterior)
-        || (elementClass == 4 && (id == HyperbolicArcId || id == ParabolicArcId))
+        || (elementClass == 4 && id >= HyperbolicArcId && id <= PolyBezierId)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == MaxVdcExt || id == SegPriExt))
@@ -766,7 +799,7 @@ int scopeElementVersion(int elementClass, int id)
 static bool figurePrimitive(int id)
 {
     return id == PolyLine || id == Dis_Poly || (id >= C_Polygon && id <= Poly_Set)
-        || (id >= Gen_D_Prim && id <= ParabolicArcId);
+        || (id >= Gen_D_Prim && id <= PolyBezierId);
 }
 
 bool isPrimitiveScopeDelimiter(int id)
@@ -777,7 +810,7 @@ bool isPrimitiveScopeDelimiter(int id)
 static bool compoundPrimitive(int id)
 {
     return id == PolyLine || id == Dis_Poly || id == Gen_D_Prim || id == Circ_3
-        || id == Circ_Centre || id == Ellip_Arc || id == Circ_C_Reversed || (id >= 22 && id <= 26);
+        || id == Circ_Centre || id == Ellip_Arc || id == Circ_C_Reversed || (id >= HyperbolicArcId && id <= PolyBezierId);
 }
 
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id)
