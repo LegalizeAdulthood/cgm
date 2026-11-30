@@ -226,6 +226,7 @@ private:
     RealVdcCoordinate binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
         std::size_t &position) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
+    Element figureElement(bool hasParameters);
     void validatePlacement();
     void requireDescriptor() const;
     BeginMetafile beginMetafile(std::string identifier);
@@ -248,6 +249,7 @@ private:
     std::optional<ElementId> m_element;
     std::exception_ptr m_failure;
     Phase m_phase = Phase::BeforeBegin;
+    PrimitiveScope m_primitiveScope = PrimitiveScope::None;
     bool m_textOpen = false;
     bool m_hasVersion = false;
     bool m_hasElementList = false;
@@ -663,6 +665,10 @@ std::optional<Element> StreamReader::nextClear()
         return clearExternal(m_element->elementClass, id, parameters);
     if (m_element->elementClass == 4 && id == Gen_D_Prim)
         return clearGdp(parameters);
+    if ((m_element->elementClass == 0 && (id == B_Figure || id == E_Figure))
+        || (m_element->elementClass == 3 && id == ::NewRegion)
+        || (m_element->elementClass == 4 && id == ::ConnectingEdge))
+        return figureElement(!parameters.empty());
     if (m_element->elementClass == 4 && id == Text)
         return clearText(parameters);
     if (m_element->elementClass == 4 && id == Rex_Text)
@@ -2288,10 +2294,31 @@ MetafileElementList StreamReader::clearElementList(std::string_view names) const
     return list;
 }
 
+Element StreamReader::figureElement(bool hasParameters)
+{
+    if (hasParameters)
+        fail(ReadErrorKind::Malformed, "Figure delimiter or control takes no operands");
+    const int id = m_element->elementId;
+    const int elementClass = m_element->elementClass;
+    m_primitiveScope = nextPrimitiveScope(m_primitiveScope, elementClass, id);
+    if (elementClass == 3)
+        return NewRegion{};
+    if (elementClass == 4)
+        return ConnectingEdge{};
+    if (id == B_Figure)
+        return BeginFigure{};
+    return EndFigure{};
+}
+
 void StreamReader::validatePlacement()
 {
     const int elementClass = m_element->elementClass;
     const int id = m_element->elementId;
+    if (m_metafileVersion < scopeElementVersion(elementClass, id)
+        && scopeElementVersion(elementClass, id) > 1)
+        fail(ReadErrorKind::Malformed, "Element requires a later metafile version");
+    if (!allowsPrimitiveScope(m_primitiveScope, elementClass, id))
+        fail(ReadErrorKind::Malformed, "Element is illegal in the current primitive scope");
     if (elementClass == 2 && isVersionTwoPictureDescriptor(id))
     {
         if (m_hasVersion && m_metafileVersion < 2)
@@ -2328,6 +2355,8 @@ void StreamReader::validatePlacement()
             valid = m_phase == Phase::PictureDescriptor;
             break;
         case E_Pic:
+        case B_Figure:
+        case E_Figure:
             valid = m_phase == Phase::PictureBody;
             break;
         }
@@ -2932,6 +2961,10 @@ Element StreamReader::nextBinary()
         return binaryExternal(m_element->elementClass, id, data);
     if (m_element->elementClass == 4 && id == Gen_D_Prim)
         return binaryGdp(data);
+    if ((m_element->elementClass == 0 && (id == B_Figure || id == E_Figure))
+        || (m_element->elementClass == 3 && id == ::NewRegion)
+        || (m_element->elementClass == 4 && id == ::ConnectingEdge))
+        return figureElement(!data.empty());
     if (m_element->elementClass == 4 && id == Text)
         return binaryText(data);
     if (m_element->elementClass == 4 && id == Rex_Text)

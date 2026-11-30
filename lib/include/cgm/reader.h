@@ -398,6 +398,11 @@ struct GeneralizedDrawingPrimitive
     std::string record;
 };
 
+struct BeginFigure {};
+struct EndFigure {};
+struct NewRegion {};
+struct ConnectingEdge {};
+
 struct EscapeRecord { std::int64_t identifier; std::string record; };
 struct MetafileMessage { MessageAction action; std::string text; };
 struct ApplicationData { std::int64_t identifier; std::string record; };
@@ -419,7 +424,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
-    GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
+    BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
 {
