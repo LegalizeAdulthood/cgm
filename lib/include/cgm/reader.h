@@ -168,6 +168,13 @@ struct Polygon
 struct MaximumVdcExtent { VdcRectangle corners; };
 
 enum class DirectoryLocationUnit { Octets, Characters };
+struct ApplicationStructureDirectory
+{
+    DirectoryLocationType type;
+    DirectoryLocationUnit unit;
+    std::vector<ApplicationDirectoryEntry> entries;
+};
+
 struct PictureDirectory
 {
     DirectoryLocationType type;
@@ -571,7 +578,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, DisjointPolyline, PolygonSet, Rectangle, Circle, Ellipse,
     CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, BeginApplicationStructure, ApplicationStructureAttribute, BeginApplicationStructureBody, EndApplicationStructure,
-    BeginTileArray, EndTileArray, BitonalTile, ColorTile, HyperbolicArc, ParabolicArc, NonUniformBSpline, NonUniformRationalBSpline, PolyBezier, PolySymbol, VdcExtent, MaximumVdcExtent, PictureDirectory, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
+    BeginTileArray, EndTileArray, BitonalTile, ColorTile, HyperbolicArc, ParabolicArc, NonUniformBSpline, NonUniformRationalBSpline, PolyBezier, PolySymbol, VdcExtent, MaximumVdcExtent, PictureDirectory, ApplicationStructureDirectory, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorScaleOffsetExtent, ColorModel, ColorCalibration, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, FontProperties, GlyphMapping, SymbolLibraries,
     SymbolLibraryIndex, SymbolColor, SymbolSize, SymbolOrientation, CharacterSetList, CharCodeAnnouncer, TextFontIndex,

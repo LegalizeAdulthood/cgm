@@ -62,6 +62,8 @@ public:
 
 private:
     std::vector<ClearToken> tokenizeSdr(std::string_view encoded) const;
+    ApplicationStructureDirectory clearApplicationDirectory(const std::vector<ClearToken> &parameters) const;
+    ApplicationStructureDirectory binaryApplicationDirectory(const std::vector<std::uint8_t> &data) const;
     PictureDirectory clearPictureDirectory(const std::vector<ClearToken> &parameters) const;
     PictureDirectory binaryPictureDirectory(const std::vector<std::uint8_t> &data) const;
     std::uint32_t directoryLocation(const ClearToken &token, DirectoryLocationType type) const;
@@ -725,6 +727,8 @@ std::optional<Element> StreamReader::nextClear()
     }
     if (m_element->elementClass == 1 && id == MaxVdcExt)
         return MaximumVdcExtent{rectangle(clearPointList(parameters, 2))};
+    if (m_element->elementClass == 2 && id == ApplicationDirectoryId)
+        return clearApplicationDirectory(parameters);
     if (m_element->elementClass == 1 && id == PictureDirectoryId)
         return clearPictureDirectory(parameters);
     if (m_element->elementClass == 1 && id == SymbolLibraryListId)
@@ -4204,6 +4208,37 @@ std::uint32_t StreamReader::directoryLocation(const ClearToken &token, Directory
     return static_cast<std::uint32_t>(value);
 }
 
+ApplicationStructureDirectory StreamReader::clearApplicationDirectory(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const DirectoryLocationType type = static_cast<DirectoryLocationType>(
+        clearEnumeration(clearOperand(parameters, position, false), {"UI8", "UI16", "UI32"}));
+    ApplicationStructureDirectory directory{type, DirectoryLocationUnit::Characters, {}};
+    do
+    {
+        clearPointSeparator(parameters, position);
+        std::string identifier = clearQuotedOperand(parameters, position);
+        const std::uint32_t offset = directoryLocation(clearOperand(parameters, position, true), type);
+        directory.entries.push_back({std::move(identifier), offset});
+    } while (position < parameters.size());
+    return directory;
+}
+
+ApplicationStructureDirectory StreamReader::binaryApplicationDirectory(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const DirectoryLocationType type = static_cast<DirectoryLocationType>(binaryEnumeration(binaryInteger(data, position, 16), 2));
+    const int width = directoryLocationWidth(type);
+    ApplicationStructureDirectory directory{type, DirectoryLocationUnit::Octets, {}};
+    do
+    {
+        std::string identifier = binaryString(data, position);
+        const std::uint32_t offset = static_cast<std::uint32_t>(binaryBits(data, position, width));
+        directory.entries.push_back({std::move(identifier), offset});
+    } while (position < data.size());
+    return directory;
+}
+
 PictureDirectory StreamReader::clearPictureDirectory(const std::vector<ClearToken> &parameters) const
 {
     std::size_t position = 0;
@@ -4758,6 +4793,8 @@ Element StreamReader::nextBinary()
     }
     if (m_element->elementClass == 1 && id == MaxVdcExt)
         return MaximumVdcExtent{rectangle(binaryPointList(data, 2))};
+    if (m_element->elementClass == 2 && id == ApplicationDirectoryId)
+        return binaryApplicationDirectory(data);
     if (m_element->elementClass == 1 && id == PictureDirectoryId)
         return binaryPictureDirectory(data);
     if (m_element->elementClass == 1 && id == SymbolLibraryListId)

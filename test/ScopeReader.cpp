@@ -1014,3 +1014,19 @@ TEST_CASE("Application structures inside text return to the enclosing text conti
     CHECK(std::holds_alternative<cgm::EndApplicationStructure>(*input.reader->next()));
     CHECK(std::get<cgm::AppendText>(*input.reader->next()).flag == cgm::TextFlag::Final);
 }
+
+TEST_CASE("Application structure directories preserve locations without seeking", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x00\x62\x01p\x22\x85\x00\x00\x01s\xc8\x00\x00\x80"s
+        : "BEGPIC 'p'; APSDIR UI8 's' 200; BEGPICBODY;", 4, false);
+    readElements(*input.reader, 1);
+
+    const cgm::ApplicationStructureDirectory value = std::get<cgm::ApplicationStructureDirectory>(*input.reader->next());
+
+    REQUIRE(value.entries.size() == 1);
+    CHECK(value.entries[0].identifier == "s");
+    CHECK(value.entries[0].location == 200);
+    CHECK(value.unit == (binary ? cgm::DirectoryLocationUnit::Octets : cgm::DirectoryLocationUnit::Characters));
+    CHECK(std::holds_alternative<cgm::BeginPictureBody>(*input.reader->next()));
+}
