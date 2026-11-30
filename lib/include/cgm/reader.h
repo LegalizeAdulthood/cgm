@@ -183,6 +183,16 @@ using VdcPoint = std::variant<Point<std::int64_t>, RealVdcPoint>;
 struct FillReferencePoint { VdcPoint point; };
 struct PatternSize { VdcPoint height; VdcPoint width; };
 
+struct DisjointPolyline { VdcPointList points; };
+
+struct FlaggedVdcPoint
+{
+    VdcPoint point;
+    PolygonEdge edge;
+};
+
+struct PolygonSet { std::vector<FlaggedVdcPoint> vertices; };
+
 struct CellArray
 {
     VdcPoint p;
@@ -294,7 +304,7 @@ struct MetafileDefaultsReplacement
 using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, MetafileDescription,
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
-    Polymarker, Polygon, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
+    Polymarker, Polygon, DisjointPolyline, PolygonSet, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,

@@ -145,6 +145,9 @@ private:
     ClearTextRealPrecision clearRealPrecision(const std::vector<ClearToken> &parameters) const;
     VdcType clearVdcType(const std::vector<ClearToken> &parameters);
     VdcPointList clearPointList(const std::vector<ClearToken> &parameters, std::size_t minimum) const;
+    PolygonSet clearPolygonSet(const std::vector<ClearToken> &parameters) const;
+    PolygonSet binaryPolygonSet(const std::vector<std::uint8_t> &data) const;
+    PolygonSet polygonSet(std::vector<FlaggedVdcPoint> vertices) const;
     static std::size_t minimumPrimitivePoints(int id);
     Element pointPrimitive(int id, VdcPointList points) const;
     VdcRectangle rectangle(VdcPointList points) const;
@@ -587,7 +590,9 @@ std::optional<Element> StreamReader::nextClear()
         return clearRestrictedText(parameters);
     if (m_element->elementClass == 4 && id == App_Text)
         return clearTextPiece(parameters, 0);
-    if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
+    if (m_element->elementClass == 4 && id == Poly_Set)
+        return clearPolygonSet(parameters);
+    if (m_element->elementClass == 4 && (id == PolyLine || id == Dis_Poly || id == PolyMarker || id == C_Polygon))
         return pointPrimitive(id, clearPointList(parameters, minimumPrimitivePoints(id)));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
@@ -1007,11 +1012,17 @@ VdcPointList StreamReader::clearPointList(const std::vector<ClearToken> &paramet
 
 std::size_t StreamReader::minimumPrimitivePoints(int id)
 {
-    return id == PolyMarker ? 1 : id == PolyLine ? 2 : 3;
+    return id == PolyMarker ? 1 : (id == PolyLine || id == Dis_Poly) ? 2 : 3;
 }
 
 Element StreamReader::pointPrimitive(int id, VdcPointList points) const
 {
+    if (id == Dis_Poly)
+    {
+        if (std::visit([](const auto &values) { return values.size() % 2 != 0; }, points))
+            fail(ReadErrorKind::Malformed, "Disjoint polyline requires complete endpoint pairs");
+        return DisjointPolyline{std::move(points)};
+    }
     if (id == PolyMarker)
         return Polymarker{std::move(points)};
     if (id == C_Polygon)
@@ -1019,6 +1030,41 @@ Element StreamReader::pointPrimitive(int id, VdcPointList points) const
     if (m_vdcType == VdcType::Real)
         return RealPolyline{std::get<std::vector<RealVdcPoint>>(std::move(points))};
     return IntegerPolyline{std::get<std::vector<Point<std::int64_t>>>(std::move(points))};
+}
+
+PolygonSet StreamReader::clearPolygonSet(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    std::vector<FlaggedVdcPoint> vertices;
+    while (position < parameters.size())
+    {
+        const VdcPoint point = clearVdcPoint(parameters, position, true);
+        clearPointSeparator(parameters, position);
+        const PolygonEdge edge = static_cast<PolygonEdge>(clearEnumeration(
+            clearOperand(parameters, position, false), {"INVIS", "VIS", "CLOSEINVIS", "CLOSEVIS"}));
+        vertices.push_back({point, edge});
+    }
+    return polygonSet(std::move(vertices));
+}
+
+PolygonSet StreamReader::binaryPolygonSet(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    std::vector<FlaggedVdcPoint> vertices;
+    while (position < data.size())
+    {
+        const VdcPoint point = binaryVdcPoint(data, position);
+        const PolygonEdge edge = static_cast<PolygonEdge>(binaryEnumeration(binaryInteger(data, position, 16), 3));
+        vertices.push_back({point, edge});
+    }
+    return polygonSet(std::move(vertices));
+}
+
+PolygonSet StreamReader::polygonSet(std::vector<FlaggedVdcPoint> vertices) const
+{
+    if (vertices.size() < 3)
+        fail(ReadErrorKind::Malformed, "A polygon set requires at least three vertices");
+    return {std::move(vertices)};
 }
 
 VdcRectangle StreamReader::rectangle(VdcPointList points) const
@@ -2339,7 +2385,9 @@ Element StreamReader::nextBinary()
         return binaryRestrictedText(data);
     if (m_element->elementClass == 4 && id == App_Text)
         return binaryTextPiece(data, 0);
-    if (m_element->elementClass == 4 && (id == PolyLine || id == PolyMarker || id == C_Polygon))
+    if (m_element->elementClass == 4 && id == Poly_Set)
+        return binaryPolygonSet(data);
+    if (m_element->elementClass == 4 && (id == PolyLine || id == Dis_Poly || id == PolyMarker || id == C_Polygon))
         return pointPrimitive(id, binaryPointList(data, minimumPrimitivePoints(id)));
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
