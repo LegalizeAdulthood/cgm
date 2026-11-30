@@ -173,6 +173,7 @@ private:
     Element pointPrimitive(int id, VdcPointList points) const;
     VdcRectangle rectangle(VdcPointList points) const;
     VdcRectangle defaultClipRectangle() const;
+    ClippingModeControl setClippingMode(int id, ClippingMode mode);
     ClipIndicator clearClipIndicator(const std::vector<ClearToken> &parameters);
     ClipIndicator binaryClipIndicator(const std::vector<std::uint8_t> &data);
     SizeSpecification setSizeMode(int id, SpecificationMode mode);
@@ -294,6 +295,7 @@ private:
         std::array<SpecificationMode, 3> sizeModes{SpecificationMode::Scaled,
             SpecificationMode::Scaled, SpecificationMode::Scaled};
         bool clippingEnabled = true;
+        ClippingModes clippingModes;
         std::optional<VdcRectangle> clipRectangle;
         std::optional<VdcRectangle> extent;
     };
@@ -676,6 +678,9 @@ std::optional<Element> StreamReader::nextClear()
             return pictureClipRectangle(rectangle(clearPointList(parameters, 2)));
         if (id == ClipIndic)
             return clearClipIndicator(parameters);
+        if (id >= LineClipMode && id <= EdgeClipMode)
+            return setClippingMode(id, static_cast<ClippingMode>(clearEnumeration(clearSingleOperand(parameters),
+                {"LOCUS", "SHAPE", "LOCUSTHENSHAPE"})));
         if (id == vdcIntPrec)
         {
             m_picture.integerRange = clearIntegerRange(parameters);
@@ -2248,6 +2253,17 @@ PictureScaling StreamReader::binaryScaling(const std::vector<std::uint8_t> &data
     return {static_cast<ScalingMode>(mode), factor};
 }
 
+ClippingModeControl StreamReader::setClippingMode(int id, ClippingMode mode)
+{
+    if (id == LineClipMode)
+        m_picture.clippingModes.line = mode;
+    else if (id == MarkerClipMode)
+        m_picture.clippingModes.marker = mode;
+    else
+        m_picture.clippingModes.edge = mode;
+    return {static_cast<ClippingTarget>(id - LineClipMode), mode};
+}
+
 ClipIndicator StreamReader::clearClipIndicator(const std::vector<ClearToken> &parameters)
 {
     if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
@@ -2648,7 +2664,7 @@ BeginPictureBody StreamReader::beginPictureBody(bool hasParameters)
     if (hasParameters)
         fail(ReadErrorKind::Malformed, "Unexpected BEGIN PICTURE BODY parameters");
     m_phase = Phase::PictureBody;
-    return BeginPictureBody{m_picture.clippingEnabled, defaultClipRectangle()};
+    return BeginPictureBody{m_picture.clippingEnabled, defaultClipRectangle(), m_picture.clippingModes};
 }
 
 EndPicture StreamReader::endPicture(bool hasParameters)
@@ -3204,6 +3220,8 @@ Element StreamReader::nextBinary()
             return pictureClipRectangle(rectangle(binaryPointList(data, 2)));
         if (id == ClipIndic)
             return binaryClipIndicator(data);
+        if (id >= LineClipMode && id <= EdgeClipMode)
+            return setClippingMode(id, static_cast<ClippingMode>(binaryEnumeration(binarySingleInteger(data, 16), 2)));
         if (id == vdcIntPrec)
             return binaryVdcIntegerPrecision(data);
         if (id == vdcRPrec)

@@ -261,3 +261,40 @@ TEST_CASE("A segment definition and its later copy round trip", "[scopes]")
     CHECK(copy.name == priority.name);
     CHECK(copy.applySegmentTransform);
 }
+
+TEST_CASE("Line marker and edge clipping controls update separate picture defaults", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("");
+    writer->metafileVersion(2);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    writer->metafileDefaultsReplacement([](cgm::MetafileWriter &defaults) {
+        defaults.lineClippingMode(cgm::ClippingMode::LocusThenShape);
+        defaults.markerClippingMode(cgm::ClippingMode::Shape);
+        defaults.edgeClippingMode(cgm::ClippingMode::Locus);
+    });
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::BeginPictureBody body = std::get<cgm::BeginPictureBody>(*reader->next());
+
+    CHECK(body.clippingModes.line == cgm::ClippingMode::LocusThenShape);
+    CHECK(body.clippingModes.marker == cgm::ClippingMode::Shape);
+    CHECK(body.clippingModes.edge == cgm::ClippingMode::Locus);
+}
+
+TEST_CASE("Clipping control readers validate the enumeration", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x30\xe2\x00\x03"s : "LINECLIPMODE UNKNOWN;");
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

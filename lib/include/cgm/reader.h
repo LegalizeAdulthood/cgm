@@ -53,10 +53,22 @@ using IntegerVdcRectangle = std::array<Point<std::int64_t>, 2>;
 using RealVdcRectangle = std::array<RealVdcPoint, 2>;
 using VdcRectangle = std::variant<IntegerVdcRectangle, RealVdcRectangle>;
 
+struct ClippingModes
+{
+    // An absent mode leaves the interpreter-dependent default in effect.
+    std::optional<ClippingMode> line;
+    std::optional<ClippingMode> marker;
+    std::optional<ClippingMode> edge;
+};
+
+enum class ClippingTarget { Line, Marker, Edge };
+struct ClippingModeControl { ClippingTarget target; ClippingMode mode; };
+
 struct BeginPictureBody
 {
     bool clippingEnabled = true;
     VdcRectangle clipRectangle = IntegerVdcRectangle{{{0, 0}, {32767, 32767}}};
+    ClippingModes clippingModes;
 };
 
 struct EndPicture
@@ -435,7 +447,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
-    SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
+    ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
     CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements
