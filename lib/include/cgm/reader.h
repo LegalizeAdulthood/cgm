@@ -214,6 +214,14 @@ struct CircularArcCenter
     std::optional<ArcClosure> closure;
 };
 
+struct CircularArcCenterReversed
+{
+    VdcPoint center;
+    VdcPoint startVector;
+    VdcPoint endVector;
+    NumericOperand radius;
+};
+
 struct EllipticalArc
 {
     Ellipse ellipse;
@@ -334,7 +342,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, DisjointPolyline, PolygonSet, Rectangle, Circle, Ellipse,
-    CircularArcThreePoint, CircularArcCenter, EllipticalArc, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
+    CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, VdcExtent, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,

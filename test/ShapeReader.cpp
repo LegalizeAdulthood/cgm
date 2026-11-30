@@ -44,8 +44,8 @@ double vdcPointY(const cgm::VdcPoint &point)
 
 struct ShapeInput
 {
-    ShapeInput(cgm::Encoding encoding, const std::string &body, bool real = false)
-        : stream(document(encoding, body, real)), reader(cgm::createReader(stream, encoding))
+    ShapeInput(cgm::Encoding encoding, const std::string &body, bool real = false, int version = 1)
+        : stream(document(encoding, body, real, version)), reader(cgm::createReader(stream, encoding))
     {
         readElements(*reader, real ? 6 : 5);
     }
@@ -53,11 +53,16 @@ struct ShapeInput
     std::istringstream stream;
     std::unique_ptr<cgm::MetafileReader> reader;
 
-    static std::string document(cgm::Encoding encoding, const std::string &body, bool real)
+    static std::string document(cgm::Encoding encoding, const std::string &body, bool real, int version)
     {
         if (encoding == cgm::Encoding::Binary)
-            return binaryMinimalDescriptor() + (real ? "\x10\x62\x00\x01"s : ""s) + binaryFirstPictureBody() + body;
-        return clearMinimalDescriptor() + (real ? "VDCTYPE REAL;" : "") + clearFirstPictureBody() + body;
+        {
+            std::string descriptor = binaryMinimalDescriptor();
+            descriptor[7] = static_cast<char>(version);
+            return descriptor + (real ? "\x10\x62\x00\x01"s : ""s) + binaryFirstPictureBody() + body;
+        }
+        return "BEGMF ''; MFVERSION " + std::to_string(version) + "; MFELEMLIST '';"
+            + (real ? "VDCTYPE REAL;" : "") + clearFirstPictureBody() + body;
     }
 };
 }
@@ -370,4 +375,48 @@ TEST_CASE("A closed centre arc round trips a chord and its radius", "[shapes]")
     CHECK(arc.closure == cgm::ArcClosure::Chord);
     CHECK(std::get<std::int64_t>(arc.radius) == 9);
     CHECK(vdcPointY(arc.startVector) == -2);
+}
+
+TEST_CASE("Reversed centre arcs preserve the supplied arc directions", "[shapes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    const std::string body = binary ? (real ? "\x42\x9c\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00"s : "\x42\x8e\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x06\x00\x07"s)
+        : (real ? "ARCCTRREV (.125,.25) (.375,.5) (.625,.75) .875;" : "ARCCTRREV 1,2 3,4 5,6 7;");
+    ShapeInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText, body, real, 2);
+
+    const cgm::CircularArcCenterReversed arc = std::get<cgm::CircularArcCenterReversed>(*input.reader->next());
+
+    CHECK(vdcPointX(arc.center) == (real ? 0.125 : 1.0));
+    CHECK(vdcPointY(arc.startVector) == (real ? 0.5 : 4.0));
+    CHECK(vdcPointX(arc.endVector) == (real ? 0.625 : 5.0));
+    CHECK(vdcNumber(arc.radius) == (real ? 0.875 : 7.0));
+}
+
+TEST_CASE("Version one rejects a reversed centre arc", "[shapes]")
+{
+    const bool binary = GENERATE(false, true);
+    ShapeInput input(binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText,
+        binary ? "\x42\x8e\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x06\x00\x07"s : "ARCCTRREV 1,2 3,4 5,6 7;");
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("Writer and reader round trip a reversed centre arc", "[shapes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->metafileVersion(2);
+    output.str("");
+    writer->circularArcCenterReversed({3, 4}, {-2, 5}, {7, 8}, 9);
+    ShapeInput input(encoding, output.str(), false, 2);
+
+    const cgm::CircularArcCenterReversed arc = std::get<cgm::CircularArcCenterReversed>(*input.reader->next());
+
+    CHECK(vdcPointX(arc.startVector) == -2);
+    CHECK(vdcPointY(arc.endVector) == 8);
+    CHECK(std::get<std::int64_t>(arc.radius) == 9);
 }

@@ -403,7 +403,7 @@ ClearToken StreamReader::clearToken()
 bool isArc(int id)
 {
     return id == Circ_3 || id == Circ_3_Close || id == Circ_Centre || id == Circ_C_Close
-        || id == Ellip_Arc || id == El_Arc_Close;
+        || id == Circ_C_Reversed || id == Ellip_Arc || id == El_Arc_Close;
 }
 
 std::optional<SizeAttribute> sizeAttribute(int id)
@@ -1332,11 +1332,13 @@ Element StreamReader::readArc(int id, ReadPoint readPoint, ReadRadius readRadius
     };
     if (id == Circ_3 || id == Circ_3_Close)
         return CircularArcThreePoint{first, second, third, closure()};
-    if (id == Circ_Centre || id == Circ_C_Close)
+    if (id == Circ_Centre || id == Circ_C_Close || id == Circ_C_Reversed)
     {
         validateArcVectors(second, third);
         const NumericOperand radius = readRadius();
         validateRadius(radius);
+        if (id == Circ_C_Reversed)
+            return CircularArcCenterReversed{first, second, third, radius};
         return CircularArcCenter{first, second, third, radius, closure()};
     }
     const Ellipse axes = ellipse({first, second, third});
@@ -1957,6 +1959,8 @@ void StreamReader::validatePlacement() const
             fail(ReadErrorKind::Malformed, "Illegal element in metafile defaults");
         return;
     }
+    if (elementClass == 4 && id == Circ_C_Reversed && m_metafileVersion < 2)
+        fail(ReadErrorKind::Malformed, "CIRCULAR ARC CENTRE REVERSED requires metafile version 2 or later");
     if (elementClass == 4 && id == App_Text && !m_textOpen)
         fail(ReadErrorKind::Malformed, "APPEND TEXT requires an open text run");
     if (m_textOpen && !allowsTextContinuation(elementClass, id))
