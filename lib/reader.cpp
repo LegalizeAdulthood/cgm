@@ -206,6 +206,15 @@ private:
     PolygonSet clearPolygonSet(const std::vector<ClearToken> &parameters, bool incremental) const;
     PolygonSet binaryPolygonSet(const std::vector<std::uint8_t> &data) const;
     PolygonSet polygonSet(std::vector<FlaggedVdcPoint> vertices) const;
+    Element clearSpline(int id, const std::vector<ClearToken> &parameters) const;
+    Element binarySpline(int id, const std::vector<std::uint8_t> &data) const;
+    template<typename ReadPoint, typename ReadReal>
+    Element readSpline(int id, int order, int count, ReadPoint point, ReadReal real) const;
+    void validateSplineCounts(std::int64_t order, std::int64_t count, std::size_t remaining,
+        std::size_t pointSize, std::size_t realSize, bool rational) const;
+    PolyBezier clearBezier(const std::vector<ClearToken> &parameters) const;
+    PolyBezier binaryBezier(const std::vector<std::uint8_t> &data) const;
+    PolyBezier bezier(std::int64_t continuity, VdcPointList points) const;
     Element clearArc(int id, const std::vector<ClearToken> &parameters) const;
     Element binaryArc(int id, const std::vector<std::uint8_t> &data) const;
     template<typename ReadPoint, typename ReadRadius, typename ReadClosure>
@@ -855,6 +864,10 @@ std::optional<Element> StreamReader::nextClear()
         return clearTextPiece(parameters, 0);
     if (m_element->elementClass == 4 && id == C_Rectangle)
         return Rectangle{rectangle(clearPointList(parameters, 2))};
+    if (m_element->elementClass == 4 && (id == NubId || id == NurbId))
+        return clearSpline(id, parameters);
+    if (m_element->elementClass == 4 && id == PolyBezierId)
+        return clearBezier(parameters);
     if (m_element->elementClass == 4 && isArc(id))
         return clearArc(id, parameters);
     if (m_element->elementClass == 4 && id == Cgm_Circle)
@@ -1837,6 +1850,92 @@ Element StreamReader::readArc(int id, ReadPoint readPoint, ReadRadius readRadius
     const VdcPoint endVector = readPoint();
     validateArcVectors(startVector, endVector);
     return EllipticalArc{axes, startVector, endVector, closure()};
+}
+
+void StreamReader::validateSplineCounts(std::int64_t order, std::int64_t count, std::size_t remaining,
+    std::size_t pointSize, std::size_t realSize, bool rational) const
+{
+    if (order <= 0 || count < order || count > std::numeric_limits<int>::max())
+        fail(ReadErrorKind::Malformed, "Invalid spline order or control-point count");
+    const std::uint64_t points = static_cast<std::uint64_t>(count);
+    const std::uint64_t reals = points + static_cast<std::uint64_t>(order) + 2 + (rational ? points : 0);
+    if (points * pointSize + reals * realSize > remaining)
+        fail(ReadErrorKind::Malformed, "Spline counts exceed the remaining operands");
+}
+
+template<typename ReadPoint, typename ReadReal>
+Element StreamReader::readSpline(int id, int order, int count, ReadPoint point, ReadReal real) const
+{
+    SplineCurve curve{order, {}, {}, 0.0, 0.0};
+    for (int i = 0; i < count; ++i)
+        curve.controlPoints.push_back(point());
+    const std::size_t knots = static_cast<std::size_t>(count) + static_cast<std::size_t>(order);
+    for (std::size_t i = 0; i < knots; ++i)
+        curve.knots.push_back(real());
+    curve.start = real();
+    curve.end = real();
+    std::vector<RealOperand> weights;
+    if (id == NurbId)
+        for (int i = 0; i < count; ++i)
+            weights.push_back(real());
+    if (!validSpline(curve, id == NurbId, weights))
+        fail(ReadErrorKind::Malformed, "Invalid spline knots or parameter interval");
+    if (id == NurbId)
+        return NonUniformRationalBSpline{std::move(curve), std::move(weights)};
+    return NonUniformBSpline{std::move(curve)};
+}
+
+Element StreamReader::clearSpline(int id, const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::int64_t order = clearInteger(clearOperand(parameters, position, false));
+    const std::int64_t count = clearInteger(clearOperand(parameters, position, true));
+    validateSplineCounts(order, count, parameters.size() - position, 2, 1, id == NurbId);
+    Element value = readSpline(id, static_cast<int>(order), static_cast<int>(count),
+        [&] { return clearVdcPoint(parameters, position, true); },
+        [&] { return clearGeneralReal(clearOperand(parameters, position, true)); });
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected spline operands");
+    return value;
+}
+
+Element StreamReader::binarySpline(int id, const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t order = binaryInteger(data, position, m_integerWidth);
+    const std::int64_t count = binaryInteger(data, position, m_integerWidth);
+    const int vdc = m_vdcType == VdcType::Integer ? m_picture.integerWidth : binaryVdcWidth();
+    const int realWidth = m_generalRealPrecision.exponentOrWholeWidth + m_generalRealPrecision.fractionWidth;
+    validateSplineCounts(order, count, data.size() - position, vdc / 4, realWidth / 8, id == NurbId);
+    Element value = readSpline(id, static_cast<int>(order), static_cast<int>(count),
+        [&] { return binaryVdcPoint(data, position); },
+        [&] { return binaryReal(data, position, m_generalRealPrecision); });
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected spline operands");
+    return value;
+}
+
+PolyBezier StreamReader::bezier(std::int64_t continuity, VdcPointList points) const
+{
+    const BezierContinuity flag = static_cast<BezierContinuity>(continuity);
+    if ((continuity != 1 && continuity != 2) || !validBezier(flag, std::visit([](const auto &list) { return list.size(); }, points)))
+        fail(ReadErrorKind::Malformed, "Invalid Bezier continuity or point count");
+    return {flag, std::move(points)};
+}
+
+PolyBezier StreamReader::clearBezier(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::int64_t continuity = clearInteger(clearOperand(parameters, position, false));
+    clearPointSeparator(parameters, position);
+    return bezier(continuity, clearPointList(parameters, 4, false, position, parameters.size()));
+}
+
+PolyBezier StreamReader::binaryBezier(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t continuity = binaryInteger(data, position, m_indexWidth);
+    return bezier(continuity, binaryPointList(data, 4, position, data.size()));
 }
 
 Element StreamReader::clearArc(int id, const std::vector<ClearToken> &parameters) const
@@ -4399,6 +4498,10 @@ Element StreamReader::nextBinary()
         return binaryTextPiece(data, 0);
     if (m_element->elementClass == 4 && id == C_Rectangle)
         return Rectangle{rectangle(binaryPointList(data, 2))};
+    if (m_element->elementClass == 4 && (id == NubId || id == NurbId))
+        return binarySpline(id, data);
+    if (m_element->elementClass == 4 && id == PolyBezierId)
+        return binaryBezier(data);
     if (m_element->elementClass == 4 && isArc(id))
         return binaryArc(id, data);
     if (m_element->elementClass == 4 && id == Cgm_Circle)

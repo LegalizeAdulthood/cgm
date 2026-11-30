@@ -878,3 +878,28 @@ TEST_CASE("Parabolic arcs have a tangent intersection and two endpoints", "[scop
     CHECK(std::get<cgm::Point<std::int64_t>>(arc.start).x == 1);
     CHECK(std::get<cgm::Point<std::int64_t>>(arc.end).y == 1);
 }
+
+TEST_CASE("Non-uniform spline decoding accepts the corrected end knot", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x43\x1f\x00\x24\x00\x02\x00\x02\x00\x00\x00\x00\x00\x01\x00\x01"s
+            + std::string(8, '\0') + "\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00"s
+        : "NUB 2 2 0,0 1,1 0 0 1 1 0 1;", 3);
+
+    const cgm::NonUniformBSpline spline = std::get<cgm::NonUniformBSpline>(*input.reader->next());
+
+    CHECK(spline.curve.order == 2);
+    CHECK(spline.curve.controlPoints.size() == 2);
+    CHECK(spline.curve.knots.size() == 4);
+}
+
+TEST_CASE("Spline counts are checked against the remaining command", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x43\x24\x00\x02\x7f\xff"s : "NURB 2 32767;", 3);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
