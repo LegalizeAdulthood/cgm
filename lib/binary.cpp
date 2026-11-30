@@ -877,8 +877,10 @@ void BinaryMetafileWriter::writeEncodedVdcPoint(const Point<std::uint64_t> &poin
 
 void BinaryMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
     const Point<int> *points, std::size_t count,
-    std::optional<int> radius)
+    std::optional<int> radius, std::optional<ArcClosure> closure)
 {
+    if (closure)
+        arcClosureName(*closure);
     requireVdcType(VdcType::Integer);
     if (radius)
     {
@@ -900,6 +902,8 @@ void BinaryMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
     }
     if (radius)
         writeVDCSignedInt(*radius);
+    if (closure)
+        writeEnumeration(static_cast<int>(*closure));
     flushElement(Flush::Final);
     flushBuffer();
 }
@@ -918,8 +922,10 @@ void BinaryMetafileWriter::polylineReal(const std::vector<RealVdcPoint> &points)
 
 void BinaryMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     const RealVdcPoint *points, std::size_t count,
-    std::optional<RealVdcCoordinate> radius)
+    std::optional<RealVdcCoordinate> radius, std::optional<ArcClosure> closure)
 {
+    if (closure)
+        arcClosureName(*closure);
     requireVdcType(VdcType::Real);
 
     std::optional<std::uint64_t> encodedRadius;
@@ -933,7 +939,7 @@ void BinaryMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     encoded.reserve(count);
     for (std::size_t i = 0; i < count; ++i)
         encoded.push_back(encodeVdcPoint(points[i]));
-    if (elementClass == 4 && elementCode == C_Ellipse
+    if (elementClass == 4 && (elementCode == C_Ellipse || elementCode == Ellip_Arc || elementCode == El_Arc_Close)
         && !distinctEllipsePoints(encoded[0], encoded[1], encoded[2]))
         throw std::invalid_argument("Encoded ellipse points must be distinct");
 
@@ -942,6 +948,8 @@ void BinaryMetafileWriter::writeRealPoints(int elementClass, int elementCode,
         writeEncodedVdcPoint(point);
     if (encodedRadius)
         writeUnsignedInt(*encodedRadius, m_vdcPrecision.realWidth);
+    if (closure)
+        writeEnumeration(static_cast<int>(*closure));
 
     flushElement(Flush::Final);
     flushBuffer();
@@ -1090,6 +1098,66 @@ void BinaryMetafileWriter::polygonSetReal(const std::vector<PolygonVertex<RealVd
     }
     flushElement(Flush::Final);
     flushBuffer();
+}
+
+void BinaryMetafileWriter::circularArcThreePoint(Point<int> start, Point<int> intermediate, Point<int> end,
+        std::optional<ArcClosure> closure)
+{
+    const Point<int> points[] = {start, intermediate, end};
+    writeIntegerPoints(4, closure ? Circ_3_Close : Circ_3,
+        points, std::size(points), std::nullopt, closure);
+}
+
+void BinaryMetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
+        int radius, std::optional<ArcClosure> closure)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    const Point<int> points[] = {center, startVector, endVector};
+    writeIntegerPoints(4, closure ? Circ_C_Close : Circ_Centre,
+        points, std::size(points), radius, closure);
+}
+
+void BinaryMetafileWriter::ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,
+        Point<int> startVector, Point<int> endVector, std::optional<ArcClosure> closure)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    if (!distinctEllipsePoints(center, firstAxis, secondAxis))
+        throw std::invalid_argument("Ellipse points must be distinct");
+    const Point<int> points[] = {center, firstAxis, secondAxis, startVector, endVector};
+    writeIntegerPoints(4, closure ? El_Arc_Close : Ellip_Arc,
+        points, std::size(points), std::nullopt, closure);
+}
+
+void BinaryMetafileWriter::circularArcThreePointReal(const RealVdcPoint & start, const RealVdcPoint & intermediate, const RealVdcPoint & end,
+        std::optional<ArcClosure> closure)
+{
+    const RealVdcPoint points[] = {start, intermediate, end};
+    writeRealPoints(4, closure ? Circ_3_Close : Circ_3,
+        points, std::size(points), std::nullopt, closure);
+}
+
+void BinaryMetafileWriter::circularArcCenterReal(const RealVdcPoint & center, const RealVdcPoint & startVector, const RealVdcPoint & endVector,
+        const RealVdcCoordinate &radius, std::optional<ArcClosure> closure)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    const RealVdcPoint points[] = {center, startVector, endVector};
+    writeRealPoints(4, closure ? Circ_C_Close : Circ_Centre,
+        points, std::size(points), radius, closure);
+}
+
+void BinaryMetafileWriter::ellipticalArcReal(const RealVdcPoint & center, const RealVdcPoint & firstAxis, const RealVdcPoint & secondAxis,
+        const RealVdcPoint & startVector, const RealVdcPoint & endVector, std::optional<ArcClosure> closure)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    if (!distinctEllipsePoints(center, firstAxis, secondAxis))
+        throw std::invalid_argument("Ellipse points must be distinct");
+    const RealVdcPoint points[] = {center, firstAxis, secondAxis, startVector, endVector};
+    writeRealPoints(4, closure ? El_Arc_Close : Ellip_Arc,
+        points, std::size(points), std::nullopt, closure);
 }
 
 void BinaryMetafileWriter::rectangle(Point<int> first, Point<int> second)

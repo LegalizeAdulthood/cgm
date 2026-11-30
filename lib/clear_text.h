@@ -84,6 +84,18 @@ public:
     void polygonIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list) override;
     void polygonSetIncremental(const IncrementalList<PolygonVertex<int>> &list) override;
     void polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list) override;
+    void circularArcThreePoint(Point<int> start, Point<int> intermediate, Point<int> end,
+        std::optional<ArcClosure> closure) override;
+    void circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
+        int radius, std::optional<ArcClosure> closure) override;
+    void ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,
+        Point<int> startVector, Point<int> endVector, std::optional<ArcClosure> closure) override;
+    void circularArcThreePointReal(const RealVdcPoint & start, const RealVdcPoint & intermediate, const RealVdcPoint & end,
+        std::optional<ArcClosure> closure) override;
+    void circularArcCenterReal(const RealVdcPoint & center, const RealVdcPoint & startVector, const RealVdcPoint & endVector,
+        const RealVdcCoordinate &radius, std::optional<ArcClosure> closure) override;
+    void ellipticalArcReal(const RealVdcPoint & center, const RealVdcPoint & firstAxis, const RealVdcPoint & secondAxis,
+        const RealVdcPoint & startVector, const RealVdcPoint & endVector, std::optional<ArcClosure> closure) override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;
@@ -184,9 +196,11 @@ private:
     std::string formatVdcPoint(const RealVdcPoint &point) const;
     void startPointList(int elementClass, int elementCode, bool incremental);
     void writeIntegerPoints(int elementClass, int elementCode, const Point<int> *points, std::size_t count,
-        bool incremental = false, std::optional<int> radius = std::nullopt);
+        bool incremental = false, std::optional<int> radius = std::nullopt,
+        std::optional<ArcClosure> closure = std::nullopt);
     void writeRealPoints(int elementClass, int elementCode, const RealVdcPoint *points, std::size_t count,
-        bool incremental = false, std::optional<RealVdcCoordinate> radius = std::nullopt);
+        bool incremental = false, std::optional<RealVdcCoordinate> radius = std::nullopt,
+        std::optional<ArcClosure> closure = std::nullopt);
     void writePolygonSet(const std::vector<PolygonVertex<int>> &vertices, bool incremental);
     void writePolygonSet(const std::vector<PolygonVertex<RealVdcCoordinate>> &vertices, bool incremental);
     std::string formatVdcCoordinate(const RealVdcCoordinate &coordinate) const;

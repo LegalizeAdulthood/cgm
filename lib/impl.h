@@ -182,6 +182,15 @@ bool distinctEllipsePoints(const cgm::Point<Coordinate> &center,
         && !equalVdcPoint(firstAxis, secondAxis);
 }
 
+const char *arcClosureName(cgm::ArcClosure closure);
+
+template<typename Coordinate>
+bool nonzeroArcVectors(const cgm::Point<Coordinate> &start, const cgm::Point<Coordinate> &end)
+{
+    const cgm::Point<Coordinate> zero{};
+    return !equalVdcPoint(start, zero) && !equalVdcPoint(end, zero);
+}
+
 bool isNegativeVdc(const cgm::RealVdcCoordinate &coordinate);
 bool isSizeSpecificationModeElement(int elementId);
 bool supportsSizeSpecificationMode(cgm::SpecificationMode mode, int version);

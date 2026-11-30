@@ -147,3 +147,64 @@ TEST_CASE("Circle radii and coincident ellipse points are rejected before writin
 
     CHECK(output.str().empty());
 }
+
+TEST_CASE("Arc writers append closure only to closed primitives", "[shapes]")
+{
+    const std::size_t kind = GENERATE(0, 1, 2);
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    const bool closed = GENERATE(false, true);
+    const std::optional<cgm::ArcClosure> closure = closed ? std::optional<cgm::ArcClosure>{cgm::ArcClosure::Chord} : std::nullopt;
+    const std::string integerBytes[][2] = {
+        {"\x41\xac\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x01"s,
+         "\x41\xce\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x01\x00\x01"s},
+        {"\x41\xee\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x06\x00\x07"s,
+         "\x42\x10\x00\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x06\x00\x07\x00\x01"s},
+        {"\x42\x54\x00\x01\x00\x02\x00\x03\x00\x02\x00\x01\x00\x04\x00\x05\x00\x06\x00\x07\x00\x08"s,
+         "\x42\x76\x00\x01\x00\x02\x00\x03\x00\x02\x00\x01\x00\x04\x00\x05\x00\x06\x00\x07\x00\x08\x00\x01"s}};
+    const std::string realBytes[][2] = {
+        {"\x41\xb8\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\x20\x00"s,
+         "\x41\xda\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\x20\x00\x00\x01"s},
+        {"\x41\xfc\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00"s,
+         "\x42\x1e\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00\x00\x01"s},
+        {"\x42\x5f\x00\x28\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x40\x00\x00\x00\x20\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00\x00\x01\x00\x00"s,
+         "\x42\x7f\x00\x2a\x00\x00\x20\x00\x00\x00\x40\x00\x00\x00\x60\x00\x00\x00\x40\x00\x00\x00\x20\x00\x00\x00\x80\x00\x00\x00\xa0\x00\x00\x00\xc0\x00\x00\x00\xe0\x00\x00\x01\x00\x00\x00\x01"s}};
+    const std::string command[][2] = {{"Arc3Pt", "Arc3PtClose"}, {"ArcCtr", "ArcCtrClose"}, {"EllipArc", "EllipArcClose"}};
+    const std::string integerText[] = {" 1,2 3,4 5,1", " 1,2 3,4 5,6 7", " 1,2 3,2 1,4 5,6 7,8"};
+    const std::string realText[] = {" 0.125,0.25 0.375,0.5 0.625,0.125",
+        " 0.125,0.25 0.375,0.5 0.625,0.75 0.875", " 0.125,0.25 0.375,0.25 0.125,0.5 0.625,0.75 0.875,1"};
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output,
+        binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    if (real)
+        writer->vdcType(cgm::VdcType::Real);
+    output.str("");
+
+    if (kind == 0 && real)
+        writer->circularArcThreePointReal({0.125, 0.25}, {0.375, 0.5}, {0.625, 0.125}, closure);
+    else if (kind == 0)
+        writer->circularArcThreePoint({1, 2}, {3, 4}, {5, 1}, closure);
+    else if (kind == 1 && real)
+        writer->circularArcCenterReal({0.125, 0.25}, {0.375, 0.5}, {0.625, 0.75}, 0.875, closure);
+    else if (kind == 1)
+        writer->circularArcCenter({1, 2}, {3, 4}, {5, 6}, 7, closure);
+    else if (real)
+        writer->ellipticalArcReal({0.125, 0.25}, {0.375, 0.25}, {0.125, 0.5}, {0.625, 0.75}, {0.875, 1.0}, closure);
+    else
+        writer->ellipticalArc({1, 2}, {3, 2}, {1, 4}, {5, 6}, {7, 8}, closure);
+
+    CHECK(output.str() == (binary ? (real ? realBytes[kind][closed] : integerBytes[kind][closed])
+        : command[kind][closed] + (real ? realText[kind] : integerText[kind]) + (closed ? " Chord;\n" : ";\n")));
+}
+
+TEST_CASE("Invalid closure is rejected before any arc bytes are written", "[shapes]")
+{
+    const cgm::Encoding encoding = GENERATE(cgm::Encoding::Binary, cgm::Encoding::ClearText);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+
+    CHECK_THROWS_AS(writer->circularArcThreePoint({1, 2}, {3, 4}, {5, 1},
+        static_cast<cgm::ArcClosure>(2)), std::invalid_argument);
+
+    CHECK(output.str().empty());
+}

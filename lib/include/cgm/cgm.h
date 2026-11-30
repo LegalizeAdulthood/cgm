@@ -4,6 +4,7 @@
 #include <functional>
 #include <iosfwd>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -215,6 +216,8 @@ struct IncrementalList
     std::vector<Entry> deltas;
 };
 
+enum class ArcClosure { Pie, Chord };
+
 enum class PolygonEdge { Invisible, Visible, CloseInvisible, CloseVisible };
 
 template<typename Coordinate>
@@ -357,6 +360,18 @@ public:
     virtual void polygonIncrementalReal(const IncrementalList<Point<RealVdcCoordinate>> &list);
     virtual void polygonSetIncremental(const IncrementalList<PolygonVertex<int>> &list);
     virtual void polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list);
+    virtual void circularArcThreePoint(Point<int> start, Point<int> intermediate, Point<int> end,
+        std::optional<ArcClosure> closure = std::nullopt);
+    virtual void circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
+        int radius, std::optional<ArcClosure> closure = std::nullopt);
+    virtual void ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,
+        Point<int> startVector, Point<int> endVector, std::optional<ArcClosure> closure = std::nullopt);
+    virtual void circularArcThreePointReal(const RealVdcPoint & start, const RealVdcPoint & intermediate, const RealVdcPoint & end,
+        std::optional<ArcClosure> closure = std::nullopt);
+    virtual void circularArcCenterReal(const RealVdcPoint & center, const RealVdcPoint & startVector, const RealVdcPoint & endVector,
+        const RealVdcCoordinate &radius, std::optional<ArcClosure> closure = std::nullopt);
+    virtual void ellipticalArcReal(const RealVdcPoint & center, const RealVdcPoint & firstAxis, const RealVdcPoint & secondAxis,
+        const RealVdcPoint & startVector, const RealVdcPoint & endVector, std::optional<ArcClosure> closure = std::nullopt);
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);

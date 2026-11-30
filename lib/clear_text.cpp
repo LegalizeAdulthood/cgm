@@ -676,8 +676,9 @@ void ClearTextMetafileWriter::startPointList(int elementClass, int elementCode, 
 
 void ClearTextMetafileWriter::writeIntegerPoints(int elementClass, int elementCode,
     const Point<int> *points, std::size_t count, bool incremental,
-    std::optional<int> radius)
+    std::optional<int> radius, std::optional<ArcClosure> closure)
 {
+    const char *closeToken = closure ? arcClosureName(*closure) : nullptr;
     if (m_vdcType != VdcType::Integer)
         throw std::logic_error("Integer coordinates require integer VDC TYPE");
     if (radius && *radius < 0)
@@ -687,6 +688,8 @@ void ClearTextMetafileWriter::writeIntegerPoints(int elementClass, int elementCo
         writeIntPoint(points[i].x, points[i].y);
     if (radius)
         writeSignedInt(*radius);
+    if (closeToken)
+        writeString(closeToken);
     flushElement();
 }
 
@@ -702,8 +705,9 @@ std::string ClearTextMetafileWriter::formatVdcPoint(const RealVdcPoint &point) c
 
 void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
     const RealVdcPoint *points, std::size_t count, bool incremental,
-    std::optional<RealVdcCoordinate> radius)
+    std::optional<RealVdcCoordinate> radius, std::optional<ArcClosure> closure)
 {
+    const char *closeToken = closure ? arcClosureName(*closure) : nullptr;
     if (m_vdcType != VdcType::Real)
         throw std::logic_error("Real coordinates require real VDC TYPE");
 
@@ -724,6 +728,8 @@ void ClearTextMetafileWriter::writeRealPoints(int elementClass, int elementCode,
         writeString(token.c_str());
     if (radiusToken)
         writeString(radiusToken->c_str());
+    if (closeToken)
+        writeString(closeToken);
     flushElement();
 }
 
@@ -954,6 +960,66 @@ void ClearTextMetafileWriter::polygonSetIncremental(const IncrementalList<Polygo
 void ClearTextMetafileWriter::polygonSetIncrementalReal(const IncrementalList<PolygonVertex<RealVdcCoordinate>> &list)
 {
     writePolygonSet(incrementalEntries(list), true);
+}
+
+void ClearTextMetafileWriter::circularArcThreePoint(Point<int> start, Point<int> intermediate, Point<int> end,
+        std::optional<ArcClosure> closure)
+{
+    const Point<int> points[] = {start, intermediate, end};
+    writeIntegerPoints(4, closure ? Circ_3_Close : Circ_3,
+        points, std::size(points), false, std::nullopt, closure);
+}
+
+void ClearTextMetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
+        int radius, std::optional<ArcClosure> closure)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    const Point<int> points[] = {center, startVector, endVector};
+    writeIntegerPoints(4, closure ? Circ_C_Close : Circ_Centre,
+        points, std::size(points), false, radius, closure);
+}
+
+void ClearTextMetafileWriter::ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,
+        Point<int> startVector, Point<int> endVector, std::optional<ArcClosure> closure)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    if (!distinctEllipsePoints(center, firstAxis, secondAxis))
+        throw std::invalid_argument("Ellipse points must be distinct");
+    const Point<int> points[] = {center, firstAxis, secondAxis, startVector, endVector};
+    writeIntegerPoints(4, closure ? El_Arc_Close : Ellip_Arc,
+        points, std::size(points), false, std::nullopt, closure);
+}
+
+void ClearTextMetafileWriter::circularArcThreePointReal(const RealVdcPoint & start, const RealVdcPoint & intermediate, const RealVdcPoint & end,
+        std::optional<ArcClosure> closure)
+{
+    const RealVdcPoint points[] = {start, intermediate, end};
+    writeRealPoints(4, closure ? Circ_3_Close : Circ_3,
+        points, std::size(points), false, std::nullopt, closure);
+}
+
+void ClearTextMetafileWriter::circularArcCenterReal(const RealVdcPoint & center, const RealVdcPoint & startVector, const RealVdcPoint & endVector,
+        const RealVdcCoordinate &radius, std::optional<ArcClosure> closure)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    const RealVdcPoint points[] = {center, startVector, endVector};
+    writeRealPoints(4, closure ? Circ_C_Close : Circ_Centre,
+        points, std::size(points), false, radius, closure);
+}
+
+void ClearTextMetafileWriter::ellipticalArcReal(const RealVdcPoint & center, const RealVdcPoint & firstAxis, const RealVdcPoint & secondAxis,
+        const RealVdcPoint & startVector, const RealVdcPoint & endVector, std::optional<ArcClosure> closure)
+{
+    if (!nonzeroArcVectors(startVector, endVector))
+        throw std::invalid_argument("Arc vectors must be nonzero");
+    if (!distinctEllipsePoints(center, firstAxis, secondAxis))
+        throw std::invalid_argument("Ellipse points must be distinct");
+    const RealVdcPoint points[] = {center, firstAxis, secondAxis, startVector, endVector};
+    writeRealPoints(4, closure ? El_Arc_Close : Ellip_Arc,
+        points, std::size(points), false, std::nullopt, closure);
 }
 
 void ClearTextMetafileWriter::rectangle(Point<int> first, Point<int> second)

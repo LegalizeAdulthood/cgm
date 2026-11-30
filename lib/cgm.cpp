@@ -376,6 +376,42 @@ void MetafileWriter::polygonSetIncrementalReal(const IncrementalList<PolygonVert
     throw std::logic_error("Incremental point lists require clear-text encoding");
 }
 
+void MetafileWriter::circularArcThreePoint(Point<int> start, Point<int> intermediate, Point<int> end,
+        std::optional<ArcClosure> closure)
+{
+    throw std::logic_error("Arcs are unsupported by this writer");
+}
+
+void MetafileWriter::circularArcCenter(Point<int> center, Point<int> startVector, Point<int> endVector,
+        int radius, std::optional<ArcClosure> closure)
+{
+    throw std::logic_error("Arcs are unsupported by this writer");
+}
+
+void MetafileWriter::ellipticalArc(Point<int> center, Point<int> firstAxis, Point<int> secondAxis,
+        Point<int> startVector, Point<int> endVector, std::optional<ArcClosure> closure)
+{
+    throw std::logic_error("Arcs are unsupported by this writer");
+}
+
+void MetafileWriter::circularArcThreePointReal(const RealVdcPoint & start, const RealVdcPoint & intermediate, const RealVdcPoint & end,
+        std::optional<ArcClosure> closure)
+{
+    throw std::logic_error("Arcs are unsupported by this writer");
+}
+
+void MetafileWriter::circularArcCenterReal(const RealVdcPoint & center, const RealVdcPoint & startVector, const RealVdcPoint & endVector,
+        const RealVdcCoordinate &radius, std::optional<ArcClosure> closure)
+{
+    throw std::logic_error("Arcs are unsupported by this writer");
+}
+
+void MetafileWriter::ellipticalArcReal(const RealVdcPoint & center, const RealVdcPoint & firstAxis, const RealVdcPoint & secondAxis,
+        const RealVdcPoint & startVector, const RealVdcPoint & endVector, std::optional<ArcClosure> closure)
+{
+    throw std::logic_error("Arcs are unsupported by this writer");
+}
+
 void MetafileWriter::rectangle(Point<int> first, Point<int> second)
 {
     throw std::logic_error("This VDC primitive is unsupported by this writer");

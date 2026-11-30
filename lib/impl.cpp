@@ -387,6 +387,18 @@ bool equalVdc(const cgm::RealVdcCoordinate &a, const cgm::RealVdcCoordinate &b)
     return first.whole == second.whole && first.fraction == second.fraction;
 }
 
+const char *arcClosureName(cgm::ArcClosure closure)
+{
+    switch (closure)
+    {
+    case cgm::ArcClosure::Pie:
+        return " Pie";
+    case cgm::ArcClosure::Chord:
+        return " Chord";
+    }
+    throw std::invalid_argument("Invalid arc closure");
+}
+
 bool isNegativeVdc(const cgm::RealVdcCoordinate &coordinate)
 {
     if (const double *value = std::get_if<double>(&coordinate))
