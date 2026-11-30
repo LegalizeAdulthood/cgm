@@ -574,3 +574,30 @@ TEST_CASE("Calibration rejects a selection incompatible with the colour model", 
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Font property records use fixed strings for font family", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    const cgm::FontProperty property{4, 2, {{{cgm::SdrType::FixedString, {std::string("Sans")}}}}};
+    out.stream.str("");
+
+    out.writer->fontProperties({property});
+
+    CHECK(out.stream.str() == (binary ? "\x12\xae\x00\x04\x00\x02\x09\x00\x0e\x00\x01\x04Sans"s
+        : "FontProp 4 2 \"14 1 'Sans'\";\n"));
+}
+
+TEST_CASE("Glyph mapping encodes a multioctet code and the parallel glyph run", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    const cgm::GlyphMapping mapping{2, {cgm::CharacterSetType::Standard94, "B"}, 2, {{3, {1, 2}, 257}}};
+    out.stream.str("");
+
+    out.writer->glyphMapping(mapping);
+
+    CHECK(out.stream.str() == (binary ? "\x12\xda\x00\x02\x00\x00\x01" "B\x00\x02\x00\x01\x0f"
+        "\x00\x12\x00\x03\x03\x01\x02\x00\x13\x00\x01\x00\x00\x01\x01"s
+        : "GlyphMap 2 Std94 \"B\" 2 1 \"18 2 3 258 19 1 257\";\n"));
+}

@@ -859,28 +859,80 @@ void ClearTextMetafileWriter::metafileDefaultsReplacement(const std::function<vo
     flushElement();
 }
 
-void ClearTextMetafileWriter::fontList(std::vector<std::string> const &fonts)
+void ClearTextMetafileWriter::fontList(const std::vector<std::string> &fonts)
 {
-    char s[maxStrLen];
-
-    startElement(1, (int) FontList);
-
-    const int numFonts = static_cast<int>(fonts.size());
-    for (int i = 0; i < numFonts; i++)
+    startElement(1, FontList);
+    for (std::size_t i = 0; i < fonts.size(); ++i)
     {
-        writeQuotedString(fonts[i]);
-        if (i < numFonts - 1)
-        {
+        if (i != 0)
             appendBufferByte(',');
-        }
+        writeQuotedString(fonts[i]);
+    }
+    flushElement();
+    m_fontCount = fonts.size();
+}
+
+void ClearTextMetafileWriter::fontProperties(const std::vector<FontProperty> &properties)
+{
+    if (properties.empty())
+        throw std::invalid_argument("At least one font property is required");
+    std::vector<std::string> records;
+    for (const FontProperty &property : properties)
+    {
+        if (!validFontProperty(property, m_fontCount))
+            throw std::invalid_argument("Invalid font property or undefined font");
+        if (property.indicator > INT32_MAX
+            || property.priority > INT32_MAX)
+            throw std::out_of_range("Font property exceeds its precision");
+        records.push_back(encodeStructuredDataRecord(property.value));
     }
 
+    startElement(1, FontPropertiesId);
+    for (std::size_t i = 0; i < properties.size(); ++i)
+    {
+        writeSignedInt(static_cast<int>(properties[i].indicator));
+        writeSignedInt(static_cast<int>(properties[i].priority));
+        writeQuotedString(records[i]);
+    }
     flushElement();
+}
+
+void ClearTextMetafileWriter::glyphMapping(const GlyphMapping &mapping)
+{
+    if (!validGlyphMapping(mapping, m_characterSetCount))
+        throw std::invalid_argument("Invalid glyph mapping or character set index");
+    if (mapping.characterSetIndex > INT32_MAX
+        || mapping.octetsPerCode > INT32_MAX)
+        throw std::out_of_range("Glyph mapping exceeds its precision");
+
+    std::string record = "18 " + std::to_string(2 * mapping.runs.size());
+    StructuredDataRecord glyphNames{{{SdrType::Unsigned32, {}}}};
+    for (const GlyphRun &run : mapping.runs)
+    {
+        record += " " + std::to_string(run.count) + " " + decimalGlyphCode(run.firstCode);
+        glyphNames.members[0].values.emplace_back(static_cast<std::uint64_t>(run.firstGlyph));
+    }
+    record += " " + encodeStructuredDataRecord(glyphNames);
+    if (record.size() > maxSdrBytes)
+        throw std::length_error("Glyph mapping record exceeds SDR byte limit");
+
+    startElement(1, GlyphMappingId);
+    writeSignedInt(static_cast<int>(mapping.characterSetIndex));
+    writeString(" ");
+    writeString(characterSetTypeNames[static_cast<std::size_t>(mapping.basisSet.type)]);
+    writeQuotedString(mapping.basisSet.designation);
+    writeSignedInt(static_cast<int>(mapping.octetsPerCode));
+    writeSignedInt(1);
+    writeQuotedString(record);
+    flushElement();
+    m_glyphIndices.insert(mapping.characterSetIndex);
 }
 
 void ClearTextMetafileWriter::characterSetList(const std::vector<CharacterSetDesignator> &sets)
 {
     validateCharacterSetList(sets);
+    if (!m_glyphIndices.empty() && static_cast<std::uint64_t>(*m_glyphIndices.begin()) <= sets.size())
+        throw std::invalid_argument("Character set list overlaps a glyph mapping");
     startElement(1, CharList);
     for (std::size_t index = 0; index < sets.size(); ++index)
     {
@@ -891,6 +943,7 @@ void ClearTextMetafileWriter::characterSetList(const std::vector<CharacterSetDes
         writeQuotedString(sets[index].designation);
     }
     flushElement();
+    m_characterSetCount = sets.size();
 }
 
 void ClearTextMetafileWriter::characterSetIndex(int index)

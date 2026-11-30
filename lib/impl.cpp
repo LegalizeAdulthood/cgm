@@ -553,6 +553,112 @@ std::string quotedSdrString(std::string_view value, char quote)
     return token;
 }
 
+bool validFontProperty(const cgm::FontProperty &property, std::size_t fontCount)
+{
+    using cgm::SdrType;
+    if (property.indicator <= 0 || property.priority < 0 || property.value.members.size() != 1)
+        return false;
+    const cgm::SdrMember &member = property.value.members.front();
+    constexpr SdrType types[]{SdrType::Index, SdrType::Integer, SdrType::FixedString,
+        SdrType::FixedString, SdrType::Index, SdrType::Index, SdrType::Index, SdrType::Index,
+        SdrType::Unsigned32, SdrType::Real, SdrType::Real, SdrType::Real, SdrType::Unsigned8, SdrType::Index};
+    if (property.indicator > static_cast<std::int64_t>(std::size(types)))
+        return true;
+    if (member.type != types[property.indicator - 1] || member.values.empty())
+        return false;
+    if (property.indicator == 13)
+        return member.values.size() == 3;
+    if (property.indicator != 8 && property.indicator != 9 && member.values.size() != 1)
+        return false;
+    if (property.indicator == 1)
+    {
+        const std::int64_t *index = std::get_if<std::int64_t>(&member.values.front());
+        return index && *index > 0 && static_cast<std::uint64_t>(*index) <= fontCount;
+    }
+    if (property.indicator >= 10 && property.indicator <= 12)
+    {
+        const cgm::RealOperand *value = std::get_if<cgm::RealOperand>(&member.values.front());
+        return value && std::isfinite(realValue(*value)) && realValue(*value) > 0;
+    }
+    if (property.indicator == 2 || property.indicator == 8)
+        return std::all_of(member.values.begin(), member.values.end(), [](const cgm::SdrValue &value) {
+            const std::int64_t *number = std::get_if<std::int64_t>(&value);
+            return number && *number > 0;
+        });
+    return true;
+}
+
+bool validGlyphMapping(const cgm::GlyphMapping &mapping, std::size_t characterSetCount)
+{
+    const int type = static_cast<int>(mapping.basisSet.type);
+    if (mapping.characterSetIndex <= 0 || static_cast<std::uint64_t>(mapping.characterSetIndex) <= characterSetCount
+        || type < 0 || type > 4 || mapping.basisSet.designation.empty() || mapping.octetsPerCode <= 0
+        || static_cast<std::uint64_t>(mapping.octetsPerCode) > maxSdrBytes)
+        return false;
+    for (const cgm::GlyphRun &run : mapping.runs)
+    {
+        if (run.count == 0 || run.firstCode.size() != static_cast<std::uint64_t>(mapping.octetsPerCode)
+            || run.firstGlyph > UINT32_MAX - static_cast<unsigned>(run.count - 1))
+            return false;
+        unsigned carry = run.count - 1;
+        for (auto byte = run.firstCode.rbegin(); byte != run.firstCode.rend() && carry; ++byte)
+            carry = (*byte + carry) >> 8;
+        if (carry)
+            return false;
+    }
+    return true;
+}
+
+std::string decimalGlyphCode(const std::vector<std::uint8_t> &bytes)
+{
+    std::string reversed(1, '0');
+    for (std::uint8_t byte : bytes)
+    {
+        unsigned carry = byte;
+        for (char &digit : reversed)
+        {
+            carry += static_cast<unsigned>(digit - '0') * 256;
+            digit = static_cast<char>('0' + carry % 10);
+            carry /= 10;
+        }
+        while (carry)
+        {
+            reversed.push_back(static_cast<char>('0' + carry % 10));
+            carry /= 10;
+        }
+    }
+    return std::string(reversed.rbegin(), reversed.rend());
+}
+
+std::vector<std::uint8_t> glyphCodeBytes(std::string_view number, std::size_t width)
+{
+    std::vector<std::uint8_t> reversed;
+    if (!number.empty() && number.front() == '+')
+        number.remove_prefix(1);
+    if (number.empty())
+        throw std::invalid_argument("Empty glyph code");
+    for (char digit : number)
+    {
+        if (digit < '0' || digit > '9')
+            throw std::invalid_argument("Invalid glyph code");
+        unsigned carry = static_cast<unsigned>(digit - '0');
+        for (std::uint8_t &byte : reversed)
+        {
+            carry += static_cast<unsigned>(byte) * 10;
+            byte = static_cast<std::uint8_t>(carry);
+            carry >>= 8;
+        }
+        if (carry)
+        {
+            if (reversed.size() == width)
+                throw std::out_of_range("Glyph code exceeds its octet width");
+            reversed.push_back(static_cast<std::uint8_t>(carry));
+        }
+    }
+    reversed.resize(width);
+    return std::vector<std::uint8_t>(reversed.rbegin(), reversed.rend());
+}
+
 bool validColorCalibration(const cgm::ColorCalibration &calibration, cgm::ColorModel model)
 {
     const int selection = static_cast<int>(calibration.selection);
@@ -601,7 +707,7 @@ int scopeElementVersion(int elementClass, int id)
 {
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
-        || (elementClass == 1 && (id == ColorModelId || id == ColorCalibrationId))
+        || (elementClass == 1 && id >= ColorModelId && id <= GlyphMappingId)
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
         || (elementClass == 5 && id >= TextScore && id <= InterpInterior)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))

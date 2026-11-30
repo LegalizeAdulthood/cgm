@@ -73,7 +73,7 @@ enum cgm_class_0 {
 enum cgm_class_1 {
     MfVersion = 1, MfDescrip, vdcType, IntPrec, RealPrec, IndexPrec, ColPrec, 
     CIndPrec, MaxCInd, CVExtent, MfElList, MfDefRep, FontList, CharList, 
-    CharAnnounce, NamePrec, MaxVdcExt, SegPriExt, ColorModelId, ColorCalibrationId };
+    CharAnnounce, NamePrec, MaxVdcExt, SegPriExt, ColorModelId, ColorCalibrationId, FontPropertiesId, GlyphMappingId };
 
 
 /* class 2, page descriptor elements */
@@ -245,6 +245,10 @@ void writeBinaryStringPayload(std::string_view value, WriteBytes write)
     }
 }
 
+bool validFontProperty(const cgm::FontProperty &property, std::size_t fontCount);
+bool validGlyphMapping(const cgm::GlyphMapping &mapping, std::size_t characterSetCount);
+std::string decimalGlyphCode(const std::vector<std::uint8_t> &bytes);
+std::vector<std::uint8_t> glyphCodeBytes(std::string_view number, std::size_t width);
 bool validColorCalibration(const cgm::ColorCalibration &calibration, cgm::ColorModel model);
 bool colorExtentUsesComponents(cgm::ColorModel model);
 std::size_t directColorComponentCount(cgm::ColorModel model);

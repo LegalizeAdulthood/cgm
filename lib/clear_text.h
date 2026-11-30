@@ -76,6 +76,8 @@ public:
     void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries) override;
     void metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write) override;
     void fontList(std::vector<std::string> const &fonts) override;
+    void fontProperties(const std::vector<FontProperty> &properties) override;
+    void glyphMapping(const GlyphMapping &mapping) override;
     void characterSetList(const std::vector<CharacterSetDesignator> &sets) override;
     void characterSetIndex(int index) override;
     void alternateCharacterSetIndex(int index) override;

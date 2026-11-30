@@ -259,6 +259,16 @@ void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
     throw std::logic_error("Colour calibration is not supported");
 }
 
+void MetafileWriter::fontProperties(const std::vector<FontProperty> &properties)
+{
+    throw std::logic_error("Font properties are not supported");
+}
+
+void MetafileWriter::glyphMapping(const GlyphMapping &mapping)
+{
+    throw std::logic_error("Glyph mapping is not supported");
+}
+
 void MetafileWriter::colorModel(ColorModel model)
 {
     throw std::logic_error("Colour model is not supported");

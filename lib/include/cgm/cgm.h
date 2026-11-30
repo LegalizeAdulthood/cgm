@@ -382,6 +382,28 @@ struct ColorCalibration
     std::vector<std::array<RealOperand, 3>> gridValues;
 };
 
+struct FontProperty
+{
+    std::int64_t indicator;
+    std::int64_t priority;
+    StructuredDataRecord value;
+};
+
+struct GlyphRun
+{
+    std::uint8_t count;
+    std::vector<std::uint8_t> firstCode;
+    std::uint32_t firstGlyph;
+};
+
+struct GlyphMapping
+{
+    std::int64_t characterSetIndex;
+    CharacterSetDesignator basisSet;
+    std::int64_t octetsPerCode;
+    std::vector<GlyphRun> runs;
+};
+
 class MetafileWriter
 {
 public:
@@ -453,6 +475,8 @@ public:
     virtual void metafileElementListEntries(const std::vector<MetafileElementEntry> &entries);
     virtual void metafileDefaultsReplacement(const std::function<void(MetafileWriter &)> &write);
     virtual void fontList(std::vector<std::string> const & fonts) = 0;
+    virtual void fontProperties(const std::vector<FontProperty> &properties);
+    virtual void glyphMapping(const GlyphMapping &mapping);
     virtual void characterSetList(const std::vector<CharacterSetDesignator> &sets);
     virtual void characterSetIndex(int index);
     virtual void alternateCharacterSetIndex(int index);

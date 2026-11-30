@@ -1080,22 +1080,77 @@ void BinaryMetafileWriter::metafileDefaultsReplacement(const std::function<void(
     flushBuffer();
 }
 
-void BinaryMetafileWriter::fontList(std::vector<std::string> const &fonts)
+void BinaryMetafileWriter::fontList(const std::vector<std::string> &fonts)
 {
-    startElement(1, (int) FontList);
-
-    for (const std::string &s : fonts)
-    {
-        writeString(s);
-    }
-
+    startElement(1, FontList);
+    for (const std::string &font : fonts)
+        writeString(font);
     flushElement(Flush::Final);
     flushBuffer();
+    m_fontCount = fonts.size();
+}
+
+void BinaryMetafileWriter::fontProperties(const std::vector<FontProperty> &properties)
+{
+    if (properties.empty())
+        throw std::invalid_argument("At least one font property is required");
+    std::vector<std::string> records;
+    for (const FontProperty &property : properties)
+    {
+        if (!validFontProperty(property, m_fontCount))
+            throw std::invalid_argument("Invalid font property or undefined font");
+        if (property.indicator > signedIntegerLimit(m_indexPrecision) - 1
+            || property.priority > signedIntegerLimit(m_intPrecision) - 1)
+            throw std::out_of_range("Font property exceeds its precision");
+        records.push_back(encodeStructuredDataRecord(property.value));
+    }
+
+    startElement(1, FontPropertiesId);
+    for (std::size_t i = 0; i < properties.size(); ++i)
+    {
+        writeSignedIndex(static_cast<int>(properties[i].indicator));
+        writeSignedInt(static_cast<int>(properties[i].priority));
+        writeString(records[i]);
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::glyphMapping(const GlyphMapping &mapping)
+{
+    if (!validGlyphMapping(mapping, m_characterSetCount))
+        throw std::invalid_argument("Invalid glyph mapping or character set index");
+    if (mapping.characterSetIndex > signedIntegerLimit(m_indexPrecision) - 1
+        || mapping.octetsPerCode > signedIntegerLimit(m_intPrecision) - 1)
+        throw std::out_of_range("Glyph mapping exceeds its precision");
+
+    StructuredDataRecord associations{{{SdrType::Unsigned8, {}}, {SdrType::Unsigned32, {}}}};
+    for (const GlyphRun &run : mapping.runs)
+    {
+        associations.members[0].values.emplace_back(static_cast<std::uint64_t>(run.count));
+        for (std::uint8_t byte : run.firstCode)
+            associations.members[0].values.emplace_back(static_cast<std::uint64_t>(byte));
+        associations.members[1].values.emplace_back(static_cast<std::uint64_t>(run.firstGlyph));
+    }
+    const std::string record = encodeStructuredDataRecord(associations);
+
+    startElement(1, GlyphMappingId);
+    writeSignedIndex(static_cast<int>(mapping.characterSetIndex));
+    writeEnumeration(static_cast<int>(mapping.basisSet.type));
+    writeString(mapping.basisSet.designation);
+    writeSignedInt(static_cast<int>(mapping.octetsPerCode));
+    writeSignedIndex(1);
+    writeString(record);
+    flushElement(Flush::Final);
+    flushBuffer();
+    m_glyphIndices.insert(mapping.characterSetIndex);
 }
 
 void BinaryMetafileWriter::characterSetList(const std::vector<CharacterSetDesignator> &sets)
 {
     validateCharacterSetList(sets);
+    if (!m_glyphIndices.empty() && static_cast<std::uint64_t>(*m_glyphIndices.begin()) <= sets.size())
+        throw std::invalid_argument("Character set list overlaps a glyph mapping");
     startElement(1, CharList);
     for (const CharacterSetDesignator &set : sets)
     {
@@ -1104,6 +1159,7 @@ void BinaryMetafileWriter::characterSetList(const std::vector<CharacterSetDesign
     }
     flushElement(Flush::Final);
     flushBuffer();
+    m_characterSetCount = sets.size();
 }
 
 void BinaryMetafileWriter::characterSetIndex(int index)

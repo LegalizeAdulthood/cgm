@@ -32,6 +32,9 @@ protected:
     void validateColorTable(ColorIndex startIndex, std::size_t count, std::uint32_t precisionLimit) const;
     void validateDirectColor(DirectColor color, std::uint32_t precisionLimit) const;
     void validateColorModel(ColorModel model) const;
+    std::size_t m_fontCount = 0;
+    std::size_t m_characterSetCount = 0;
+    std::set<std::int64_t> m_glyphIndices;
     ColorModel m_colorModel = ColorModel::RGB;
     bool m_hasColorModel = false;
     bool m_hasColorExtent = false;
