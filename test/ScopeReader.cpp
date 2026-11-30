@@ -1,4 +1,5 @@
 #include "ReaderFixture.h"
+#include "AnnexFixture.h"
 
 #include <sstream>
 
@@ -1051,4 +1052,138 @@ TEST_CASE("An incompatible ISO 2022 designation is reported as unsupported", "[s
     const cgm::ReadError error = readFailure(*reader);
 
     CHECK(error.kind == cgm::ReadErrorKind::Unsupported);
+}
+
+TEST_CASE("The complete binary Annex fixture preserves its polyline", "[scopes]")
+{
+    std::istringstream stream(cgm_test::binaryAnnexMetafile());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::Binary);
+    readElements(*reader, 5);
+
+    const cgm::IntegerPolyline line = std::get<cgm::IntegerPolyline>(*reader->next());
+
+    REQUIRE(line.points.size() == 4);
+    CHECK(line.points.front().y == 2);
+    CHECK(line.points[2].x == 2);
+    CHECK(std::holds_alternative<cgm::EndPicture>(*reader->next()));
+    CHECK(std::holds_alternative<cgm::EndMetafile>(*reader->next()));
+    CHECK_FALSE(reader->next());
+}
+
+TEST_CASE("The complete Part Four example preserves its text continuation", "[scopes]")
+{
+    std::istringstream stream(
+        "BEGMF 'metafile example'; MFVERSION 1; MFDESC '24 January 1984'; VDCTYPE REAL;"
+        "INDEXPREC -127,127; MAXCOLRINDEX 7; MFELEMLIST 'DRAWINGPLUS';"
+        "FONT_LIST 'Helvetica', 'Perpetua Bold', 'CGM_GENERIC: light italic';"
+        "BEGMFDEFAULTS; VDCEXT 0,0,1,1; TEXT_FONT_INDEX 2; INT_STYLE SOLID; ENDMFDEFAULTS;"
+        "% simple picture % BEGPIC 'PN 007'; MARKER_SIZE_MODE ABS; BEGPICBODY;"
+        "LINE (0,0) (1,0) (1,1) (0,1) (0,0); ASF INTSTYLE INDIV; CIRCLE .5 .5 .3125;"
+        "ASF MARKER_SIZE INDIV, MARKER_TYPE INDIV; MARKER_SIZE .005; MARKER_TYPE -3;"
+        "MARKER .01 .01 .5 .5 % split marker list % .99 .99/"
+        "CHAR_HEIGHT .04; TEXT_ALIGN CTR, BOTTOM, 0, 0;"
+        "TEXT (.5,0) NOTFINAL \"PN 007 is a\";"
+        "TEXT_FONT_INDEX 3; APND_TEXT NOTFINAL ' \"silly\" ';"
+        "TEXT_FONT_INDEX 1; APND_TEXT FINAL 'example'; ENDPIC; ENDMF;");
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Encoding::ClearText);
+    std::string text;
+    bool ended = false;
+
+    while (const std::optional<cgm::Element> element = reader->next())
+    {
+        if (const cgm::TextElement *start = std::get_if<cgm::TextElement>(&*element))
+            text = start->text;
+        if (const cgm::AppendText *fragment = std::get_if<cgm::AppendText>(&*element))
+            text += fragment->text;
+        ended = std::holds_alternative<cgm::EndMetafile>(*element);
+    }
+
+    CHECK(text == "PN 007 is a \"silly\" example");
+    CHECK(ended);
+}
+
+TEST_CASE("The ISO catalogue IDs round trip in an explicit element list", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    constexpr int maximumIds[]{23, 24, 20, 20, 29, 51, 1, 2, 7, 1};
+    std::vector<cgm::ElementId> catalogue;
+    for (int elementClass = 0; elementClass < 10; ++elementClass)
+        for (int id = elementClass == 0 && binary ? 0 : 1; id <= maximumIds[elementClass]; ++id)
+            if (!(elementClass == 0 && id >= 10 && id <= 12) && !(elementClass == 3 && id >= 13 && id <= 16))
+                catalogue.push_back({elementClass, id});
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("catalogue");
+    writer->metafileVersion(4);
+    writer->metafileElementList(catalogue);
+    writer->endMetafile();
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 2);
+
+    const cgm::MetafileElementList list = std::get<cgm::MetafileElementList>(*reader->next());
+
+    REQUIRE(list.entries.size() == catalogue.size());
+    for (std::size_t i = 0; i < catalogue.size(); ++i)
+    {
+        const cgm::ElementId read = std::get<cgm::ElementId>(list.entries[i]);
+        CHECK(read.elementClass == catalogue[i].elementClass);
+        CHECK(read.elementId == catalogue[i].elementId);
+    }
+}
+
+TEST_CASE("Complete metafiles round trip representative versioned commands", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const int version = GENERATE(1, 2, 3, 4);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::vector<cgm::ElementId> elements{{4, 1}};
+    if (version == 2)
+        elements.insert(elements.end(), {{0, 8}, {0, 9}});
+    if (version == 3)
+        elements.push_back({4, 23});
+    if (version == 4)
+        elements.insert(elements.end(), {{0, 21}, {0, 22}, {0, 23}});
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(version);
+    writer->metafileElementList(elements);
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    switch (version)
+    {
+    case 2: writer->beginFigure(); break;
+    case 3: writer->parabolicArc(cgm::Point<std::int64_t>{0, 0},
+        cgm::Point<std::int64_t>{1, 0}, cgm::Point<std::int64_t>{0, 1}); break;
+    case 4:
+        writer->beginApplicationStructure("s", "shape", cgm::ApplicationInheritance::StateList);
+        writer->beginApplicationStructureBody();
+        break;
+    }
+    writer->polyline({{0, 0}, {1, 1}});
+    if (version == 2)
+        writer->endFigure();
+    if (version == 4)
+        writer->endApplicationStructure();
+    writer->endPicture();
+    writer->endMetafile();
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 5);
+
+    const cgm::Element first = *reader->next();
+
+    switch (version)
+    {
+    case 1: CHECK(std::holds_alternative<cgm::IntegerPolyline>(first)); break;
+    case 2: CHECK(std::holds_alternative<cgm::BeginFigure>(first)); break;
+    case 3: CHECK(std::holds_alternative<cgm::ParabolicArc>(first)); break;
+    case 4: CHECK(std::holds_alternative<cgm::BeginApplicationStructure>(first)); break;
+    }
+    bool ended = false;
+    while (const std::optional<cgm::Element> event = reader->next())
+        ended = std::holds_alternative<cgm::EndMetafile>(*event);
+    CHECK(ended);
 }

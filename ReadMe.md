@@ -33,6 +33,9 @@ The character encoding and vendor-specific rendering semantics are
 outside the library's scope. Applications supply registered extension
 data and interpret vendor records.
 
+See the [element coverage audit](doc/element-coverage.md) for the
+catalogue, conformance fixtures, and open follow-up work.
+
 ## Clear-text coding environments
 
 The default clear-text factory writes a standalone metafile. Pass an
