@@ -499,6 +499,7 @@ public:
     virtual void edgeTypeInitialOffset(const RealOperand &value);
     virtual void mitreLimit(const RealOperand &value);
     virtual void lineType(int value) = 0;
+    virtual void lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength, const std::vector<int> &dashes);
     virtual void lineWidth(float value) = 0;
     virtual void edgeWidth(float value);
     virtual void edgeWidth(FixedPointReal value);

@@ -174,6 +174,7 @@ public:
     void lineTypeInitialOffset(const RealOperand &value) override;
     void edgeTypeInitialOffset(const RealOperand &value) override;
     void mitreLimit(const RealOperand &value) override;
+    void lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength, const std::vector<int> &dashes) override;
     void lineWidth(float value) override;
     void edgeWidth(float value) override;
     void lineColor(int value) override;
@@ -263,6 +264,7 @@ private:
         std::optional<bool> applySegmentTransform);
     void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
+    std::string formatSizeOperand(SpecificationMode mode, const BundleSize &size) const;
     void writeClippingMode(int elementCode, ClippingMode mode);
     void writeName(int name);
     void writeIntPoint(int x, int y);

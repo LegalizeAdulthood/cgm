@@ -375,3 +375,33 @@ TEST_CASE("An advanced line attribute requires version three", "[scopes]")
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Line definitions encode a dash list in the active width mode", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool absolute = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.writer->beginPicture("p");
+    if (absolute)
+        out.writer->lineWidthSpecificationMode(cgm::SpecificationMode::Absolute);
+    out.stream.str("");
+
+    out.writer->lineAndEdgeTypeDefinition(-7, 1, {3, 0});
+
+    CHECK(out.stream.str() == (binary ? (absolute
+        ? "\x22\x28\xff\xf9\x00\x01\x00\x03\x00\x00"s
+        : "\x22\x2a\xff\xf9\x00\x01\x00\x00\x00\x03\x00\x00"s)
+        : "LineEdgeTypeDef -7 1 3 0;\n"));
+}
+
+TEST_CASE("A line definition requires dash elements", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.writer->beginPicture("p");
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->lineAndEdgeTypeDefinition(-1, 1, {}), std::invalid_argument);
+
+    CHECK(out.stream.str() == prefix);
+}

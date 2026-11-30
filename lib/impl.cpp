@@ -271,7 +271,7 @@ int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entr
 bool isMetafileDefaultElement(int elementClass, int elementId)
 {
     // These picture descriptors, controls and attributes have metafile defaults.
-    return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId)))
+    return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId) || elementId == LineEdgeTypeDef))
         || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == ProtRegion || elementId == GenTextMode || elementId == MitreLimitId || elementId == TranspCellColor))
         || (elementClass == 5 && ((elementId >= LBIndex && elementId <= PickId) || isAdvancedStrokeAttribute(elementId)))
         || (elementClass == 6 && elementId == C_Escape)
@@ -481,6 +481,7 @@ int scopeElementVersion(int elementClass, int id)
 {
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
+        || (elementClass == 2 && id == LineEdgeTypeDef)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == SegPriExt))

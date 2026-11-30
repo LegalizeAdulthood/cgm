@@ -2055,6 +2055,28 @@ void BinaryMetafileWriter::writeColorAttribute(int elementCode, const ColorValue
     flushBuffer();
 }
 
+void BinaryMetafileWriter::lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength,
+    const std::vector<int> &dashes)
+{
+    if (type >= 0 || dashes.empty())
+        throw std::invalid_argument("A line type definition requires a negative index and at least one dash");
+    if (type < -signedIntegerLimit(m_indexPrecision))
+        throw std::out_of_range("Line type index exceeds index precision");
+    const std::int64_t dashLimit = signedIntegerLimit(m_intPrecision);
+    for (int dash : dashes)
+        if (dash < 0 || dash >= dashLimit)
+            throw std::out_of_range("Dash length exceeds integer precision");
+    const EncodedSize size = std::visit([this](auto value) { return encodeSize(m_modes.lineWidth, value); }, repeatLength);
+
+    startElement(2, LineEdgeTypeDef);
+    writeSignedIndex(type);
+    writeUnsignedInt(size.bits, size.width);
+    for (int dash : dashes)
+        writeSignedInt(dash);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::writeBundleRepresentation(int elementCode, SpecificationMode mode, int bundleIndex,
     int type, const BundleSize &size, const ColorValue &color)
 {

@@ -163,6 +163,7 @@ public:
     void lineTypeInitialOffset(const RealOperand &value) override;
     void edgeTypeInitialOffset(const RealOperand &value) override;
     void mitreLimit(const RealOperand &value) override;
+    void lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength, const std::vector<int> &dashes) override;
     void lineWidth(float value) override;
     void edgeWidth(float value) override;
     void edgeWidth(FixedPointReal value) override;

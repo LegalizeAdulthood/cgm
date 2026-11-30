@@ -167,6 +167,11 @@ void MetafileWriter::mitreLimit(const RealOperand &value)
     throw std::logic_error("mitreLimit is not supported");
 }
 
+void MetafileWriter::lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength, const std::vector<int> &dashes)
+{
+    throw std::logic_error("lineAndEdgeTypeDefinition is not supported");
+}
+
 void MetafileWriter::edgeWidth(float value)
 {
     throw std::logic_error("Edge width is unsupported by this writer");

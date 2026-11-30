@@ -1803,14 +1803,10 @@ void ClearTextMetafileWriter::writeColorAttribute(int elementCode, const ColorVa
     flushElement();
 }
 
-void ClearTextMetafileWriter::writeBundleRepresentation(int elementCode, SpecificationMode mode, int bundleIndex,
-    int type, const BundleSize &size, const ColorValue &color)
+std::string ClearTextMetafileWriter::formatSizeOperand(SpecificationMode mode, const BundleSize &size) const
 {
-    if (bundleIndex <= 0 || type == 0)
-        throw std::invalid_argument("A bundle index must be positive and its type must be nonzero");
-    validateColorOperand(color, std::holds_alternative<ColorIndex>(color) ? m_colorIndexLimit : m_colorComponentLimit);
     const bool absolute = mode == SpecificationMode::Absolute;
-    const std::string sizeToken = std::visit([this, absolute](auto value) -> std::string {
+    return std::visit([this, absolute](auto value) -> std::string {
         using Value = decltype(value);
         if constexpr (std::is_same_v<Value, FixedPointReal>)
         {
@@ -1835,6 +1831,33 @@ void ClearTextMetafileWriter::writeBundleRepresentation(int elementCode, Specifi
                 return formatReal(value);
         }
     }, size);
+}
+
+void ClearTextMetafileWriter::lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength,
+    const std::vector<int> &dashes)
+{
+    if (type >= 0 || dashes.empty())
+        throw std::invalid_argument("A line type definition requires a negative index and at least one dash");
+    for (int dash : dashes)
+        if (dash < 0)
+            throw std::invalid_argument("Dash length must be nonnegative");
+    const std::string size = formatSizeOperand(m_modes.lineWidth, repeatLength);
+
+    startElement(2, LineEdgeTypeDef);
+    writeSignedInt(type);
+    writeString(size);
+    for (int dash : dashes)
+        writeSignedInt(dash);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::writeBundleRepresentation(int elementCode, SpecificationMode mode, int bundleIndex,
+    int type, const BundleSize &size, const ColorValue &color)
+{
+    if (bundleIndex <= 0 || type == 0)
+        throw std::invalid_argument("A bundle index must be positive and its type must be nonzero");
+    validateColorOperand(color, std::holds_alternative<ColorIndex>(color) ? m_colorIndexLimit : m_colorComponentLimit);
+    const std::string sizeToken = formatSizeOperand(mode, size);
     startElement(2, elementCode);
     writeSignedInt(bundleIndex);
     writeSignedInt(type);
