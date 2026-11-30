@@ -64,6 +64,20 @@ struct ClippingModes
 enum class ClippingTarget { Line, Marker, Edge };
 struct ClippingModeControl { ClippingTarget target; ClippingMode mode; };
 
+struct PrimitiveControlState
+{
+    bool clippingEnabled;
+    VdcRectangle clipRectangle;
+    ClippingModes clippingModes;
+    std::optional<ColorValue> auxiliaryColor;
+    bool transparentBackground;
+    std::optional<std::int64_t> pickIdentifier;
+};
+
+struct SavePrimitiveContext { std::int64_t name; };
+struct RestorePrimitiveContext { std::int64_t name; PrimitiveControlState controls; };
+struct PickIdentifier { std::int64_t name; };
+
 struct BeginPictureBody
 {
     bool clippingEnabled = true;
@@ -461,7 +475,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
     LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
-    AuxiliaryColor, Transparency, TransparentCellColor, ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
+    SavePrimitiveContext, RestorePrimitiveContext, PickIdentifier, AuxiliaryColor, Transparency, TransparentCellColor, ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
     CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginProtectionRegion, EndProtectionRegion, ProtectionRegionIndicator, BeginCompoundLine, EndCompoundLine, BeginCompoundTextPath, EndCompoundTextPath, GeneralizedTextPath,
     BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 

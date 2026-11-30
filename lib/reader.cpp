@@ -11,6 +11,7 @@
 #include <initializer_list>
 #include <istream>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <string_view>
 #include <type_traits>
@@ -229,6 +230,10 @@ private:
     RealVdcCoordinate binaryRealVdcCoordinate(const std::vector<std::uint8_t> &data,
         std::size_t &position) const;
     MetafileElementList binaryElementList(const std::vector<std::uint8_t> &data) const;
+    Element primitiveContext(int id, std::int64_t name);
+    PickIdentifier pickIdentifier(std::int64_t name);
+    std::map<std::int64_t, PrimitiveControlState> m_pictureContexts;
+    std::map<std::int64_t, PrimitiveControlState> m_segmentContexts;
     std::int64_t clearName(const ClearToken &token) const;
     std::int64_t binaryName(const std::vector<std::uint8_t> &data, std::size_t &position) const;
     SegmentTransform clearSegmentMatrix(const std::vector<ClearToken> &parameters, std::size_t &position) const;
@@ -304,6 +309,7 @@ private:
         ClippingModes clippingModes;
         std::optional<ColorValue> auxiliaryColor;
         bool transparentBackground = true;
+        std::optional<std::int64_t> pickIdentifier;
         std::optional<VdcRectangle> clipRectangle;
         std::optional<VdcRectangle> extent;
     };
@@ -662,6 +668,8 @@ std::optional<Element> StreamReader::nextClear()
             return clearAspectSourceFlags(parameters);
         if (id == CHeight)
             return clearCharacterHeight(parameters);
+        if (id == PickId)
+            return pickIdentifier(clearName(clearSingleOperand(parameters)));
         if (id == COrient)
             return clearCharacterOrientation(parameters);
         if (const std::optional<SizeAttribute> attribute = sizeAttribute(id))
@@ -686,6 +694,8 @@ std::optional<Element> StreamReader::nextClear()
     {
         if (id == ClipRect)
             return pictureClipRectangle(rectangle(clearPointList(parameters, 2)));
+        if (id == SavePrimCtx || id == RestorePrimCtx)
+            return primitiveContext(id, clearName(clearSingleOperand(parameters)));
         if (id == GenTextMode)
             return GeneralizedTextPath{static_cast<GeneralizedTextPathMode>(clearEnumeration(
                 clearSingleOperand(parameters), {"OFF", "NONAXIS", "AXIS"}))};
@@ -2411,6 +2421,36 @@ MetafileElementList StreamReader::clearElementList(std::string_view names) const
     return list;
 }
 
+Element StreamReader::primitiveContext(int id, std::int64_t name)
+{
+    std::map<std::int64_t, PrimitiveControlState> &contexts =
+        m_segments.active ? m_segmentContexts : m_pictureContexts;
+    if (id == SavePrimCtx)
+    {
+        contexts.insert_or_assign(name, PrimitiveControlState{m_picture.clippingEnabled, defaultClipRectangle(),
+            m_picture.clippingModes, m_picture.auxiliaryColor, m_picture.transparentBackground, m_picture.pickIdentifier});
+        return SavePrimitiveContext{name};
+    }
+    const auto saved = contexts.find(name);
+    if (saved == contexts.end())
+        fail(ReadErrorKind::Malformed, "Primitive context was not saved in this scope");
+    const PrimitiveControlState &controls = saved->second;
+    m_picture.clippingEnabled = controls.clippingEnabled;
+    m_picture.clipRectangle = controls.clipRectangle;
+    m_picture.clippingModes = controls.clippingModes;
+    m_picture.auxiliaryColor = controls.auxiliaryColor;
+    m_picture.transparentBackground = controls.transparentBackground;
+    m_picture.pickIdentifier = controls.pickIdentifier;
+    // Restoring attribute values does not change the encoding modes for future operands.
+    return RestorePrimitiveContext{name, controls};
+}
+
+PickIdentifier StreamReader::pickIdentifier(std::int64_t name)
+{
+    m_picture.pickIdentifier = name;
+    return {name};
+}
+
 std::int64_t StreamReader::clearName(const ClearToken &token) const
 {
     const std::int64_t name = clearInteger(token);
@@ -2571,6 +2611,7 @@ BeginSegment StreamReader::beginSegment(std::int64_t name)
     if (m_segments.contains(name))
         fail(ReadErrorKind::Malformed, "Duplicate segment name");
     m_segments.begin(name, m_phase == Phase::MetafileDescriptor);
+    m_segmentContexts.clear();
     return {name};
 }
 
@@ -2767,6 +2808,7 @@ BeginPicture StreamReader::beginPicture(std::string identifier)
 {
     requireDescriptor();
     m_segments.localNames.clear();
+    m_pictureContexts.clear();
     m_phase = Phase::PictureDescriptor;
     m_picture = m_defaultPicture;
     return BeginPicture{std::move(identifier)};
@@ -3311,6 +3353,8 @@ Element StreamReader::nextBinary()
             return binaryAspectSourceFlags(data);
         if (id == CHeight)
             return binaryCharacterHeight(data);
+        if (id == PickId)
+            return pickIdentifier(binarySingleInteger(data, m_namePrecision));
         if (id == COrient)
             return binaryCharacterOrientation(data);
         if (const std::optional<SizeAttribute> attribute = sizeAttribute(id))
@@ -3335,6 +3379,8 @@ Element StreamReader::nextBinary()
     {
         if (id == ClipRect)
             return pictureClipRectangle(rectangle(binaryPointList(data, 2)));
+        if (id == SavePrimCtx || id == RestorePrimCtx)
+            return primitiveContext(id, binarySingleInteger(data, m_namePrecision));
         if (id == GenTextMode)
             return GeneralizedTextPath{static_cast<GeneralizedTextPathMode>(binaryEnumeration(binarySingleInteger(data, 16), 2))};
         if (id == ProtRegion)

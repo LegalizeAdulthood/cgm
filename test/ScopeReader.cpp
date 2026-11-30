@@ -6,6 +6,16 @@ using namespace cgm_test;
 
 namespace
 {
+std::unique_ptr<cgm::MetafileWriter> scopeWriter(
+    std::ostream &output, cgm::Encoding encoding, int version)
+{
+    std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
+    writer->beginMetafile("m");
+    writer->metafileVersion(version);
+    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    return writer;
+}
+
 struct ScopeInput
 {
     ScopeInput(bool binary, const std::string &commands, int version = 2, bool picture = true)
@@ -111,10 +121,7 @@ TEST_CASE("Global and local segments round trip and restore the enclosing state"
     const bool binary = GENERATE(false, true);
     const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
     std::ostringstream output;
-    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
-    writer->beginMetafile("m");
-    writer->metafileVersion(3);
-    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    const std::unique_ptr<cgm::MetafileWriter> writer = scopeWriter(output, encoding, 3);
     if (!binary)
         writer->namePrecisionClearText(-400, 400);
     writer->beginSegment(-5);
@@ -236,10 +243,7 @@ TEST_CASE("A segment definition and its later copy round trip", "[scopes]")
     const bool binary = GENERATE(false, true);
     const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
     std::ostringstream output;
-    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
-    writer->beginMetafile("m");
-    writer->metafileVersion(2);
-    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    const std::unique_ptr<cgm::MetafileWriter> writer = scopeWriter(output, encoding, 2);
     writer->beginSegment(4);
     writer->segmentDisplayPriority(4, 27);
     writer->endSegment();
@@ -378,10 +382,7 @@ TEST_CASE("A protection region round trips its line boundary", "[scopes]")
     const bool binary = GENERATE(false, true);
     const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
     std::ostringstream output;
-    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
-    writer->beginMetafile("m");
-    writer->metafileVersion(3);
-    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    const std::unique_ptr<cgm::MetafileWriter> writer = scopeWriter(output, encoding, 3);
     writer->beginPicture("p");
     writer->beginPictureBody();
 
@@ -437,10 +438,7 @@ TEST_CASE("A compound text path round trips before text resumes", "[scopes]")
     const bool binary = GENERATE(false, true);
     const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
     std::ostringstream output;
-    const std::unique_ptr<cgm::MetafileWriter> writer = cgm::create(output, encoding);
-    writer->beginMetafile("m");
-    writer->metafileVersion(3);
-    writer->metafileElementList(std::vector<cgm::ElementId>{});
+    const std::unique_ptr<cgm::MetafileWriter> writer = scopeWriter(output, encoding, 3);
     writer->beginPicture("p");
     writer->beginPictureBody();
 
@@ -456,4 +454,66 @@ TEST_CASE("A compound text path round trips before text resumes", "[scopes]")
     CHECK(std::holds_alternative<cgm::IntegerPolyline>(*reader->next()));
     CHECK(std::holds_alternative<cgm::EndCompoundTextPath>(*reader->next()));
     CHECK(std::get<cgm::TextElement>(*reader->next()).text == "x");
+}
+
+TEST_CASE("Restoring a primitive context restores controls and retains operand modes", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x30\xc2\x00\x00\x30\xe2\x00\x01\x30\x61\x05\x00\x54\x82\xff\xfb\x31\x62\x00\x04"
+          "\x30\xc2\x00\x01\x20\x42\x00\x01\x31\x82\x00\x04\x50\x83\x01\x02\x03\x00"s
+        : "CLIP OFF; LINECLIPMODE SHAPE; AUXCOLR 5; PICKID -5; SAVEPRIMCONT 4;"
+          "CLIP ON; COLRMODE DIRECT; RESPRIMCONT 4; LINECOLR 1 2 3;");
+    readElements(*input.reader, 3);
+
+    const cgm::PickIdentifier pick = std::get<cgm::PickIdentifier>(*input.reader->next());
+    const cgm::SavePrimitiveContext save = std::get<cgm::SavePrimitiveContext>(*input.reader->next());
+    readElements(*input.reader, 2);
+    const cgm::RestorePrimitiveContext restore = std::get<cgm::RestorePrimitiveContext>(*input.reader->next());
+    const cgm::ColorAttribute color = std::get<cgm::ColorAttribute>(*input.reader->next());
+
+    CHECK(pick.name == -5);
+    CHECK(save.name == 4);
+    CHECK(restore.name == 4);
+    CHECK_FALSE(restore.controls.clippingEnabled);
+    CHECK(restore.controls.clippingModes.line == cgm::ClippingMode::Shape);
+    REQUIRE(restore.controls.auxiliaryColor);
+    CHECK(std::get<cgm::ColorIndex>(*restore.controls.auxiliaryColor).value == 5);
+    CHECK(restore.controls.pickIdentifier == -5);
+    CHECK(std::get<cgm::DirectColor>(color.value).blue == 3);
+}
+
+TEST_CASE("Restoring an unknown primitive context is malformed", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x31\x82\x00\x04"s : "RESPRIMCONT 4;");
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}
+
+TEST_CASE("A primitive context round trips at declared name precision", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const cgm::Encoding encoding = binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText;
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer = scopeWriter(output, encoding, 2);
+    if (binary)
+        writer->namePrecisionBinary(24);
+    else
+        writer->namePrecisionClearText(-90000, 90000);
+    writer->beginPicture("p");
+    writer->beginPictureBody();
+    writer->savePrimitiveContext(-80000);
+    writer->restorePrimitiveContext(-80000);
+    std::istringstream stream(output.str());
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, encoding);
+    readElements(*reader, 6);
+
+    const cgm::SavePrimitiveContext save = std::get<cgm::SavePrimitiveContext>(*reader->next());
+    const cgm::RestorePrimitiveContext restore = std::get<cgm::RestorePrimitiveContext>(*reader->next());
+
+    CHECK(save.name == -80000);
+    CHECK(restore.name == -80000);
 }
