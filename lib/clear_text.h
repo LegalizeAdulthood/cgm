@@ -35,6 +35,11 @@ public:
     void beginProtectionRegion(int index) override;
     void endProtectionRegion() override;
     void protectionRegionIndicator(int index, ProtectionRegionMode mode) override;
+    void beginCompoundLine() override;
+    void endCompoundLine() override;
+    void beginCompoundTextPath() override;
+    void endCompoundTextPath() override;
+    void generalizedTextPathMode(GeneralizedTextPathMode mode) override;
     void beginFigure() override;
     void endFigure() override;
     void newRegion() override;

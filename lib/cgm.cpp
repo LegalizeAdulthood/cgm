@@ -509,6 +509,31 @@ void MetafileWriter::protectionRegionIndicator(int index, ProtectionRegionMode m
     throw std::logic_error("This CGM element is unsupported by the writer");
 }
 
+void MetafileWriter::beginCompoundLine()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::endCompoundLine()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::beginCompoundTextPath()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::endCompoundTextPath()
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
+void MetafileWriter::generalizedTextPathMode(GeneralizedTextPathMode mode)
+{
+    throw std::logic_error("This CGM element is unsupported by the writer");
+}
+
 void MetafileWriter::beginFigure()
 {
     throw std::logic_error("This CGM element is unsupported by the writer");

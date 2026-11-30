@@ -467,6 +467,41 @@ void ClearTextMetafileWriter::protectionRegionIndicator(int index, ProtectionReg
     flushElement();
 }
 
+void ClearTextMetafileWriter::beginCompoundLine()
+{
+    startElement(0, B_CompoundLine);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::endCompoundLine()
+{
+    startElement(0, E_CompoundLine);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::beginCompoundTextPath()
+{
+    startElement(0, B_CompoundTextPath);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::endCompoundTextPath()
+{
+    startElement(0, E_CompoundTextPath);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::generalizedTextPathMode(GeneralizedTextPathMode mode)
+{
+    const int ordinal = static_cast<int>(mode);
+    constexpr const char *names[] = {" Off", " NonAxis", " Axis"};
+    if (ordinal < 0 || ordinal > 2)
+        throw std::invalid_argument("Invalid generalized text path mode");
+    startElement(3, GenTextMode);
+    writeString(names[ordinal]);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);

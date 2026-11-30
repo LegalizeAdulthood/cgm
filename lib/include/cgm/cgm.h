@@ -70,6 +70,8 @@ enum class SpecificationMode
     Millimetres
 };
 
+enum class GeneralizedTextPathMode { Off, NonTangential, AxisTangential };
+
 enum class ProtectionRegionMode { Off = 1, Clip, Shield };
 
 enum class ClippingMode { Locus, Shape, LocusThenShape };
@@ -354,6 +356,11 @@ public:
     virtual void beginProtectionRegion(int index);
     virtual void endProtectionRegion();
     virtual void protectionRegionIndicator(int index, ProtectionRegionMode mode);
+    virtual void beginCompoundLine();
+    virtual void endCompoundLine();
+    virtual void beginCompoundTextPath();
+    virtual void endCompoundTextPath();
+    virtual void generalizedTextPathMode(GeneralizedTextPathMode mode);
     virtual void beginFigure();
     virtual void endFigure();
     virtual void newRegion();

@@ -662,6 +662,45 @@ void BinaryMetafileWriter::protectionRegionIndicator(int index, ProtectionRegion
     flushBuffer();
 }
 
+void BinaryMetafileWriter::beginCompoundLine()
+{
+    startElement(0, B_CompoundLine);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::endCompoundLine()
+{
+    startElement(0, E_CompoundLine);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::beginCompoundTextPath()
+{
+    startElement(0, B_CompoundTextPath);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::endCompoundTextPath()
+{
+    startElement(0, E_CompoundTextPath);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::generalizedTextPathMode(GeneralizedTextPathMode mode)
+{
+    const int ordinal = static_cast<int>(mode);
+    if (ordinal < 0 || ordinal > 2)
+        throw std::invalid_argument("Invalid generalized text path mode");
+    startElement(3, GenTextMode);
+    writeEnumeration(ordinal);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::beginFigure()
 {
     startElement(0, B_Figure);

@@ -268,3 +268,42 @@ TEST_CASE("A protection region rejects a nested figure and marker", "[scopes]")
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Compound line and text paths emit their own delimiters", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool textPath = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    if (textPath)
+        out.writer->beginCompoundTextPath();
+    else
+        out.writer->beginCompoundLine();
+    out.writer->polyline({{1, 2}, {3, 4}});
+    if (textPath)
+        out.writer->endCompoundTextPath();
+    else
+        out.writer->endCompoundLine();
+    out.writer->generalizedTextPathMode(cgm::GeneralizedTextPathMode::AxisTangential);
+
+    CHECK(out.stream.str() == (binary
+        ? (textPath ? "\x02\x20"s : "\x01\xe0"s) + "\x40\x28\x00\x01\x00\x02\x00\x03\x00\x04"s
+          + (textPath ? "\x02\x40"s : "\x02\x00"s) + "\x32\x42\x00\x02"s
+        : (textPath ? "BegCompoTextPath;\n"s : "BegCompoLine;\n"s) + "Line 1,2 3,4;\n"
+          + (textPath ? "EndCompoTextPath;\n" : "EndCompoLine;\n") + "GenTextPathMode Axis;\n"));
+}
+
+TEST_CASE("Compound paths reject a mismatched terminator", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.writer->beginCompoundLine();
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->endCompoundTextPath(), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

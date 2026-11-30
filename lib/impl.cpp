@@ -272,7 +272,7 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
 {
     // These picture descriptors, controls and attributes have metafile defaults.
     return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId)))
-        || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == ProtRegion || elementId == TranspCellColor))
+        || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == ProtRegion || elementId == GenTextMode || elementId == TranspCellColor))
         || (elementClass == 5 && elementId >= LBIndex && elementId <= AspsFlags)
         || (elementClass == 6 && elementId == C_Escape)
         || (elementClass == 7 && (elementId == Message || elementId == Ap_Data))
@@ -465,8 +465,8 @@ void validateClipInheritance(cgm::ClipInheritance value)
 
 int scopeElementVersion(int elementClass, int id)
 {
-    if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion))
-        || (elementClass == 0 && (id == B_ProtRegion || id == E_ProtRegion)))
+    if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode))
+        || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == SegPriExt))
         || (elementClass == 0 && (id == B_Seg || id == E_Seg || id == B_Figure || id == E_Figure))
@@ -482,12 +482,33 @@ static bool figurePrimitive(int id)
         || (id >= Gen_D_Prim && id <= ConnectingEdge);
 }
 
+bool isPrimitiveScopeDelimiter(int id)
+{
+    return id == B_Figure || id == E_Figure || (id >= B_ProtRegion && id <= E_CompoundTextPath);
+}
+
+static bool compoundPrimitive(int id)
+{
+    return id == PolyLine || id == Dis_Poly || id == Gen_D_Prim || id == Circ_3
+        || id == Circ_Centre || id == Ellip_Arc || id == Circ_C_Reversed || (id >= 22 && id <= 26);
+}
+
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id)
 {
     if (scope == PrimitiveScope::None)
-        return !(elementClass == 0 && (id == E_Figure || id == E_ProtRegion))
+        return !(elementClass == 0 && (id == E_Figure || id == E_ProtRegion || id == E_CompoundLine || id == E_CompoundTextPath))
             && !(elementClass == 3 && id == NewRegion)
             && !(elementClass == 4 && id == ConnectingEdge);
+    if (scope == PrimitiveScope::CompoundLine || scope == PrimitiveScope::CompoundTextPath)
+    {
+        if (elementClass == 0)
+            return id == No_Op || id == (scope == PrimitiveScope::CompoundLine ? E_CompoundLine : E_CompoundTextPath);
+        if (elementClass == 3)
+            return id == vdcIntPrec || id == vdcRPrec;
+        if (elementClass == 4)
+            return compoundPrimitive(id);
+        return elementClass == 6 || elementClass == 7;
+    }
     if (scope == PrimitiveScope::ProtectionRegion)
     {
         if (elementClass == 0)
@@ -515,7 +536,11 @@ PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id
         return PrimitiveScope::Figure;
     if (elementClass == 0 && id == B_ProtRegion)
         return PrimitiveScope::ProtectionRegion;
-    if (elementClass == 0 && (id == E_Figure || id == E_ProtRegion))
+    if (elementClass == 0 && id == B_CompoundLine)
+        return PrimitiveScope::CompoundLine;
+    if (elementClass == 0 && id == B_CompoundTextPath)
+        return PrimitiveScope::CompoundTextPath;
+    if (elementClass == 0 && isPrimitiveScopeDelimiter(id))
         return PrimitiveScope::None;
     return scope;
 }
