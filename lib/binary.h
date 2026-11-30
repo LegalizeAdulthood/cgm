@@ -167,6 +167,7 @@ public:
     void applicationStructureAttribute(std::string_view type, const StructuredDataRecord &record) override;
     void beginApplicationStructureBody() override;
     void endApplicationStructure() override;
+    void applicationStructureDirectory(DirectoryLocationType type, const std::vector<ApplicationDirectoryEntry> &entries) override;
     void rectangle(Point<int> first, Point<int> second) override;
     void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second) override;
     void circle(Point<int> center, int radius) override;

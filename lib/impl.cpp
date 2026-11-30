@@ -1028,7 +1028,8 @@ bool validStrokeReal(int id, const cgm::RealOperand &value)
 
 int scopeElementVersion(int elementClass, int id)
 {
-    if ((elementClass == 1 && id == PictureDirectoryId) || isApplicationElement(elementClass, id))
+    if ((elementClass == 1 && id == PictureDirectoryId) || (elementClass == 2 && id == ApplicationDirectoryId)
+        || isApplicationElement(elementClass, id))
         return 4;
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))

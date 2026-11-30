@@ -852,3 +852,15 @@ TEST_CASE("Application structure attributes follow their opening delimiter", "[s
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Application structure directories encode explicit picture-relative locations", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 4);
+    out.writer->beginPicture("p");
+    out.stream.str("");
+
+    out.writer->applicationStructureDirectory(cgm::DirectoryLocationType::Unsigned8, {{"s", 200}});
+
+    CHECK(out.stream.str() == (binary ? "\x22\x85\x00\x00\x01s\xc8\x00"s : "APSDir UI8 \"s\" 200;\n"));
+}

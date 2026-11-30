@@ -365,6 +365,11 @@ void MetafileWriter::endApplicationStructure()
     throw std::logic_error("endApplicationStructure is not supported");
 }
 
+void MetafileWriter::applicationStructureDirectory(DirectoryLocationType type, const std::vector<ApplicationDirectoryEntry> &entries)
+{
+    throw std::logic_error("applicationStructureDirectory is not supported");
+}
+
 void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
 {
     throw std::logic_error("Colour calibration is not supported");

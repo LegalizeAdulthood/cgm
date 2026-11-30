@@ -718,6 +718,26 @@ void ClearTextMetafileWriter::maximumVdcExtent(const VdcPoint &first, const VdcP
     flushElement();
 }
 
+void ClearTextMetafileWriter::applicationStructureDirectory(DirectoryLocationType type, const std::vector<ApplicationDirectoryEntry> &entries)
+{
+    const std::uint32_t limit = directoryLocationLimit(type);
+    if (entries.empty())
+        throw std::invalid_argument("Application structure directory requires at least one entry");
+    for (const ApplicationDirectoryEntry &entry : entries)
+        if (entry.location > limit)
+            throw std::out_of_range("Application structure location exceeds the selected width");
+
+    startElement(2, ApplicationDirectoryId);
+    constexpr const char *names[]{" UI8", " UI16", " UI32"};
+    writeString(names[static_cast<int>(type)]);
+    for (const ApplicationDirectoryEntry &entry : entries)
+    {
+        writeQuotedString(entry.identifier);
+        writeUnsignedColorValue(entry.location);
+    }
+    flushElement();
+}
+
 void ClearTextMetafileWriter::pictureDirectory(DirectoryLocationType type, const std::vector<PictureDirectoryEntry> &entries)
 {
     validatePictureDirectory(type, entries);

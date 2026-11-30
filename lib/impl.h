@@ -82,7 +82,7 @@ enum cgm_class_1 {
 
 enum cgm_class_2 {
     ScalMode = 1, ColSelMode, LWidSpecMode, MarkSizSpecMode, EdWidSpecMode, 
-    vdcExtent, BackCol, DevVP, DevVPMode, DevVPMap, LRep, MRep, TRep, FRep, ERep, InteriorModeId, LineEdgeTypeDef, HatchStyleDef, GeoPatternDef };
+    vdcExtent, BackCol, DevVP, DevVPMode, DevVPMap, LRep, MRep, TRep, FRep, ERep, InteriorModeId, LineEdgeTypeDef, HatchStyleDef, GeoPatternDef, ApplicationDirectoryId };
 
 
 /* class 3, control elements */

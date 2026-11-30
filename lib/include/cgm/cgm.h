@@ -408,6 +408,12 @@ struct GlyphMapping
 
 enum class DirectoryLocationType { Unsigned8, Unsigned16, Unsigned32 };
 
+struct ApplicationDirectoryEntry
+{
+    std::string identifier;
+    std::uint32_t location;
+};
+
 struct PictureDirectoryEntry
 {
     std::string identifier;
@@ -656,6 +662,7 @@ public:
     virtual void applicationStructureAttribute(std::string_view type, const StructuredDataRecord &record);
     virtual void beginApplicationStructureBody();
     virtual void endApplicationStructure();
+    virtual void applicationStructureDirectory(DirectoryLocationType type, const std::vector<ApplicationDirectoryEntry> &entries);
     virtual void rectangle(Point<int> first, Point<int> second);
     virtual void rectangleReal(const RealVdcPoint &first, const RealVdcPoint &second);
     virtual void circle(Point<int> center, int radius);
