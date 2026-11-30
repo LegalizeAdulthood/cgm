@@ -89,6 +89,10 @@ public:
     void circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius) override;
     void circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
         const RealVdcPoint &endVector, const RealVdcCoordinate &radius) override;
+    void generalizedDrawingPrimitive(int identifier, const std::vector<Point<int>> &points,
+        std::string_view record) override;
+    void generalizedDrawingPrimitiveReal(int identifier, const std::vector<RealVdcPoint> &points,
+        std::string_view record) override;
     void escape(int identifier, std::string_view record) override;
     void message(MessageAction action, std::string_view text) override;
     void applicationData(int identifier, std::string_view record) override;
@@ -198,6 +202,7 @@ private:
     void writeSizeMode(int elementCode, SpecificationMode mode);
     void writeSizeAttribute(int elementCode, SpecificationMode mode, float value);
     void writeIntPoint(int x, int y);
+    void writeGdp(int identifier, const std::vector<std::string> &points, std::string_view record);
     void writeTextTail(TextFlag flag, std::string_view text);
     std::string formatVdcPoint(const RealVdcPoint &point) const;
     void startPointList(int elementClass, int elementCode, bool incremental);

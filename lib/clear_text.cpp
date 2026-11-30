@@ -987,6 +987,38 @@ void ClearTextMetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &
     writeRealPoints(4, Circ_C_Reversed, points, std::size(points), false, radius);
 }
 
+void ClearTextMetafileWriter::writeGdp(int identifier, const std::vector<std::string> &points, std::string_view record)
+{
+    startElement(4, Gen_D_Prim);
+    writeSignedInt(identifier);
+    for (const std::string &point : points)
+        writeString(point.c_str());
+    writeQuotedString(record);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::generalizedDrawingPrimitive(int identifier, const std::vector<Point<int>> &points,
+        std::string_view record)
+{
+    requireVdcType(VdcType::Integer);
+    std::vector<std::string> tokens;
+    tokens.reserve(points.size());
+    for (const Point<int> &point : points)
+        tokens.push_back(formatIntegerPoint(point));
+    writeGdp(identifier, tokens, record);
+}
+
+void ClearTextMetafileWriter::generalizedDrawingPrimitiveReal(int identifier, const std::vector<RealVdcPoint> &points,
+        std::string_view record)
+{
+    requireVdcType(VdcType::Real);
+    std::vector<std::string> tokens;
+    tokens.reserve(points.size());
+    for (const RealVdcPoint &point : points)
+        tokens.push_back(formatVdcPoint(point));
+    writeGdp(identifier, tokens, record);
+}
+
 void ClearTextMetafileWriter::escape(int identifier, std::string_view record)
 {
     startElement(6, C_Escape);

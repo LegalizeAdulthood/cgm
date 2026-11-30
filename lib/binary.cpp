@@ -1147,6 +1147,55 @@ void BinaryMetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &cen
     writeRealPoints(4, Circ_C_Reversed, points, std::size(points), radius);
 }
 
+void BinaryMetafileWriter::writeGdpHeader(int identifier, std::size_t count)
+{
+    const std::int64_t limit = signedIntegerLimit(m_intPrecision);
+    if (identifier < -limit || identifier >= limit || count >= static_cast<std::size_t>(limit))
+        throw std::out_of_range("GDP identifier or point count exceeds integer precision");
+    startElement(4, Gen_D_Prim);
+    writeSignedInt(identifier);
+    writeSignedInt(static_cast<int>(count));
+}
+
+void BinaryMetafileWriter::writeGdpRecord(std::string_view record)
+{
+    writeString(record);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::generalizedDrawingPrimitive(int identifier, const std::vector<Point<int>> &points,
+        std::string_view record)
+{
+    requireVdcType(VdcType::Integer);
+    for (const Point<int> &point : points)
+    {
+        validateIntegerVdc(point.x);
+        validateIntegerVdc(point.y);
+    }
+    writeGdpHeader(identifier, points.size());
+    for (const Point<int> &point : points)
+    {
+        writeVDCSignedInt(point.x);
+        writeVDCSignedInt(point.y);
+    }
+    writeGdpRecord(record);
+}
+
+void BinaryMetafileWriter::generalizedDrawingPrimitiveReal(int identifier, const std::vector<RealVdcPoint> &points,
+        std::string_view record)
+{
+    requireVdcType(VdcType::Real);
+    std::vector<Point<std::uint64_t>> encoded;
+    encoded.reserve(points.size());
+    for (const RealVdcPoint &point : points)
+        encoded.push_back(encodeVdcPoint(point));
+    writeGdpHeader(identifier, points.size());
+    for (const Point<std::uint64_t> &point : encoded)
+        writeEncodedVdcPoint(point);
+    writeGdpRecord(record);
+}
+
 void BinaryMetafileWriter::escape(int identifier, std::string_view record)
 {
     startElement(6, C_Escape);

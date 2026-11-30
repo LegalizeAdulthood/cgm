@@ -367,6 +367,10 @@ public:
     virtual void circularArcCenterReversed(Point<int> center, Point<int> startVector, Point<int> endVector, int radius);
     virtual void circularArcCenterReversedReal(const RealVdcPoint &center, const RealVdcPoint &startVector,
         const RealVdcPoint &endVector, const RealVdcCoordinate &radius);
+    virtual void generalizedDrawingPrimitive(int identifier, const std::vector<Point<int>> &points,
+        std::string_view record);
+    virtual void generalizedDrawingPrimitiveReal(int identifier, const std::vector<RealVdcPoint> &points,
+        std::string_view record);
     virtual void escape(int identifier, std::string_view record);
     virtual void message(MessageAction action, std::string_view text);
     virtual void applicationData(int identifier, std::string_view record);

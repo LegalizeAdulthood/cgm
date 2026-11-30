@@ -46,3 +46,56 @@ TEST_CASE("Messages encode their action flag before the text", "[records]")
     else
         CHECK(output.str() == (action ? "Message Action \"go\";\n" : "Message NoAction \"go\";\n"));
 }
+
+TEST_CASE("GDP writes its points before the opaque record", "[records]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool real = GENERATE(false, true);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(output, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+    if (real)
+        writer->vdcType(cgm::VdcType::Real);
+    if (binary)
+        writer->intPrecisionBinary(24);
+    output.str("");
+    const std::string bytes = "x\0y"s;
+
+    if (real)
+        writer->generalizedDrawingPrimitiveReal(-7, {{0.25, 0.5}}, bytes);
+    else
+        writer->generalizedDrawingPrimitive(-7, {{1, -2}, {3, 4}}, bytes);
+
+    if (binary)
+    {
+        CHECK(output.str() == (real
+            ? "\x41\x52\xff\xff\xf9\x00\x00\x01\x00\x00\x40\x00\x00\x00\x80\x00\x03" "x\0y"s
+            : "\x41\x52\xff\xff\xf9\x00\x00\x02\x00\x01\xff\xfe\x00\x03\x00\x04\x03" "x\0y"s));
+    }
+    else
+        CHECK(output.str() == (real ? "GDP -7 0.25,0.5 \"x\0y\";\n"s : "GDP -7 1,-2 3,4 \"x\0y\";\n"s));
+}
+
+TEST_CASE("GDP accepts an empty point list and record", "[records]")
+{
+    const bool binary = GENERATE(false, true);
+    std::ostringstream output;
+    const std::unique_ptr<cgm::MetafileWriter> writer =
+        cgm::create(output, binary ? cgm::Encoding::Binary : cgm::Encoding::ClearText);
+
+    writer->generalizedDrawingPrimitive(-1, {}, "");
+
+    CHECK(output.str() == (binary ? "\x41\x45\xff\xff\x00\x00\x00\x00"s : "GDP -1 \"\";\n"s));
+}
+
+TEST_CASE("Binary GDP rejects a point count outside the general integer precision", "[records]")
+{
+    WriterFixture<cgm::Encoding::Binary> fixture;
+    fixture.writer->intPrecisionBinary(8);
+    fixture.stream.str("");
+    const std::vector<cgm::Point<int>> points(128, {2, 3});
+
+    CHECK_THROWS_AS(fixture.writer->generalizedDrawingPrimitive(-1, points, ""), std::out_of_range);
+
+    CHECK(fixture.stream.str().empty());
+}

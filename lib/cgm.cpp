@@ -393,6 +393,18 @@ void MetafileWriter::circularArcCenterReversedReal(const RealVdcPoint &center, c
     throw std::logic_error("Reversed centre arcs are unsupported by this writer");
 }
 
+void MetafileWriter::generalizedDrawingPrimitive(int identifier, const std::vector<Point<int>> &points,
+        std::string_view record)
+{
+    throw std::logic_error("Generalized drawing primitives are unsupported by this writer");
+}
+
+void MetafileWriter::generalizedDrawingPrimitiveReal(int identifier, const std::vector<RealVdcPoint> &points,
+        std::string_view record)
+{
+    throw std::logic_error("Generalized drawing primitives are unsupported by this writer");
+}
+
 void MetafileWriter::escape(int identifier, std::string_view record)
 {
     throw std::logic_error("External records are unsupported by this writer");
