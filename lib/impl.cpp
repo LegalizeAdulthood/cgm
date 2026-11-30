@@ -553,6 +553,26 @@ std::string quotedSdrString(std::string_view value, char quote)
     return token;
 }
 
+bool validColorCalibration(const cgm::ColorCalibration &calibration, cgm::ColorModel model)
+{
+    const int selection = static_cast<int>(calibration.selection);
+    const bool permitted = (selection >= 1 && selection <= 2)
+        || (model == cgm::ColorModel::RGB && (selection == 3 || selection == 4))
+        || (model == cgm::ColorModel::CMYK && selection == 9)
+        || (model == cgm::ColorModel::RGBRelated && selection >= 5 && selection <= 8);
+    const auto &tables = calibration.lookupTables;
+    const std::size_t count = tables[0].size();
+    if (!permitted || tables[1].size() != count || tables[2].size() != count
+        || (!tables[0].empty() && model != cgm::ColorModel::RGB && model != cgm::ColorModel::RGBRelated)
+        || (!calibration.gridLocations.empty() && model != cgm::ColorModel::CMYK)
+        || calibration.gridLocations.size() != calibration.gridValues.size())
+        return false;
+    for (std::size_t i = 0; i < count; ++i)
+        if (tables[0][i][0] != tables[1][i][0] || tables[0][i][0] != tables[2][i][0])
+            return false;
+    return true;
+}
+
 bool colorExtentUsesComponents(cgm::ColorModel model)
 {
     return model == cgm::ColorModel::RGB || model == cgm::ColorModel::CMYK;
@@ -581,7 +601,7 @@ int scopeElementVersion(int elementClass, int id)
 {
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
-        || (elementClass == 1 && id == ColorModelId)
+        || (elementClass == 1 && (id == ColorModelId || id == ColorCalibrationId))
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
         || (elementClass == 5 && id >= TextScore && id <= InterpInterior)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))

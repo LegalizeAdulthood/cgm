@@ -66,6 +66,7 @@ public:
     void maximumColorIndex(int max) override;
     void maximumColorIndex(ColorIndex max) override;
     void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) override;
+    void colorCalibration(const ColorCalibration &calibration) override;
     void colorModel(ColorModel model) override;
     void colorValueExtent(const std::array<ColorScaleOffset, 3> &components) override;
     void colorValueExtent(DirectColor minimum, DirectColor maximum) override;

@@ -254,6 +254,11 @@ void MetafileWriter::maximumColorIndex(ColorIndex max)
     throw std::logic_error("Typed colour operands are unsupported by this writer");
 }
 
+void MetafileWriter::colorCalibration(const ColorCalibration &calibration)
+{
+    throw std::logic_error("Colour calibration is not supported");
+}
+
 void MetafileWriter::colorModel(ColorModel model)
 {
     throw std::logic_error("Colour model is not supported");

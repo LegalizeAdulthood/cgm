@@ -708,6 +708,54 @@ void ClearTextMetafileWriter::colorValueExtent(int redMin, int redMax, int green
         {checkedColorValue(redMax), checkedColorValue(greenMax), checkedColorValue(blueMax)});
 }
 
+void ClearTextMetafileWriter::colorCalibration(const ColorCalibration &calibration)
+{
+    if (!validColorCalibration(calibration, m_colorModel))
+        throw std::invalid_argument("Calibration operands do not match the colour model");
+    const std::size_t countLimit = static_cast<std::size_t>(std::numeric_limits<int>::max());
+    if (calibration.lookupTables[0].size() > countLimit || calibration.gridLocations.size() > countLimit)
+        throw std::out_of_range("Calibration count exceeds integer precision");
+    const std::uint32_t componentLimit = m_colorComponentLimit;
+    for (const auto &table : calibration.lookupTables)
+        for (const std::array<std::uint32_t, 2> &entry : table)
+            if (entry[0] > componentLimit || entry[1] > componentLimit)
+                throw std::out_of_range("Calibration component exceeds colour precision");
+    for (const DirectColor &location : calibration.gridLocations)
+        validateDirectColor(location, componentLimit);
+
+    std::vector<std::string> prefix;
+    std::vector<std::string> grid;
+    const auto encode = [](const RealOperand &value) -> std::string {
+        const double *number = std::get_if<double>(&value);
+        return number ? formatReal(*number) : " " + formatFixedPoint(std::get<FixedPointReal>(value));
+    };
+    for (const RealOperand &value : calibration.referenceWhite)
+        prefix.push_back(encode(value));
+    for (const RealOperand &value : calibration.matrix1)
+        prefix.push_back(encode(value));
+    for (const RealOperand &value : calibration.matrix2)
+        prefix.push_back(encode(value));
+    for (const std::array<RealOperand, 3> &point : calibration.gridValues)
+        for (const RealOperand &value : point)
+            grid.push_back(encode(value));
+
+    startElement(1, ColorCalibrationId);
+    writeSignedInt(static_cast<int>(calibration.selection));
+    for (const std::string & value : prefix)
+        writeString(value);
+    writeSignedInt(static_cast<int>(calibration.lookupTables[0].size()));
+    for (const auto &table : calibration.lookupTables)
+        for (const std::array<std::uint32_t, 2> &entry : table)
+            for (std::uint32_t value : entry)
+                writeUnsignedColorValue(value);
+    writeSignedInt(static_cast<int>(calibration.gridLocations.size()));
+    for (const DirectColor &value : calibration.gridLocations)
+        writeDirectColor(value);
+    for (const std::string & value : grid)
+        writeString(value);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::colorModel(ColorModel model)
 {
     validateColorModel(model);

@@ -365,6 +365,23 @@ struct StructuredDataRecord
     std::vector<SdrMember> members;
 };
 
+enum class ColorCalibrationSelection
+{
+    Unspecified = 1, ReferenceWhite, WhiteAndMatrix1, WhiteMatrix1AndLookup,
+    WhiteMatricesAndLookup, WhiteAndMatrices, LookupAndMatrix2, Matrix2, WhiteAndGrid
+};
+
+struct ColorCalibration
+{
+    ColorCalibrationSelection selection = ColorCalibrationSelection::Unspecified;
+    std::array<RealOperand, 3> referenceWhite{};
+    std::array<RealOperand, 9> matrix1{};
+    std::array<RealOperand, 9> matrix2{};
+    std::array<std::vector<std::array<std::uint32_t, 2>>, 3> lookupTables;
+    std::vector<DirectColor> gridLocations;
+    std::vector<std::array<RealOperand, 3>> gridValues;
+};
+
 class MetafileWriter
 {
 public:
@@ -427,6 +444,7 @@ public:
     virtual void maximumColorIndex(int max) = 0;
     virtual void maximumColorIndex(ColorIndex max);
     virtual void colorValueExtent(int redMin, int redMax, int greenMin, int greenMax, int blueMin, int blueMax) = 0;
+    virtual void colorCalibration(const ColorCalibration &calibration);
     virtual void colorModel(ColorModel model);
     virtual void colorValueExtent(const std::array<ColorScaleOffset, 3> &components);
     virtual void colorValueExtent(DirectColor minimum, DirectColor maximum);

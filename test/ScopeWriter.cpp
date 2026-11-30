@@ -542,3 +542,35 @@ TEST_CASE("A CMYK direct colour requires its black component", "[scopes]")
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Reference white calibration has both zero-count lists in wire order", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    cgm::ColorCalibration calibration;
+    calibration.selection = cgm::ColorCalibrationSelection::ReferenceWhite;
+    calibration.referenceWhite[0] = 1.0;
+    out.stream.str("");
+
+    out.writer->colorCalibration(calibration);
+
+    std::string clearExpected = "ColrCalib 2 1";
+    for (int i = 0; i < 22; ++i)
+        clearExpected += " 0";
+    clearExpected += ";\n";
+    CHECK(out.stream.str() == (binary ? "\x12\x9f\x00\x5a\x00\x02\x00\x01\x00\x00"s
+        + std::string(84, '\0') : clearExpected));
+}
+
+TEST_CASE("Calibration rejects a selection incompatible with the colour model", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    cgm::ColorCalibration calibration;
+    calibration.selection = cgm::ColorCalibrationSelection::WhiteAndGrid;
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->colorCalibration(calibration), std::invalid_argument);
+
+    CHECK(out.stream.str() == prefix);
+}
