@@ -149,6 +149,8 @@ struct FixedPointReal
     std::uint32_t fraction;
 };
 
+using BundleSize = std::variant<int, double, FixedPointReal>;
+
 // A binary real operand supplied with full double precision.
 struct FloatingPointReal
 {
@@ -326,6 +328,9 @@ public:
     virtual void characterSetIndex(int index);
     virtual void alternateCharacterSetIndex(int index);
     virtual void characterCodingAnnouncer(CharCodeAnnouncer value) = 0;
+    virtual void lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color);
+    virtual void markerRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color);
+    virtual void edgeRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color);
     virtual void deviceViewport(Point<int> first, Point<int> second);
     virtual void deviceViewportReal(const RealViewportPoint &first, const RealViewportPoint &second);
     virtual void deviceViewportSpecificationMode(DeviceViewportMode mode, double scaleFactor);

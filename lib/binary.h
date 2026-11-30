@@ -43,6 +43,9 @@ public:
     void characterSetIndex(int index) override;
     void alternateCharacterSetIndex(int index) override;
     void characterCodingAnnouncer(CharCodeAnnouncer value) override;
+    void lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;
+    void markerRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;
+    void edgeRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;
     void deviceViewport(Point<int> first, Point<int> second) override;
     void deviceViewportReal(const RealViewportPoint &first, const RealViewportPoint &second) override;
     void deviceViewportSpecificationMode(DeviceViewportMode mode, double scaleFactor) override;
@@ -183,6 +186,9 @@ private:
     void writeCellRuns(const EncodedCellOrigins &origins, const ColorRunGrid &grid);
     void writeIndexAttribute(int elementCode, int value);
     void writeBundleIndex(int elementCode, int index);
+    void writeBundleRepresentation(int elementCode, SpecificationMode mode, int bundleIndex, int type,
+        const BundleSize &size, const ColorValue &color);
+    void writeColorOperand(const ColorValue &color);
     void writeColorAttribute(int elementCode, const ColorValue &color);
     void writeDirectColor(DirectColor color);
     enum class Flush
@@ -209,6 +215,9 @@ private:
     void writeRealAttribute(int elementCode, std::uint64_t bits);
     void writeAttribute(int elementCode, std::uint64_t bits, int width);
     void writeSizeMode(int elementCode, SpecificationMode mode);
+    struct EncodedSize { std::uint64_t bits; int width; };
+    EncodedSize encodeSize(SpecificationMode mode, double value) const;
+    EncodedSize encodeSize(SpecificationMode mode, FixedPointReal value) const;
     void writeSizeAttribute(int elementCode, SpecificationMode mode, double value);
     void writeSizeAttribute(int elementCode, SpecificationMode mode, FixedPointReal value);
     void writeRealTextAlignment(

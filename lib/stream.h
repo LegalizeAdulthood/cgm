@@ -27,7 +27,7 @@ protected:
     void resetPictureModes();
     static std::uint32_t checkedColorValue(int value);
     void validateColorMode(const ColorValue &value) const;
-    void validateRasterColor(const ColorValue &color, std::uint32_t limit) const;
+    void validateColorOperand(const ColorValue &color, std::uint32_t limit) const;
     void validateColorIndex(ColorIndex index, std::uint32_t precisionLimit) const;
     void validateColorTable(ColorIndex startIndex, std::size_t count, std::uint32_t precisionLimit) const;
     static void validateDirectColor(DirectColor color, std::uint32_t precisionLimit);

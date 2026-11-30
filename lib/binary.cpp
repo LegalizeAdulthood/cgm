@@ -277,49 +277,43 @@ void BinaryMetafileWriter::writeRealAttribute(int elementCode, std::uint64_t bit
     writeAttribute(elementCode, bits, m_realWidth);
 }
 
-void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, double value)
+BinaryMetafileWriter::EncodedSize BinaryMetafileWriter::encodeSize(SpecificationMode mode, double value) const
 {
     if (value < 0)
         throw std::out_of_range("Size must be nonnegative");
     if (mode != SpecificationMode::Absolute)
-    {
-        writeRealAttribute(elementCode, encodeReal(value));
-        return;
-    }
+        return {encodeReal(value), m_realWidth};
     if (m_vdcType == VdcType::Real)
-    {
-        writeAttribute(elementCode, encodeVdcReal(value), m_vdcPrecision.realWidth);
-        return;
-    }
+        return {encodeVdcReal(value), m_vdcPrecision.realWidth};
 
     const int coordinate = integerVdcSize(value);
-    const std::int64_t limit = signedIntegerLimit(m_vdcPrecision.integerWidth);
-    if (coordinate < -limit || coordinate >= limit)
-    {
-        throw std::out_of_range("Absolute size exceeds binary VDC precision");
-    }
-    writeAttribute(elementCode, static_cast<std::uint64_t>(coordinate), m_vdcPrecision.integerWidth);
+    validateIntegerVdc(coordinate);
+    return {static_cast<std::uint64_t>(coordinate), m_vdcPrecision.integerWidth};
 }
 
-void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, FixedPointReal value)
+BinaryMetafileWriter::EncodedSize BinaryMetafileWriter::encodeSize(SpecificationMode mode, FixedPointReal value) const
 {
     if (value.whole < 0)
         throw std::out_of_range("Size must be nonnegative");
     if (mode != SpecificationMode::Absolute)
-    {
-        writeRealAttribute(elementCode, encodeFixedPoint(value));
-        return;
-    }
+        return {encodeFixedPoint(value), m_realWidth};
     if (m_vdcType == VdcType::Real)
-    {
-        writeAttribute(elementCode, encodeVdcReal(value), m_vdcPrecision.realWidth);
-        return;
-    }
+        return {encodeVdcReal(value), m_vdcPrecision.realWidth};
     if (value.fraction != 0)
-    {
         throw std::out_of_range("Absolute size requires an integer VDC operand");
-    }
-    writeSizeAttribute(elementCode, mode, static_cast<double>(value.whole));
+    return encodeSize(mode, static_cast<double>(value.whole));
+}
+
+void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, double value)
+{
+    const EncodedSize encoded = encodeSize(mode, value);
+    writeAttribute(elementCode, encoded.bits, encoded.width);
+}
+
+void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, FixedPointReal value)
+{
+    const EncodedSize encoded = encodeSize(mode, value);
+    writeAttribute(elementCode, encoded.bits, encoded.width);
 }
 
 void BinaryMetafileWriter::writeAttribute(int elementCode, std::uint64_t bits, int width)
@@ -729,6 +723,21 @@ void BinaryMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
 
     flushElement(Flush::Final);
     flushBuffer();
+}
+
+void BinaryMetafileWriter::lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
+{
+    writeBundleRepresentation(LRep, m_modes.lineWidth, bundleIndex, type, size, color);
+}
+
+void BinaryMetafileWriter::markerRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
+{
+    writeBundleRepresentation(MRep, m_modes.markerSize, bundleIndex, type, size, color);
+}
+
+void BinaryMetafileWriter::edgeRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
+{
+    writeBundleRepresentation(ERep, m_modes.edgeWidth, bundleIndex, type, size, color);
 }
 
 void BinaryMetafileWriter::deviceViewport(Point<int> first, Point<int> second)
@@ -1446,7 +1455,7 @@ int BinaryMetafileWriter::validatePackedRaster(const ColorGrid &grid) const
     if (gridCellCount(grid.columns, grid.rows) != grid.cells.size())
         throw std::invalid_argument("Invalid raster dimensions or data");
     for (const ColorValue &color : grid.cells)
-        validateRasterColor(color, rasterLimit(width));
+        validateColorOperand(color, rasterLimit(width));
     return width;
 }
 
@@ -1492,7 +1501,7 @@ void BinaryMetafileWriter::writeCellRuns(const EncodedCellOrigins &origins, cons
             if (run.count <= 0 || run.count > remaining)
                 throw std::invalid_argument("Invalid cell run count");
             remaining -= run.count;
-            validateRasterColor(run.color, rasterLimit(width));
+            validateColorOperand(run.color, rasterLimit(width));
         }
         if (remaining != 0)
             throw std::invalid_argument("Cell runs do not fill their row");
@@ -1579,22 +1588,38 @@ void BinaryMetafileWriter::edgeWidth(FloatingPointReal value)
     writeSizeAttribute(EdWidth, m_modes.edgeWidth, value.value);
 }
 
+void BinaryMetafileWriter::writeColorOperand(const ColorValue &color)
+{
+    if (const ColorIndex *index = std::get_if<ColorIndex>(&color))
+        writeColorIndex(index->value);
+    else
+        writeDirectColor(std::get<DirectColor>(color));
+}
+
 void BinaryMetafileWriter::writeColorAttribute(int elementCode, const ColorValue &color)
 {
-    validateColorMode(color);
-    if (const ColorIndex *index = std::get_if<ColorIndex>(&color))
-    {
-        validateColorIndex(*index, colorIndexLimit());
-        startElement(5, elementCode);
-        writeColorIndex(index->value);
-    }
-    else
-    {
-        const DirectColor direct = std::get<DirectColor>(color);
-        validateDirectColor(direct, colorComponentLimit());
-        startElement(5, elementCode);
-        writeDirectColor(direct);
-    }
+    validateColorOperand(color, std::holds_alternative<ColorIndex>(color) ? colorIndexLimit() : colorComponentLimit());
+    startElement(5, elementCode);
+    writeColorOperand(color);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::writeBundleRepresentation(int elementCode, SpecificationMode mode, int bundleIndex,
+    int type, const BundleSize &size, const ColorValue &color)
+{
+    if (bundleIndex <= 0 || type == 0)
+        throw std::invalid_argument("A bundle index must be positive and its type must be nonzero");
+    validateColorOperand(color, std::holds_alternative<ColorIndex>(color) ? colorIndexLimit() : colorComponentLimit());
+    const std::int64_t indexLimit = signedIntegerLimit(m_indexPrecision);
+    if (bundleIndex >= indexLimit || type < -indexLimit || type >= indexLimit)
+        throw std::out_of_range("Bundle index or type exceeds index precision");
+    const EncodedSize encoded = std::visit([this, mode](auto value) { return encodeSize(mode, value); }, size);
+    startElement(2, elementCode);
+    writeSignedIndex(bundleIndex);
+    writeSignedIndex(type);
+    writeUnsignedInt(encoded.bits, encoded.width);
+    writeColorOperand(color);
     flushElement(Flush::Final);
     flushBuffer();
 }

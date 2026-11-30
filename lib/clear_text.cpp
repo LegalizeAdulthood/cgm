@@ -534,6 +534,21 @@ void ClearTextMetafileWriter::characterCodingAnnouncer(CharCodeAnnouncer value)
     flushElement();
 }
 
+void ClearTextMetafileWriter::lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
+{
+    writeBundleRepresentation(LRep, m_modes.lineWidth, bundleIndex, type, size, color);
+}
+
+void ClearTextMetafileWriter::markerRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
+{
+    writeBundleRepresentation(MRep, m_modes.markerSize, bundleIndex, type, size, color);
+}
+
+void ClearTextMetafileWriter::edgeRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color)
+{
+    writeBundleRepresentation(ERep, m_modes.edgeWidth, bundleIndex, type, size, color);
+}
+
 void ClearTextMetafileWriter::deviceViewport(Point<int> first, Point<int> second)
 {
     requireViewportReal(false);
@@ -1201,7 +1216,7 @@ void ClearTextMetafileWriter::validateRasterGrid(const ColorGrid &grid) const
     if (gridCellCount(grid.columns, grid.rows) != grid.cells.size())
         throw std::invalid_argument("Invalid raster dimensions or data");
     for (const ColorValue &color : grid.cells)
-        validateRasterColor(color, rasterColorLimit(grid.localPrecision));
+        validateColorOperand(color, rasterColorLimit(grid.localPrecision));
 }
 
 void ClearTextMetafileWriter::validateRasterRows(const ColorRowGrid &grid) const
@@ -1213,7 +1228,7 @@ void ClearTextMetafileWriter::validateRasterRows(const ColorRowGrid &grid) const
         if (row.empty() || row.size() > static_cast<std::size_t>(grid.columns))
             throw std::invalid_argument("Invalid grouped cell row length");
         for (const ColorValue &color : row)
-            validateRasterColor(color, rasterColorLimit(grid.localPrecision));
+            validateColorOperand(color, rasterColorLimit(grid.localPrecision));
     }
 }
 
@@ -1355,22 +1370,59 @@ void ClearTextMetafileWriter::writeDirectColor(DirectColor color)
     writeUnsignedColorValue(color.blue);
 }
 
+void ClearTextMetafileWriter::writeColorOperand(const ColorValue &color)
+{
+    if (const ColorIndex *index = std::get_if<ColorIndex>(&color))
+        writeUnsignedColorValue(index->value);
+    else
+        writeDirectColor(std::get<DirectColor>(color));
+}
+
 void ClearTextMetafileWriter::writeColorAttribute(int elementCode, const ColorValue &color)
 {
-    validateColorMode(color);
-    if (const ColorIndex *index = std::get_if<ColorIndex>(&color))
-    {
-        validateColorIndex(*index, m_colorIndexLimit);
-        startElement(5, elementCode);
-        writeUnsignedColorValue(index->value);
-    }
-    else
-    {
-        const DirectColor direct = std::get<DirectColor>(color);
-        validateDirectColor(direct, m_colorComponentLimit);
-        startElement(5, elementCode);
-        writeDirectColor(direct);
-    }
+    validateColorOperand(color, std::holds_alternative<ColorIndex>(color) ? m_colorIndexLimit : m_colorComponentLimit);
+    startElement(5, elementCode);
+    writeColorOperand(color);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::writeBundleRepresentation(int elementCode, SpecificationMode mode, int bundleIndex,
+    int type, const BundleSize &size, const ColorValue &color)
+{
+    if (bundleIndex <= 0 || type == 0)
+        throw std::invalid_argument("A bundle index must be positive and its type must be nonzero");
+    validateColorOperand(color, std::holds_alternative<ColorIndex>(color) ? m_colorIndexLimit : m_colorComponentLimit);
+    const bool absolute = mode == SpecificationMode::Absolute;
+    const std::string sizeToken = std::visit([this, absolute](auto value) -> std::string {
+        using Value = decltype(value);
+        if constexpr (std::is_same_v<Value, FixedPointReal>)
+        {
+            if (value.whole < 0)
+                throw std::out_of_range("Size must be nonnegative");
+            if (absolute && m_vdcType == VdcType::Integer && value.fraction != 0)
+                throw std::out_of_range("Absolute size requires an integer VDC operand");
+            return " " + (absolute && m_vdcType == VdcType::Real
+                ? formatVdcCoordinate(value) : formatFixedPoint(value));
+        }
+        else
+        {
+            if (value < 0)
+                throw std::out_of_range("Size must be nonnegative");
+            if (absolute && m_vdcType == VdcType::Integer)
+                return " " + std::to_string(integerVdcSize(value));
+            if (absolute)
+                return " " + formatVdcCoordinate(static_cast<double>(value));
+            if constexpr (std::is_same_v<Value, int>)
+                return " " + std::to_string(value);
+            else
+                return formatReal(value);
+        }
+    }, size);
+    startElement(2, elementCode);
+    writeSignedInt(bundleIndex);
+    writeSignedInt(type);
+    writeString(sizeToken.c_str());
+    writeColorOperand(color);
     flushElement();
 }
 

@@ -54,7 +54,7 @@ void MetafileStreamWriter::validateColorMode(const ColorValue &value) const
         throw std::invalid_argument("Colour operand conflicts with the selection mode");
 }
 
-void MetafileStreamWriter::validateRasterColor(const ColorValue &color, std::uint32_t limit) const
+void MetafileStreamWriter::validateColorOperand(const ColorValue &color, std::uint32_t limit) const
 {
     validateColorMode(color);
     if (const ColorIndex *index = std::get_if<ColorIndex>(&color))

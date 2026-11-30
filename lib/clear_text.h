@@ -44,6 +44,9 @@ public:
     void characterSetIndex(int index) override;
     void alternateCharacterSetIndex(int index) override;
     void characterCodingAnnouncer(CharCodeAnnouncer value) override;
+    void lineRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;
+    void markerRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;
+    void edgeRepresentation(int bundleIndex, int type, const BundleSize &size, const ColorValue &color) override;
     void deviceViewport(Point<int> first, Point<int> second) override;
     void deviceViewportReal(const RealViewportPoint &first, const RealViewportPoint &second) override;
     void deviceViewportSpecificationMode(DeviceViewportMode mode, double scaleFactor) override;
@@ -183,6 +186,9 @@ private:
     void writeGroupedCellArray(const CellOriginTokens &origins, const ColorRowGrid &grid);
     void writeIndexAttribute(int elementCode, int value);
     void writeBundleIndex(int elementCode, int index);
+    void writeBundleRepresentation(int elementCode, SpecificationMode mode, int bundleIndex, int type,
+        const BundleSize &size, const ColorValue &color);
+    void writeColorOperand(const ColorValue &color);
     void writeColorAttribute(int elementCode, const ColorValue &color);
     void writeDirectColor(DirectColor color);
     std::uint32_t m_colorComponentLimit = 255;
