@@ -175,6 +175,9 @@ public:
     void edgeTypeInitialOffset(const RealOperand &value) override;
     void mitreLimit(const RealOperand &value) override;
     void lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength, const std::vector<int> &dashes) override;
+    void hatchStyleDefinition(int index, HatchStyle style, const std::array<BundleSize, 4> &directions,
+        const BundleSize &dutyCycle, const std::vector<int> &gaps, const std::vector<int> &lineTypes) override;
+    void geometricPatternDefinition(int index, int segment, const VdcPoint &first, const VdcPoint &second) override;
     void lineWidth(float value) override;
     void edgeWidth(float value) override;
     void lineColor(int value) override;
@@ -268,6 +271,7 @@ private:
     void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
     std::string formatSizeOperand(SpecificationMode mode, const BundleSize &size, bool allowNegative = false) const;
+    std::string formatVdcOperandPoint(const VdcPoint &point) const;
     void writeClippingMode(int elementCode, ClippingMode mode);
     void writeName(int name);
     void writeIntPoint(int x, int y);

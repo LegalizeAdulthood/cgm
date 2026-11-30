@@ -183,6 +183,17 @@ void MetafileWriter::interpolatedInterior(InterpolationStyle style, const std::v
     throw std::logic_error("Interpolated interior is not supported");
 }
 
+void MetafileWriter::hatchStyleDefinition(int index, HatchStyle style, const std::array<BundleSize, 4> &directions,
+    const BundleSize &dutyCycle, const std::vector<int> &gaps, const std::vector<int> &lineTypes)
+{
+    throw std::logic_error("Pattern descriptor is not supported");
+}
+
+void MetafileWriter::geometricPatternDefinition(int index, int segment, const VdcPoint &first, const VdcPoint &second)
+{
+    throw std::logic_error("Pattern descriptor is not supported");
+}
+
 void MetafileWriter::edgeWidth(float value)
 {
     throw std::logic_error("Edge width is unsupported by this writer");

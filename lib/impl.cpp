@@ -271,7 +271,7 @@ int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entr
 bool isMetafileDefaultElement(int elementClass, int elementId)
 {
     // These picture descriptors, controls and attributes have metafile defaults.
-    return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId) || elementId == InteriorModeId || elementId == LineEdgeTypeDef))
+    return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId) || (elementId >= InteriorModeId && elementId <= GeoPatternDef)))
         || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == ProtRegion || elementId == GenTextMode || elementId == MitreLimitId || elementId == TranspCellColor))
         || (elementClass == 5 && ((elementId >= LBIndex && elementId <= PickId) || isAdvancedStrokeAttribute(elementId) || elementId == InterpInterior))
         || (elementClass == 6 && elementId == C_Escape)
@@ -516,6 +516,30 @@ bool validInterpolationStages(cgm::InterpolationStyle style, const std::vector<c
     return !stages.empty();
 }
 
+bool distinctVdcPoints(const cgm::VdcPoint &first, const cgm::VdcPoint &second)
+{
+    if (first.index() != second.index())
+        return false;
+    if (const cgm::Point<std::int64_t> *point = std::get_if<cgm::Point<std::int64_t>>(&first))
+    {
+        const cgm::Point<std::int64_t> &other = std::get<cgm::Point<std::int64_t>>(second);
+        return point->x != other.x || point->y != other.y;
+    }
+    const cgm::RealVdcPoint &a = std::get<cgm::RealVdcPoint>(first);
+    const cgm::RealVdcPoint &b = std::get<cgm::RealVdcPoint>(second);
+    return realValue(a.x) != realValue(b.x) || realValue(a.y) != realValue(b.y);
+}
+
+void validateHatchDefinition(int index, cgm::HatchStyle style, const std::vector<int> &gaps,
+    const std::vector<int> &lineTypes)
+{
+    if (index >= 0 || (style != cgm::HatchStyle::Parallel && style != cgm::HatchStyle::Crosshatch)
+        || gaps.empty() || gaps.size() != lineTypes.size()
+        || std::any_of(gaps.begin(), gaps.end(), [](int gap) { return gap <= 0; })
+        || std::any_of(lineTypes.begin(), lineTypes.end(), [](int type) { return type == 0; }))
+        throw std::invalid_argument("Invalid hatch style definition");
+}
+
 bool isAdvancedStrokeAttribute(int id)
 {
     return (id >= LCap && id <= LTypeOffset) || (id >= ECap && id <= ETypeOffset);
@@ -534,7 +558,7 @@ int scopeElementVersion(int elementClass, int id)
 {
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
-        || (elementClass == 2 && (id == InteriorModeId || id == LineEdgeTypeDef))
+        || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
         || (elementClass == 5 && id == InterpInterior)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;

@@ -432,3 +432,32 @@ TEST_CASE("Interpolated interiors require the style-dependent colour count", "[s
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Hatch style definitions write two counted parallel lists", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.writer->beginPicture("p");
+    out.stream.str("");
+
+    out.writer->hatchStyleDefinition(-1, cgm::HatchStyle::Crosshatch, {1, 0, 0, -1}, 6, {2, 3}, {1, 2});
+
+    CHECK(out.stream.str() == (binary ? "\x22\x58\xff\xff\x00\x01\x00\x01\x00\x00\x00\x00\xff\xff"
+        "\x00\x06\x00\x02\x00\x02\x00\x03\x00\x01\x00\x02"s
+        : "HatchStyleDef -1 CrossHatch 1 0 0 -1 6 2 2 3 1 2;\n"));
+}
+
+TEST_CASE("Geometric patterns encode a previously defined segment name and extent", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.writer->beginSegment(-2);
+    out.writer->endSegment();
+    out.writer->beginPicture("p");
+    out.stream.str("");
+
+    out.writer->geometricPatternDefinition(7, -2, cgm::Point<std::int64_t>{0, 0}, cgm::Point<std::int64_t>{10, 11});
+
+    CHECK(out.stream.str() == (binary ? "\x22\x6c\x00\x07\xff\xfe\x00\x00\x00\x00\x00\x0a\x00\x0b"s
+        : "GeoPatDef 7 -2 0 0 10 11;\n"));
+}

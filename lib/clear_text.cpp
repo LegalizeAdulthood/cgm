@@ -246,6 +246,18 @@ void ClearTextMetafileWriter::writeName(int name)
     writeSignedInt(name);
 }
 
+std::string ClearTextMetafileWriter::formatVdcOperandPoint(const VdcPoint &point) const
+{
+    if (const Point<std::int64_t> *integer = std::get_if<Point<std::int64_t>>(&point))
+    {
+        requireVdcType(VdcType::Integer);
+        return " " + std::to_string(integer->x) + " " + std::to_string(integer->y);
+    }
+    requireVdcType(VdcType::Real);
+    const RealVdcPoint &real = std::get<RealVdcPoint>(point);
+    return " " + formatVdcCoordinate(real.x) + " " + formatVdcCoordinate(real.y);
+}
+
 void ClearTextMetafileWriter::writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
     std::optional<bool> applySegmentTransform)
 {
@@ -258,18 +270,7 @@ void ClearTextMetafileWriter::writeSegmentMatrix(int elementCode, int name, cons
         else
             linear[i] = " " + formatFixedPoint(std::get<FixedPointReal>(value));
     }
-    std::string translation;
-    if (const auto *point = std::get_if<Point<std::int64_t>>(&transform.translation))
-    {
-        requireVdcType(VdcType::Integer);
-        translation = " " + std::to_string(point->x) + " " + std::to_string(point->y);
-    }
-    else
-    {
-        requireVdcType(VdcType::Real);
-        const RealVdcPoint &realPoint = std::get<RealVdcPoint>(transform.translation);
-        translation = " " + formatVdcCoordinate(realPoint.x) + " " + formatVdcCoordinate(realPoint.y);
-    }
+    const std::string translation = formatVdcOperandPoint(transform.translation);
     startElement(8, elementCode);
     writeName(name);
     for (const std::string &value : linear)
@@ -1831,6 +1832,48 @@ std::string ClearTextMetafileWriter::formatSizeOperand(SpecificationMode mode, c
                 return formatReal(value);
         }
     }, size);
+}
+
+void ClearTextMetafileWriter::hatchStyleDefinition(int index, HatchStyle style, const std::array<BundleSize, 4> &directions,
+    const BundleSize &dutyCycle, const std::vector<int> &gaps, const std::vector<int> &lineTypes)
+{
+    validateHatchDefinition(index, style, gaps, lineTypes);
+    if (gaps.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        throw std::out_of_range("Too many hatch lines");
+    std::vector<std::string> encoded;
+    for (const BundleSize &value : directions)
+        encoded.push_back(formatSizeOperand(m_modes.interior, value, true));
+    const std::string cycle = formatSizeOperand(m_modes.interior, dutyCycle);
+
+    startElement(2, HatchStyleDef);
+    writeSignedInt(index);
+    writeString(style == HatchStyle::Parallel ? " Parallel" : " CrossHatch");
+    for (const std::string &value : encoded)
+        writeString(value);
+    writeString(cycle);
+    writeSignedInt(static_cast<int>(gaps.size()));
+    for (int gap : gaps)
+        writeSignedInt(gap);
+    for (int type : lineTypes)
+        writeSignedInt(type);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::geometricPatternDefinition(int index, int segment, const VdcPoint &first, const VdcPoint &second)
+{
+    if (index <= 0 || !distinctVdcPoints(first, second))
+        throw std::invalid_argument("A geometric pattern requires a positive index and distinct corners");
+    if (!m_segments.contains(segment) || m_segments.active == segment)
+        throw std::logic_error("Geometric pattern refers to an undefined segment");
+    const std::string firstPoint = formatVdcOperandPoint(first);
+    const std::string secondPoint = formatVdcOperandPoint(second);
+
+    startElement(2, GeoPatternDef);
+    writeSignedInt(index);
+    writeName(segment);
+    writeString(firstPoint);
+    writeString(secondPoint);
+    flushElement();
 }
 
 void ClearTextMetafileWriter::lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength,

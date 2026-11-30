@@ -79,7 +79,7 @@ enum cgm_class_1 {
 
 enum cgm_class_2 {
     ScalMode = 1, ColSelMode, LWidSpecMode, MarkSizSpecMode, EdWidSpecMode, 
-    vdcExtent, BackCol, DevVP, DevVPMode, DevVPMap, LRep, MRep, TRep, FRep, ERep, InteriorModeId, LineEdgeTypeDef };
+    vdcExtent, BackCol, DevVP, DevVPMode, DevVPMap, LRep, MRep, TRep, FRep, ERep, InteriorModeId, LineEdgeTypeDef, HatchStyleDef, GeoPatternDef };
 
 
 /* class 3, control elements */
@@ -216,6 +216,9 @@ bool validInterpolationGeometry(const std::vector<std::variant<Operands...>> &ge
     return (nextX != 0 || nextY != 0) && (nextX != x || nextY != y);
 }
 
+bool distinctVdcPoints(const cgm::VdcPoint &first, const cgm::VdcPoint &second);
+void validateHatchDefinition(int index, cgm::HatchStyle style, const std::vector<int> &gaps,
+    const std::vector<int> &lineTypes);
 bool isAdvancedStrokeAttribute(int id);
 bool validStrokeReal(int id, const cgm::RealOperand &value);
 int scopeElementVersion(int elementClass, int id);

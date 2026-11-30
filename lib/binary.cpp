@@ -426,6 +426,20 @@ void BinaryMetafileWriter::writeName(int name)
     writeSignedIntPrecision(name, m_namePrecision);
 }
 
+Point<std::uint64_t> BinaryMetafileWriter::encodeVdcOperandPoint(const VdcPoint &point) const
+{
+    if (const Point<std::int64_t> *integer = std::get_if<Point<std::int64_t>>(&point))
+    {
+        requireVdcType(VdcType::Integer);
+        const std::int64_t limit = signedIntegerLimit(m_vdcPrecision.integerWidth);
+        if (integer->x < -limit || integer->x >= limit || integer->y < -limit || integer->y >= limit)
+            throw std::out_of_range("Point exceeds VDC integer precision");
+        return {static_cast<std::uint64_t>(integer->x), static_cast<std::uint64_t>(integer->y)};
+    }
+    requireVdcType(VdcType::Real);
+    return encodeVdcPoint(std::get<RealVdcPoint>(point));
+}
+
 void BinaryMetafileWriter::writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
     std::optional<bool> applySegmentTransform)
 {
@@ -438,23 +452,8 @@ void BinaryMetafileWriter::writeSegmentMatrix(int elementCode, int name, const S
         else
             linear[i] = encodeFixedPoint(std::get<FixedPointReal>(value));
     }
-    Point<std::uint64_t> translation;
-    int width;
-    if (const auto *point = std::get_if<Point<std::int64_t>>(&transform.translation))
-    {
-        requireVdcType(VdcType::Integer);
-        width = m_vdcPrecision.integerWidth;
-        const std::int64_t limit = signedIntegerLimit(width);
-        if (point->x < -limit || point->x >= limit || point->y < -limit || point->y >= limit)
-            throw std::out_of_range("Segment translation exceeds VDC integer precision");
-        translation = {static_cast<std::uint64_t>(point->x), static_cast<std::uint64_t>(point->y)};
-    }
-    else
-    {
-        requireVdcType(VdcType::Real);
-        width = m_vdcPrecision.realWidth;
-        translation = encodeVdcPoint(std::get<RealVdcPoint>(transform.translation));
-    }
+    const Point<std::uint64_t> translation = encodeVdcOperandPoint(transform.translation);
+    const int width = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
     startElement(8, elementCode);
     writeName(name);
     for (std::uint64_t value : linear)
@@ -2051,6 +2050,59 @@ void BinaryMetafileWriter::writeColorAttribute(int elementCode, const ColorValue
     validateColorOperand(color, std::holds_alternative<ColorIndex>(color) ? colorIndexLimit() : colorComponentLimit());
     startElement(5, elementCode);
     writeColorOperand(color);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::hatchStyleDefinition(int index, HatchStyle style, const std::array<BundleSize, 4> &directions,
+    const BundleSize &dutyCycle, const std::vector<int> &gaps, const std::vector<int> &lineTypes)
+{
+    validateHatchDefinition(index, style, gaps, lineTypes);
+    const std::int64_t integerLimit = signedIntegerLimit(m_intPrecision);
+    const std::int64_t indexLimit = signedIntegerLimit(m_indexPrecision);
+    if (index < -indexLimit || gaps.size() >= static_cast<std::uint64_t>(integerLimit)
+        || std::any_of(gaps.begin(), gaps.end(), [integerLimit](int number) { return number >= integerLimit; })
+        || std::any_of(lineTypes.begin(), lineTypes.end(), [indexLimit](int number) { return number < -indexLimit || number >= indexLimit; }))
+        throw std::out_of_range("Hatch definition exceeds binary precision");
+    std::vector<EncodedSize> encoded;
+    for (const BundleSize &value : directions)
+        encoded.push_back(std::visit([this](auto operand) { return encodeSize(m_modes.interior, operand, true); }, value));
+    const EncodedSize cycle = std::visit([this](auto operand) { return encodeSize(m_modes.interior, operand); }, dutyCycle);
+
+    startElement(2, HatchStyleDef);
+    writeSignedIndex(index);
+    writeEnumeration(static_cast<int>(style));
+    for (const EncodedSize &value : encoded)
+        writeUnsignedInt(value.bits, value.width);
+    writeUnsignedInt(cycle.bits, cycle.width);
+    writeSignedInt(static_cast<int>(gaps.size()));
+    for (int gap : gaps)
+        writeSignedInt(gap);
+    for (int type : lineTypes)
+        writeSignedIndex(type);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::geometricPatternDefinition(int index, int segment, const VdcPoint &first, const VdcPoint &second)
+{
+    if (index <= 0 || !distinctVdcPoints(first, second))
+        throw std::invalid_argument("A geometric pattern requires a positive index and distinct corners");
+    if (!m_segments.contains(segment) || m_segments.active == segment)
+        throw std::logic_error("Geometric pattern refers to an undefined segment");
+    if (index >= signedIntegerLimit(m_indexPrecision))
+        throw std::out_of_range("Geometric pattern index exceeds index precision");
+    const Point<std::uint64_t> firstPoint = encodeVdcOperandPoint(first);
+    const Point<std::uint64_t> secondPoint = encodeVdcOperandPoint(second);
+
+    startElement(2, GeoPatternDef);
+    writeSignedIndex(index);
+    writeName(segment);
+    const int precision = m_vdcType == VdcType::Integer ? m_vdcPrecision.integerWidth : m_vdcPrecision.realWidth;
+    writeUnsignedInt(firstPoint.x, precision);
+    writeUnsignedInt(firstPoint.y, precision);
+    writeUnsignedInt(secondPoint.x, precision);
+    writeUnsignedInt(secondPoint.y, precision);
     flushElement(Flush::Final);
     flushBuffer();
 }

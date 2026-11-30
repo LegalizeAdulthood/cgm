@@ -130,6 +130,7 @@ enum class InteriorStyle
     Interpolated
 };
 
+enum class HatchStyle { Parallel, Crosshatch };
 enum class InterpolationStyle { Parallel = 1, Elliptical, Triangular };
 
 enum class Aspect
@@ -504,6 +505,9 @@ public:
     virtual void mitreLimit(const RealOperand &value);
     virtual void lineType(int value) = 0;
     virtual void lineAndEdgeTypeDefinition(int type, const BundleSize &repeatLength, const std::vector<int> &dashes);
+    virtual void hatchStyleDefinition(int index, HatchStyle style, const std::array<BundleSize, 4> &directions,
+        const BundleSize &dutyCycle, const std::vector<int> &gaps, const std::vector<int> &lineTypes);
+    virtual void geometricPatternDefinition(int index, int segment, const VdcPoint &first, const VdcPoint &second);
     virtual void lineWidth(float value) = 0;
     virtual void edgeWidth(float value);
     virtual void edgeWidth(FixedPointReal value);
