@@ -340,6 +340,30 @@ struct DeviceViewport
     std::variant<IntegerViewportCorners, RealViewportCorners> corners;
 };
 
+struct LineRepresentation
+{
+    std::int64_t index;
+    std::int64_t type;
+    AttributeSize width;
+    ColorValue color;
+};
+
+struct MarkerRepresentation
+{
+    std::int64_t index;
+    std::int64_t type;
+    AttributeSize size;
+    ColorValue color;
+};
+
+struct EdgeRepresentation
+{
+    std::int64_t index;
+    std::int64_t type;
+    AttributeSize width;
+    ColorValue color;
+};
+
 struct DeviceViewportSpecification { DeviceViewportMode mode; double scaleFactor; };
 
 struct DeviceViewportMapping
@@ -376,6 +400,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     AspectSourceFlags, FontListDescriptor, CharacterSetList, CharCodeAnnouncer, TextFontIndex,
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
+    LineRepresentation, MarkerRepresentation, EdgeRepresentation,
     GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
 
 struct MetafileDefaultElements

@@ -68,7 +68,7 @@ private:
     int rasterColorBits(int width) const;
     CellArray clearCellArray(const std::vector<ClearToken> &parameters) const;
     ColorGrid clearRasterGrid(const std::vector<ClearToken> &parameters, std::size_t &position) const;
-    ColorValue clearRasterColor(const std::vector<ClearToken> &parameters, std::size_t &position,
+    ColorValue clearColorOperand(const std::vector<ClearToken> &parameters, std::size_t &position,
         std::uint32_t limit) const;
     void expandRasterRuns(ColorGrid &grid, const std::vector<ColorRun> &runs) const;
     CellArray binaryCellArray(const std::vector<std::uint8_t> &data) const;
@@ -182,6 +182,14 @@ private:
     AttributeSize size(SizeAttribute attribute, NumericOperand value) const;
     RealVdcCoordinate binaryReal(const std::vector<std::uint8_t> &data, std::size_t &position,
         BinaryRealPrecision precision) const;
+    Element clearBundle(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const;
+    Element binaryBundle(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const;
+    Element bundle(std::int64_t index, std::int64_t type, const AttributeSize &size, const ColorValue &color) const;
+    NumericOperand clearSizeOperand(SizeAttribute attribute, const ClearToken &token) const;
+    NumericOperand binarySizeOperand(SizeAttribute attribute, const std::vector<std::uint8_t> &data,
+        std::size_t &position) const;
+    std::uint32_t clearPictureColorLimit() const;
+    ColorValue binaryColorOperand(const std::vector<std::uint8_t> &data, std::size_t &position) const;
     DeviceViewport clearViewport(const std::vector<ClearToken> &parameters) const;
     DeviceViewport binaryViewport(const std::vector<std::uint8_t> &data) const;
     DeviceViewportSpecification clearViewportMode(const std::vector<ClearToken> &parameters);
@@ -423,6 +431,17 @@ bool isArc(int id)
         || id == Circ_C_Reversed || id == Ellip_Arc || id == El_Arc_Close;
 }
 
+std::optional<SizeAttribute> bundleSizeAttribute(int id)
+{
+    switch (id)
+    {
+    case LRep: return SizeAttribute::LineWidth;
+    case MRep: return SizeAttribute::MarkerSize;
+    case ERep: return SizeAttribute::EdgeWidth;
+    default: return std::nullopt;
+    }
+}
+
 std::optional<SizeAttribute> sizeAttribute(int id)
 {
     if (id == LWidth)
@@ -550,6 +569,11 @@ std::optional<Element> StreamReader::nextClear()
         return clearColorMode(parameters);
     if (m_element->elementClass == 2 && id == BackCol)
         return clearBackgroundColor(parameters);
+    if (m_element->elementClass == 2)
+    {
+        if (const std::optional<SizeAttribute> attribute = bundleSizeAttribute(id))
+            return clearBundle(*attribute, parameters);
+    }
     if (m_element->elementClass == 2 && id == DevVP)
         return clearViewport(parameters);
     if (m_element->elementClass == 2 && id == DevVPMode)
@@ -1298,33 +1322,34 @@ SizeSpecification StreamReader::clearSizeMode(int id, const std::vector<ClearTok
     fail(ReadErrorKind::Malformed, "Invalid clear-text size specification mode");
 }
 
+NumericOperand StreamReader::clearSizeOperand(SizeAttribute attribute, const ClearToken &token) const
+{
+    if (m_picture.sizeModes[static_cast<std::size_t>(attribute)] == SpecificationMode::Absolute)
+        return clearVdcOperand(token);
+    return clearGeneralReal(token);
+}
+
+NumericOperand StreamReader::binarySizeOperand(SizeAttribute attribute, const std::vector<std::uint8_t> &data,
+    std::size_t &position) const
+{
+    if (m_picture.sizeModes[static_cast<std::size_t>(attribute)] == SpecificationMode::Absolute)
+        return binaryVdcOperand(data, position);
+    const RealOperand value = binaryReal(data, position, m_generalRealPrecision);
+    return std::visit([](auto operand) -> NumericOperand { return operand; }, value);
+}
+
 AttributeSize StreamReader::clearSize(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const
 {
-    if (parameters.size() != 1 || parameters.front().kind != ClearKind::Word)
-        fail(ReadErrorKind::Malformed, "Expected one clear-text size operand");
-    const ClearToken &token = parameters.front();
-    const SpecificationMode mode = m_picture.sizeModes[static_cast<std::size_t>(attribute)];
-    if (mode == SpecificationMode::Absolute && m_vdcType == VdcType::Integer)
-        return size(attribute, clearVdcCoordinate(token));
-    if (mode == SpecificationMode::Absolute)
-        return size(attribute, std::get<double>(clearRealVdcCoordinate(token)));
-
-    return size(attribute, clearGeneralReal(token));
+    return size(attribute, clearSizeOperand(attribute, clearSingleOperand(parameters)));
 }
 
 AttributeSize StreamReader::binarySize(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const
 {
-    const SpecificationMode mode = m_picture.sizeModes[static_cast<std::size_t>(attribute)];
-    if (mode == SpecificationMode::Absolute && m_vdcType == VdcType::Integer)
-        return size(attribute, binarySingleInteger(data, m_picture.integerWidth));
-
     std::size_t position = 0;
-    const BinaryRealPrecision precision = mode == SpecificationMode::Absolute
-        ? m_picture.realPrecision : m_generalRealPrecision;
-    const RealVdcCoordinate coordinate = binaryReal(data, position, precision);
+    const NumericOperand operand = binarySizeOperand(attribute, data, position);
     if (position != data.size())
         fail(ReadErrorKind::Malformed, "Unexpected binary size operands");
-    return size(attribute, std::visit([](auto value) -> NumericOperand { return value; }, coordinate));
+    return size(attribute, operand);
 }
 
 template<typename... Operands>
@@ -1684,20 +1709,23 @@ BackgroundColor StreamReader::binaryBackgroundColor(const std::vector<std::uint8
 ColorAttribute StreamReader::clearColorAttribute(ColorAttributeKind kind, const std::vector<ClearToken> &parameters) const
 {
     std::size_t position = 0;
-    const ColorValue color = m_picture.colorMode == ColorMode::Indexed
-        ? ColorValue{clearColorIndex(clearOperand(parameters, position, false))}
-        : ColorValue{clearDirectColor(parameters, position)};
+    const ColorValue color = clearColorOperand(parameters, position, clearPictureColorLimit());
     if (position != parameters.size())
         fail(ReadErrorKind::Malformed, "Unexpected colour attribute parameters");
     return {kind, color};
 }
 
+ColorValue StreamReader::binaryColorOperand(const std::vector<std::uint8_t> &data, std::size_t &position) const
+{
+    if (m_picture.colorMode == ColorMode::Indexed)
+        return binaryColorIndex(data, position);
+    return binaryDirectColor(data, position);
+}
+
 ColorAttribute StreamReader::binaryColorAttribute(ColorAttributeKind kind, const std::vector<std::uint8_t> &data) const
 {
     std::size_t position = 0;
-    const ColorValue color = m_picture.colorMode == ColorMode::Indexed
-        ? ColorValue{binaryColorIndex(data, position)}
-        : ColorValue{binaryDirectColor(data, position)};
+    const ColorValue color = binaryColorOperand(data, position);
     if (position != data.size())
         fail(ReadErrorKind::Malformed, "Unexpected colour attribute parameters");
     return {kind, color};
@@ -1735,7 +1763,12 @@ PatternTable StreamReader::clearPatternTable(const std::vector<ClearToken> &para
     return {index, clearRasterGrid(parameters, position)};
 }
 
-ColorValue StreamReader::clearRasterColor(const std::vector<ClearToken> &parameters,
+std::uint32_t StreamReader::clearPictureColorLimit() const
+{
+    return m_picture.colorMode == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit;
+}
+
+ColorValue StreamReader::clearColorOperand(const std::vector<ClearToken> &parameters,
     std::size_t &position, std::uint32_t limit) const
 {
     if (m_picture.colorMode == ColorMode::Indexed)
@@ -1762,7 +1795,7 @@ ColorGrid StreamReader::clearRasterGrid(const std::vector<ClearToken> &parameter
         fail(ReadErrorKind::Malformed, "Invalid clear-text raster dimensions");
     ColorGrid grid{static_cast<int>(columns), static_cast<int>(rows), precision, {}};
     const std::uint32_t limit = precision != 0 ? precision
-        : (m_picture.colorMode == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit);
+        : clearPictureColorLimit();
 
     std::vector<ColorRun> runs;
     for (int row = 0; row < grid.rows; ++row)
@@ -1777,7 +1810,7 @@ ColorGrid StreamReader::clearRasterGrid(const std::vector<ClearToken> &parameter
         {
             if (column != 0)
                 clearPointSeparator(parameters, position);
-            const ColorValue color = clearRasterColor(parameters, position, limit);
+            const ColorValue color = clearColorOperand(parameters, position, limit);
             closed = grouped && position < parameters.size() && parameters[position].kind == ClearKind::RightParen;
             runs.push_back({closed ? grid.columns - column : 1, color});
             if (closed)
@@ -1948,6 +1981,43 @@ ColorTable StreamReader::binaryColorTable(const std::vector<std::uint8_t> &data)
     while (position < data.size())
         colors.push_back(binaryDirectColor(data, position));
     return {start, std::move(colors)};
+}
+
+Element StreamReader::bundle(std::int64_t index, std::int64_t type, const AttributeSize &size,
+    const ColorValue &color) const
+{
+    if (size.attribute == SizeAttribute::LineWidth)
+        return LineRepresentation{index, type, size, color};
+    if (size.attribute == SizeAttribute::MarkerSize)
+        return MarkerRepresentation{index, type, size, color};
+    return EdgeRepresentation{index, type, size, color};
+}
+
+Element StreamReader::clearBundle(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::int64_t index = attributeIndex(clearInteger(clearOperand(parameters, position, false)), true);
+    clearPointSeparator(parameters, position);
+    const std::int64_t type = attributeIndex(clearInteger(clearOperand(parameters, position, false)), false);
+    clearPointSeparator(parameters, position);
+    const AttributeSize dimensions = size(attribute, clearSizeOperand(attribute, clearOperand(parameters, position, false)));
+    clearPointSeparator(parameters, position);
+    const ColorValue color = clearColorOperand(parameters, position, clearPictureColorLimit());
+    if (position != parameters.size())
+        fail(ReadErrorKind::Malformed, "Unexpected bundle representation operands");
+    return bundle(index, type, dimensions, color);
+}
+
+Element StreamReader::binaryBundle(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t index = attributeIndex(binaryInteger(data, position, m_indexWidth), true);
+    const std::int64_t type = attributeIndex(binaryInteger(data, position, m_indexWidth), false);
+    const AttributeSize dimensions = size(attribute, binarySizeOperand(attribute, data, position));
+    const ColorValue color = binaryColorOperand(data, position);
+    if (position != data.size())
+        fail(ReadErrorKind::Malformed, "Unexpected bundle representation operands");
+    return bundle(index, type, dimensions, color);
 }
 
 DeviceViewport StreamReader::clearViewport(const std::vector<ClearToken> &parameters) const
@@ -2698,6 +2768,11 @@ Element StreamReader::nextBinary()
         return binaryColorMode(data);
     if (m_element->elementClass == 2 && id == BackCol)
         return binaryBackgroundColor(data);
+    if (m_element->elementClass == 2)
+    {
+        if (const std::optional<SizeAttribute> attribute = bundleSizeAttribute(id))
+            return binaryBundle(*attribute, data);
+    }
     if (m_element->elementClass == 2 && id == DevVP)
         return binaryViewport(data);
     if (m_element->elementClass == 2 && id == DevVPMode)
