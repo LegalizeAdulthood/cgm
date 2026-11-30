@@ -1030,3 +1030,25 @@ TEST_CASE("Application structure directories preserve locations without seeking"
     CHECK(value.unit == (binary ? cgm::DirectoryLocationUnit::Octets : cgm::DirectoryLocationUnit::Characters));
     CHECK(std::holds_alternative<cgm::BeginPictureBody>(*input.reader->next()));
 }
+
+TEST_CASE("An explicit clear-text environment consumes the ISO 2022 return", "[scopes]")
+{
+    std::istringstream stream("\x1b%XBEGMF 'm'; MFVERSION 1; MFELEMLIST ''; ENDMF;\x1b%@tail");
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Iso2022ClearText{'X'});
+    readElements(*reader, 3);
+
+    const cgm::Element end = *reader->next();
+
+    CHECK(std::holds_alternative<cgm::EndMetafile>(end));
+    CHECK(stream.peek() == 't');
+}
+
+TEST_CASE("An incompatible ISO 2022 designation is reported as unsupported", "[scopes]")
+{
+    std::istringstream stream("\x1b%YBEGMF 'm';");
+    const std::unique_ptr<cgm::MetafileReader> reader = cgm::createReader(stream, cgm::Iso2022ClearText{'X'});
+
+    const cgm::ReadError error = readFailure(*reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Unsupported);
+}

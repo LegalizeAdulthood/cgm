@@ -628,5 +628,6 @@ public:
 
 // The caller owns the stream and keeps it alive for the reader.
 std::unique_ptr<MetafileReader> createReader(std::istream &stream, Encoding encoding);
+std::unique_ptr<MetafileReader> createReader(std::istream &stream, Iso2022ClearText coding);
 
 }

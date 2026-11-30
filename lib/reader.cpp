@@ -51,7 +51,8 @@ struct ClearToken
 class StreamReader final : public MetafileReader
 {
 public:
-    StreamReader(std::istream &stream, Encoding encoding) : m_stream(&stream), m_encoding(encoding)
+    StreamReader(std::istream &stream, Encoding encoding, std::optional<std::uint8_t> iso2022Final = std::nullopt)
+        : m_stream(&stream), m_encoding(encoding), m_iso2022Final(iso2022Final)
     {
         if (encoding == Encoding::ClearText)
             m_location = {0, 1, 1};
@@ -92,6 +93,10 @@ private:
         std::size_t &position, std::size_t depth) const;
     SdrType sdrType(std::int64_t ordinal) const;
     std::size_t sdrCount(std::int64_t count, std::size_t remaining) const;
+    void readIso2022Escape(std::uint8_t expected);
+    void clearCodingBoundary();
+    EndMetafile clearEndMetafile(const std::vector<ClearToken> &parameters);
+    std::optional<std::uint8_t> m_iso2022Final;
     Element nextBinary();
     std::optional<Element> nextClear();
     MetafileDefaultsReplacement clearDefaults(const std::vector<ClearToken> &parameters);
@@ -640,9 +645,46 @@ bool isColorDescriptor(int id)
 
 std::optional<ElementId> clearTextElementListId(std::string_view name);
 
+void StreamReader::readIso2022Escape(std::uint8_t expected)
+{
+    if (octet() != iso2022Escape || octet() != '%' || octet() != expected)
+        fail(ReadErrorKind::Unsupported, "Unsupported ISO 2022 clear-text coding environment");
+}
+
+void StreamReader::clearCodingBoundary()
+{
+    if (!m_iso2022Final)
+        return;
+    if (m_phase == Phase::BeforeBegin)
+    {
+        readIso2022Escape(*m_iso2022Final);
+    }
+    else if (m_phase == Phase::BetweenPictures)
+    {
+        skipClearSpace();
+        if (peek() == iso2022Escape)
+        {
+            readIso2022Escape(iso2022Return);
+            skipClearSpace();
+            readIso2022Escape(*m_iso2022Final);
+        }
+    }
+}
+
+EndMetafile StreamReader::clearEndMetafile(const std::vector<ClearToken> &parameters)
+{
+    if (m_iso2022Final)
+    {
+        skipClearSpace();
+        readIso2022Escape(iso2022Return);
+    }
+    return endMetafile(!parameters.empty());
+}
+
 std::optional<Element> StreamReader::nextClear()
 {
     m_element.reset();
+    clearCodingBoundary();
     const ClearToken name = clearToken();
     if (name.kind != ClearKind::Word)
         fail(ReadErrorKind::Malformed, "Expected a clear-text element name");
@@ -668,7 +710,7 @@ std::optional<Element> StreamReader::nextClear()
         switch (id)
         {
         case B_Mf: return beginMetafile(clearString(parameters));
-        case E_Mf: return endMetafile(!parameters.empty());
+        case E_Mf: return clearEndMetafile(parameters);
         case B_ProtRegion: return beginProtectionRegion(clearSingleInteger(parameters));
         case B_Application: return clearApplication(parameters);
         case B_ApplicationBody: return beginApplicationBody(!parameters.empty());
@@ -4997,6 +5039,12 @@ Element StreamReader::nextBinary()
     fail(ReadErrorKind::Unsupported, "Unsupported CGM command");
 }
 
+}
+
+std::unique_ptr<MetafileReader> createReader(std::istream &stream, Iso2022ClearText coding)
+{
+    validateIso2022FinalByte(coding.finalByte);
+    return std::make_unique<StreamReader>(stream, Encoding::ClearText, coding.finalByte);
 }
 
 std::unique_ptr<MetafileReader> createReader(std::istream &stream, Encoding encoding)
