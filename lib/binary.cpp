@@ -146,23 +146,10 @@ void BinaryMetafileWriter::writeByteRange(const char *bytes, std::size_t count)
 
 void BinaryMetafileWriter::writeString(std::string_view value)
 {
-    if (value.size() < 255)
-    {
-        writeByte(static_cast<int>(value.size()));
-        writeByteRange(value.data(), value.size());
-        return;
-    }
-
-    writeByte(255);
-    while (!value.empty())
-    {
-        const int chunkLength = static_cast<int>(std::min(value.size(), static_cast<std::size_t>(max_long)));
-        const int continuationFlag = value.size() > static_cast<std::size_t>(chunkLength) ? 0x80 : 0;
-        writeByte((chunkLength >> 8) | continuationFlag);
-        writeByte(chunkLength & 0xff);
-        writeByteRange(value.data(), chunkLength);
-        value.remove_prefix(chunkLength);
-    }
+    writeBinaryStringPayload(value, [this](std::string_view bytes) {
+        if (!bytes.empty())
+            writeByteRange(bytes.data(), bytes.size());
+    });
 }
 
 void BinaryMetafileWriter::writeSignedIntPrecision(int value, int precision)
@@ -1640,6 +1627,141 @@ void BinaryMetafileWriter::generalizedDrawingPrimitiveReal(int identifier, const
     for (const Point<std::uint64_t> &point : encoded)
         writeEncodedVdcPoint(point);
     writeGdpRecord(record);
+}
+
+static void appendSdrUnsigned(std::string &result, std::uint64_t value, int width)
+{
+    for (int shift = width - 8; shift >= 0; shift -= 8)
+        result.push_back(static_cast<char>((value >> shift) & 0xff));
+}
+
+static void appendSdrSigned(std::string &result, std::int64_t value, int width)
+{
+    const std::int64_t limit = signedIntegerLimit(width);
+    if (value < -limit || value >= limit)
+        throw std::out_of_range("SDR signed operand exceeds its precision");
+    appendSdrUnsigned(result, static_cast<std::uint64_t>(value), width);
+}
+
+std::string BinaryMetafileWriter::encodeStructuredDataRecord(const StructuredDataRecord &record) const
+{
+    try
+    {
+        return encodeSdr(record, 0);
+    }
+    catch (const std::bad_variant_access &)
+    {
+        throw std::invalid_argument("SDR value does not match its member type");
+    }
+}
+
+std::string BinaryMetafileWriter::encodeSdr(const StructuredDataRecord &record, std::size_t depth) const
+{
+    if (depth >= maxSdrDepth)
+        throw std::length_error("SDR nesting limit exceeded");
+    std::string result;
+    for (const SdrMember &member : record.members)
+    {
+        if (member.values.size() >= static_cast<std::uint64_t>(signedIntegerLimit(m_intPrecision)))
+            throw std::length_error("SDR count exceeds integer precision");
+        if (static_cast<int>(member.type) < 1 || static_cast<int>(member.type) > 22 || static_cast<int>(member.type) == 7)
+            throw std::invalid_argument("Invalid SDR member type");
+        appendSdrSigned(result, static_cast<int>(member.type), m_indexPrecision);
+        appendSdrSigned(result, static_cast<std::int64_t>(member.values.size()), m_intPrecision);
+        for (const SdrValue &value : member.values)
+        {
+            appendSdrOperand(result, member.type, value, depth);
+            if (result.size() > maxSdrBytes)
+                throw std::length_error("SDR byte limit exceeded");
+        }
+        if (result.size() > maxSdrBytes)
+            throw std::length_error("SDR byte limit exceeded");
+    }
+    return result;
+}
+
+void BinaryMetafileWriter::appendSdrOperand(std::string &result, SdrType type, const SdrValue &value, std::size_t depth) const
+{
+    const auto signedValue = [&result, &value](int width) {
+        appendSdrSigned(result, std::get<std::int64_t>(value), width);
+    };
+    const auto unsignedValue = [&result, &value](int width) {
+        const std::uint64_t number = std::get<std::uint64_t>(value);
+        if (number >= (std::uint64_t{1} << width))
+            throw std::out_of_range("SDR unsigned operand exceeds its precision");
+        appendSdrUnsigned(result, number, width);
+    };
+    const auto real = [this, &result, &value](bool vdc) {
+        const RealOperand &operand = std::get<RealOperand>(value);
+        const std::uint64_t bits = std::visit([this, vdc](auto number) {
+            if (vdc)
+                return encodeVdcReal(number);
+            if constexpr (std::is_same_v<decltype(number), FixedPointReal>)
+                return encodeFixedPoint(number);
+            else
+                return encodeReal(number);
+        }, operand);
+        appendSdrUnsigned(result, bits, vdc ? m_vdcPrecision.realWidth : m_realWidth);
+    };
+    const auto string = [&result](std::string_view text) {
+        if (text.size() > maxSdrBytes - std::min(result.size(), maxSdrBytes))
+            throw std::length_error("SDR byte limit exceeded");
+        writeBinaryStringPayload(text, [&result](std::string_view bytes) { result.append(bytes); });
+    };
+
+    switch (type)
+    {
+    case SdrType::Record:
+    {
+        const std::shared_ptr<const StructuredDataRecord> &nested = std::get<std::shared_ptr<const StructuredDataRecord>>(value);
+        if (!nested)
+            throw std::invalid_argument("An SDR operand requires a record");
+        string(encodeSdr(*nested, depth + 1));
+        break;
+    }
+    case SdrType::ColorIndex:
+    {
+        const ColorIndex index = std::get<ColorIndex>(value);
+        validateColorIndex(index, colorIndexLimit());
+        appendSdrUnsigned(result, index.value, m_colorIndexPrecision);
+        break;
+    }
+    case SdrType::DirectColor:
+    {
+        const DirectColor color = std::get<DirectColor>(value);
+        validateDirectColor(color, colorComponentLimit());
+        for (std::uint32_t component : {color.red, color.green, color.blue})
+            appendSdrUnsigned(result, component, m_colorPrecision);
+        break;
+    }
+    case SdrType::Name: signedValue(m_namePrecision); break;
+    case SdrType::Enumeration: signedValue(16); break;
+    case SdrType::Integer: signedValue(m_intPrecision); break;
+    case SdrType::Integer8: signedValue(8); break;
+    case SdrType::Integer16: signedValue(16); break;
+    case SdrType::Integer32: signedValue(32); break;
+    case SdrType::Index: signedValue(m_indexPrecision); break;
+    case SdrType::Real: real(false); break;
+    case SdrType::String:
+    case SdrType::FixedString: string(std::get<std::string>(value)); break;
+    case SdrType::ViewportCoordinate:
+        if (m_modes.viewport == DeviceViewportMode::Fraction)
+            real(false);
+        else
+            signedValue(m_intPrecision);
+        break;
+    case SdrType::Vdc:
+        if (m_vdcType == VdcType::Real)
+            real(true);
+        else
+            signedValue(m_vdcPrecision.integerWidth);
+        break;
+    case SdrType::ColorComponent: unsignedValue(m_colorPrecision); break;
+    case SdrType::Unsigned8: unsignedValue(8); break;
+    case SdrType::Unsigned16: unsignedValue(16); break;
+    case SdrType::Unsigned32: unsignedValue(32); break;
+    default: throw std::invalid_argument("SDR operand requires element-specific framing");
+    }
 }
 
 void BinaryMetafileWriter::escape(int identifier, std::string_view record)

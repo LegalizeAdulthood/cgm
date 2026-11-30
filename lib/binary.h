@@ -126,6 +126,7 @@ public:
         std::string_view record) override;
     void generalizedDrawingPrimitiveReal(int identifier, const std::vector<RealVdcPoint> &points,
         std::string_view record) override;
+    std::string encodeStructuredDataRecord(const StructuredDataRecord &record) const override;
     void escape(int identifier, std::string_view record) override;
     void message(MessageAction action, std::string_view text) override;
     void applicationData(int identifier, std::string_view record) override;
@@ -307,6 +308,8 @@ private:
     void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
     Point<std::uint64_t> encodeVdcOperandPoint(const VdcPoint &point) const;
+    std::string encodeSdr(const StructuredDataRecord &record, std::size_t depth) const;
+    void appendSdrOperand(std::string &result, SdrType type, const SdrValue &value, std::size_t depth) const;
     void writeClippingMode(int elementCode, ClippingMode mode);
     void writeName(int name);
     struct VdcPrecision

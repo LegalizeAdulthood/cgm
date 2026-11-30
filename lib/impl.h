@@ -2,6 +2,7 @@
 
 #include <cgm/cgm.h>
 
+#include <algorithm>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -219,6 +220,31 @@ bool validInterpolationGeometry(const std::vector<std::variant<Operands...>> &ge
 bool distinctVdcPoints(const cgm::VdcPoint &first, const cgm::VdcPoint &second);
 void validateHatchDefinition(int index, cgm::HatchStyle style, const std::vector<int> &gaps,
     const std::vector<int> &lineTypes);
+constexpr std::size_t maxSdrDepth = 32;
+constexpr std::size_t maxSdrBytes = 16 * 1024 * 1024;
+std::string quotedSdrString(std::string_view value, char quote);
+
+template<typename WriteBytes>
+void writeBinaryStringPayload(std::string_view value, WriteBytes write)
+{
+    const char count = static_cast<char>(std::min(value.size(), std::size_t{255}));
+    write(std::string_view(&count, 1));
+    if (value.size() < 255)
+    {
+        write(value);
+        return;
+    }
+    while (!value.empty())
+    {
+        const std::size_t chunk = std::min(value.size(), static_cast<std::size_t>(max_long));
+        const int flag = value.size() > chunk ? 0x8000 : 0;
+        const char header[]{static_cast<char>((flag | chunk) >> 8), static_cast<char>(chunk & 0xff)};
+        write(std::string_view(header, 2));
+        write(value.substr(0, chunk));
+        value.remove_prefix(chunk);
+    }
+}
+
 bool isAdvancedStrokeAttribute(int id);
 bool validStrokeReal(int id, const cgm::RealOperand &value);
 int scopeElementVersion(int elementClass, int id);

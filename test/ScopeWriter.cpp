@@ -486,3 +486,33 @@ TEST_CASE("Restricted text types encode an index", "[scopes]")
 
     CHECK(out.stream.str() == (binary ? "\x55\x42\x00\x06"s : "RestrTextType 6;\n"));
 }
+
+TEST_CASE("Structured records encode nested groups and fixed strings", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    const std::shared_ptr<const cgm::StructuredDataRecord> child =
+        std::make_shared<cgm::StructuredDataRecord>(cgm::StructuredDataRecord{
+            {{cgm::SdrType::FixedString, {std::string("glyph")}}}});
+    const cgm::StructuredDataRecord record{{
+        {cgm::SdrType::Integer, {std::int64_t{8}, std::int64_t{-2}}},
+        {cgm::SdrType::Record, {child}}}};
+
+    const std::string encoded = out.writer->encodeStructuredDataRecord(record);
+
+    CHECK(encoded == (binary
+        ? "\x00\x06\x00\x02\x00\x08\xff\xfe\x00\x01\x00\x01\x0a\x00\x0e\x00\x01\x05glyph"s
+        : "6 2 8 -2 1 1 '14 1 \"glyph\"'"));
+}
+
+TEST_CASE("Structured record enumerations use their encoding-specific form", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    const cgm::SdrValue value = binary ? cgm::SdrValue{std::int64_t{1}} : cgm::SdrValue{std::string("ON")};
+    const cgm::StructuredDataRecord record{{{cgm::SdrType::Enumeration, {value}}}};
+
+    const std::string encoded = out.writer->encodeStructuredDataRecord(record);
+
+    CHECK(encoded == (binary ? "\x00\x05\x00\x01\x00\x01"s : "5 1 ON"));
+}

@@ -1433,6 +1433,117 @@ void ClearTextMetafileWriter::generalizedDrawingPrimitiveReal(int identifier, co
     writeGdp(identifier, tokens, record);
 }
 
+std::string ClearTextMetafileWriter::encodeStructuredDataRecord(const StructuredDataRecord &record) const
+{
+    try
+    {
+        return encodeSdr(record, quoteChar, 0);
+    }
+    catch (const std::bad_variant_access &)
+    {
+        throw std::invalid_argument("SDR value does not match its member type");
+    }
+}
+
+std::string ClearTextMetafileWriter::encodeSdr(const StructuredDataRecord &record, char outerQuote, std::size_t depth) const
+{
+    if (depth >= maxSdrDepth)
+        throw std::length_error("SDR nesting limit exceeded");
+    const char quote = outerQuote == '"' ? '\'' : '"';
+    std::string result;
+    for (const SdrMember &member : record.members)
+    {
+        const int type = static_cast<int>(member.type);
+        if (type < 1 || type > 22 || type == 7)
+            throw std::invalid_argument("Invalid SDR member type");
+        if (!result.empty())
+            result += ' ';
+        result += std::to_string(type) + " " + std::to_string(member.values.size());
+        for (const SdrValue &value : member.values)
+        {
+            result += ' ';
+            result += formatSdrOperand(member.type, value, quote, depth);
+            if (result.size() > maxSdrBytes)
+                throw std::length_error("SDR byte limit exceeded");
+        }
+        if (result.size() > maxSdrBytes)
+            throw std::length_error("SDR byte limit exceeded");
+    }
+    return result;
+}
+
+std::string ClearTextMetafileWriter::formatSdrOperand(SdrType type, const SdrValue &value, char quote, std::size_t depth) const
+{
+    const auto integer = [&value](std::int64_t minimum, std::int64_t maximum) {
+        const std::int64_t number = std::get<std::int64_t>(value);
+        if (number < minimum || number > maximum)
+            throw std::out_of_range("SDR integer exceeds its precision");
+        return std::to_string(number);
+    };
+    const auto unsignedInteger = [&value](std::uint64_t maximum) {
+        const std::uint64_t number = std::get<std::uint64_t>(value);
+        if (number > maximum)
+            throw std::out_of_range("SDR unsigned integer exceeds its precision");
+        return std::to_string(number);
+    };
+    const auto real = [this, &value](bool vdc) {
+        const RealOperand &operand = std::get<RealOperand>(value);
+        if (vdc)
+            return formatVdcCoordinate(operand);
+        if (const double *number = std::get_if<double>(&operand))
+            return formatReal(*number).substr(1);
+        return formatFixedPoint(std::get<FixedPointReal>(operand));
+    };
+
+    switch (type)
+    {
+    case SdrType::Record:
+    {
+        const std::shared_ptr<const StructuredDataRecord> &nested = std::get<std::shared_ptr<const StructuredDataRecord>>(value);
+        if (!nested)
+            throw std::invalid_argument("An SDR operand requires a record");
+        return quotedSdrString(encodeSdr(*nested, quote, depth + 1), quote);
+    }
+    case SdrType::ColorIndex:
+    {
+        const ColorIndex index = std::get<ColorIndex>(value);
+        validateColorIndex(index, m_colorIndexLimit);
+        return std::to_string(index.value);
+    }
+    case SdrType::DirectColor:
+    {
+        const DirectColor color = std::get<DirectColor>(value);
+        validateDirectColor(color, m_colorComponentLimit);
+        return std::to_string(color.red) + " " + std::to_string(color.green) + " " + std::to_string(color.blue);
+    }
+    case SdrType::Name: return integer(m_nameMinimum, m_nameMaximum);
+    case SdrType::Enumeration:
+    {
+        const std::string &name = std::get<std::string>(value);
+        if (name.empty() || name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
+            throw std::invalid_argument("Invalid clear-text SDR enumeration");
+        return name;
+    }
+    case SdrType::Integer:
+    case SdrType::Index: return std::to_string(std::get<std::int64_t>(value));
+    case SdrType::Integer8: return integer(-128, 127);
+    case SdrType::Integer16: return integer(-32768, 32767);
+    case SdrType::Integer32: return integer(INT32_MIN, INT32_MAX);
+    case SdrType::Real: return real(false);
+    case SdrType::String:
+    case SdrType::FixedString: return quotedSdrString(std::get<std::string>(value), quote);
+    case SdrType::ViewportCoordinate:
+        return m_modes.viewport == DeviceViewportMode::Fraction ? real(false) : std::to_string(std::get<std::int64_t>(value));
+    case SdrType::Vdc:
+        return m_vdcType == VdcType::Real ? real(true) : std::to_string(std::get<std::int64_t>(value));
+    case SdrType::ColorComponent: return unsignedInteger(m_colorComponentLimit);
+    case SdrType::Unsigned8: return unsignedInteger(UINT8_MAX);
+    case SdrType::Unsigned16: return unsignedInteger(UINT16_MAX);
+    case SdrType::Unsigned32: return unsignedInteger(UINT32_MAX);
+    default: throw std::invalid_argument("SDR operand requires element-specific framing");
+    }
+}
+
 void ClearTextMetafileWriter::escape(int identifier, std::string_view record)
 {
     startElement(6, C_Escape);

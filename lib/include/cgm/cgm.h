@@ -332,6 +332,29 @@ struct Color
     float blue;
 };
 
+enum class SdrType
+{
+    Record = 1, ColorIndex, DirectColor, Name, Enumeration, Integer,
+    Integer8 = 8, Integer16, Integer32, Index, Real, String, FixedString,
+    ViewportCoordinate, Vdc, ColorComponent, Unsigned8, Unsigned32,
+    Bitstream, ColorList, Unsigned16
+};
+
+struct StructuredDataRecord;
+using SdrValue = std::variant<std::int64_t, std::uint64_t, RealOperand, std::string,
+    ColorIndex, DirectColor, std::shared_ptr<const StructuredDataRecord>>;
+
+struct SdrMember
+{
+    SdrType type;
+    std::vector<SdrValue> values;
+};
+
+struct StructuredDataRecord
+{
+    std::vector<SdrMember> members;
+};
+
 class MetafileWriter
 {
 public:
@@ -465,6 +488,8 @@ public:
         std::string_view record);
     virtual void generalizedDrawingPrimitiveReal(int identifier, const std::vector<RealVdcPoint> &points,
         std::string_view record);
+    // The returned payload uses the current encoding and operand precisions.
+    virtual std::string encodeStructuredDataRecord(const StructuredDataRecord &record) const;
     virtual void escape(int identifier, std::string_view record);
     virtual void message(MessageAction action, std::string_view text);
     virtual void applicationData(int identifier, std::string_view record);

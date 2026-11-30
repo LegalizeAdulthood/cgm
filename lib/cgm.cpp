@@ -699,6 +699,11 @@ void MetafileWriter::generalizedDrawingPrimitiveReal(int identifier, const std::
     throw std::logic_error("Generalized drawing primitives are unsupported by this writer");
 }
 
+std::string MetafileWriter::encodeStructuredDataRecord(const StructuredDataRecord &record) const
+{
+    throw std::logic_error("Structured data record encoding is not supported");
+}
+
 void MetafileWriter::escape(int identifier, std::string_view record)
 {
     throw std::logic_error("External records are unsupported by this writer");

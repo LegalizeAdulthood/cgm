@@ -540,6 +540,19 @@ void validateHatchDefinition(int index, cgm::HatchStyle style, const std::vector
         throw std::invalid_argument("Invalid hatch style definition");
 }
 
+std::string quotedSdrString(std::string_view value, char quote)
+{
+    std::string token(1, quote);
+    for (char c : value)
+    {
+        if (c == quote)
+            token += c;
+        token += c;
+    }
+    token += quote;
+    return token;
+}
+
 bool isAdvancedStrokeAttribute(int id)
 {
     return (id >= LCap && id <= LTypeOffset) || (id >= ECap && id <= ETypeOffset);
