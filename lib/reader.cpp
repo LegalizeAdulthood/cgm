@@ -102,6 +102,7 @@ private:
     PatternTable clearPatternTable(const std::vector<ClearToken> &parameters) const;
     PatternTable binaryPatternTable(const std::vector<std::uint8_t> &data) const;
     int patternTableIndex(std::int64_t value) const;
+    int effectiveTileColorWidth(std::uint32_t precision) const;
     int rasterColorBits(int width) const;
     CellArray clearCellArray(const std::vector<ClearToken> &parameters) const;
     ColorGrid clearRasterGrid(const std::vector<ClearToken> &parameters, std::size_t &position) const;
@@ -323,6 +324,11 @@ private:
     BeginProtectionRegion beginProtectionRegion(std::int64_t index);
     EndProtectionRegion endProtectionRegion(bool hasParameters);
     ProtectionRegionIndicator protectionRegion(std::int64_t index, std::int64_t mode) const;
+    Element clearTile(int id, const std::vector<ClearToken> &parameters) const;
+    Element binaryTile(int id, const std::vector<std::uint8_t> &data) const;
+    TileCompression tileCompression(std::int64_t value) const;
+    TileBitstream clearTileBits(const std::vector<ClearToken> &parameters, std::size_t position) const;
+    void finishTile(TilePayload &payload, unsigned width, unsigned alignment) const;
     BeginTileArray clearTileArray(const std::vector<ClearToken> &parameters);
     BeginTileArray binaryTileArray(const std::vector<std::uint8_t> &data);
     BeginTileArray beginTileArray(TileArrayDefinition definition);
@@ -895,6 +901,8 @@ std::optional<Element> StreamReader::nextClear()
         clearPointSeparator(parameters, position);
         return PolySymbol{index, clearPointList(parameters, 1, incremental, position, parameters.size())};
     }
+    if (isTileElement(m_element->elementClass, id))
+        return clearTile(id, parameters);
     if (m_element->elementClass == 4 && (id == NubId || id == NurbId))
         return clearSpline(id, parameters);
     if (m_element->elementClass == 4 && id == PolyBezierId)
@@ -3385,6 +3393,121 @@ EndTileArray StreamReader::endTileArray(bool hasParameters)
     return {};
 }
 
+TileCompression StreamReader::tileCompression(std::int64_t value) const
+{
+    if (value < 0 || value > INT32_MAX)
+        fail(ReadErrorKind::Malformed, "Tile compression index is out of range");
+    return static_cast<TileCompression>(value);
+}
+
+TileBitstream StreamReader::clearTileBits(const std::vector<ClearToken> &parameters, std::size_t position) const
+{
+    TileBitstream bits{{}, 0};
+    for (; position < parameters.size(); ++position)
+    {
+        const ClearToken &token = parameters[position];
+        if (token.kind != ClearKind::Word)
+            fail(ReadErrorKind::Malformed, "Invalid clear-text bitstream token");
+        for (char digit : token.text)
+        {
+            const int nibble = digit >= '0' && digit <= '9' ? digit - '0'
+                : digit >= 'A' && digit <= 'F' ? digit - 'A' + 10 : -1;
+            if (nibble < 0)
+                fail(ReadErrorKind::Malformed, "Non-hexadecimal tile bitstream");
+            if (bits.bitCount % 8 == 0)
+                bits.bytes.push_back(static_cast<std::uint8_t>(nibble << 4));
+            else
+                bits.bytes.back() |= static_cast<std::uint8_t>(nibble);
+            bits.bitCount += 4;
+        }
+    }
+    return bits;
+}
+
+void StreamReader::finishTile(TilePayload &payload, unsigned width, unsigned alignment) const
+{
+    if (!m_tileArray)
+        fail(ReadErrorKind::Malformed, "A tile requires an open tile array");
+    try
+    {
+        payload.cells.bitCount = validateTilePayload(payload, *m_tileArray, width, alignment);
+        payload.cells.bytes.resize(payload.cells.bitCount / 8 + (payload.cells.bitCount % 8 != 0));
+    }
+    catch (const std::invalid_argument &error)
+    {
+        fail(ReadErrorKind::Malformed, error.what());
+    }
+}
+
+Element StreamReader::clearTile(int id, const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const TileCompression compression = tileCompression(clearInteger(clearOperand(parameters, position, false)));
+    const std::int64_t padding = clearInteger(clearOperand(parameters, position, true));
+    std::uint32_t precision = 0;
+    ColorValue background, foreground;
+    if (id == BitonalTileId)
+    {
+        clearPointSeparator(parameters, position);
+        background = clearColorOperand(parameters, position, clearPictureColorLimit());
+        clearPointSeparator(parameters, position);
+        foreground = clearColorOperand(parameters, position, clearPictureColorLimit());
+    }
+    else
+        precision = clearUnsignedColor(clearOperand(parameters, position, true), UINT32_MAX);
+    clearPointSeparator(parameters, position);
+    const std::string record = clearQuotedOperand(parameters, position);
+    StructuredDataRecord metadata = clearSdr(record, parameters[position - 1].quote, 0);
+    TilePayload payload{compression, padding, std::move(metadata), clearTileBits(parameters, position)};
+    const int colorWidth = id == BitonalTileId ? 1
+        : rasterColorBits(componentBitWidth(precision == 0 ? clearPictureColorLimit() : precision));
+    finishTile(payload, static_cast<unsigned>(colorWidth), 4);
+    if (id == BitonalTileId)
+        return BitonalTile{std::move(payload), background, foreground};
+    return ColorTile{std::move(payload), precision};
+}
+
+Element StreamReader::binaryTile(int id, const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const TileCompression compression = tileCompression(binaryInteger(data, position, m_indexWidth));
+    const std::int64_t padding = binaryInteger(data, position, m_integerWidth);
+    std::uint32_t precision = 0;
+    ColorValue background, foreground;
+    if (id == BitonalTileId)
+    {
+        background = binaryColorOperand(data, position);
+        foreground = binaryColorOperand(data, position);
+    }
+    else
+    {
+        const std::int64_t number = binaryInteger(data, position, m_integerWidth);
+        if (number < 0 || number > 32)
+            fail(ReadErrorKind::Malformed, "Invalid tile colour precision");
+        precision = static_cast<std::uint32_t>(number);
+    }
+    StructuredDataRecord metadata = binarySdr(binaryString(data, position), 0);
+    const std::size_t bitstreamBytes = data.size() - position;
+    if (bitstreamBytes % 2 != 0)
+        fail(ReadErrorKind::Malformed, "Binary tile bitstream requires 16-bit words");
+    TilePayload payload{compression, padding, std::move(metadata),
+        {std::vector<std::uint8_t>(data.begin() + position, data.end()), bitstreamBytes * 8}};
+    const int colorWidth = id == BitonalTileId ? 1 : rasterColorBits(effectiveTileColorWidth(precision));
+    finishTile(payload, static_cast<unsigned>(colorWidth), 16);
+    if (id == BitonalTileId)
+        return BitonalTile{std::move(payload), background, foreground};
+    return ColorTile{std::move(payload), precision};
+}
+
+int StreamReader::effectiveTileColorWidth(std::uint32_t precision) const
+{
+    if (precision == 0)
+        return m_picture.colorMode == ColorMode::Indexed ? m_colorIndexWidth : m_colorWidth;
+    if (!isRasterWidth(precision))
+        fail(ReadErrorKind::Malformed, "Invalid tile colour precision");
+    return static_cast<int>(precision);
+}
+
 BeginTileArray StreamReader::clearTileArray(const std::vector<ClearToken> &parameters)
 {
     std::size_t position = 0;
@@ -4714,6 +4837,8 @@ Element StreamReader::nextBinary()
         const std::int64_t index = attributeIndex(binaryInteger(data, position, m_indexWidth), true);
         return PolySymbol{index, binaryPointList(data, 1, position, data.size())};
     }
+    if (isTileElement(m_element->elementClass, id))
+        return binaryTile(id, data);
     if (m_element->elementClass == 4 && (id == NubId || id == NurbId))
         return binarySpline(id, data);
     if (m_element->elementClass == 4 && id == PolyBezierId)

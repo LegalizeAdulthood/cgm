@@ -961,3 +961,38 @@ TEST_CASE("Tile array readers preserve the grid metadata", "[scopes]")
     CHECK(begin.definition.lineDirection == cgm::TileLineDirection::Degrees270);
     CHECK(readFailure(*input.reader).kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Tile bitmap values retain row padding and remove terminal alignment", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const std::string begin = binary
+        ? "\x02\x7f\x00\x20\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x01\x00\x03\x00\x01"
+          "\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x03\x00\x01"s
+        : "BEGTILEARRAY 0,0 0 90 1 1 3 1 1 1 0 0 3 1;";
+    ScopeInput input(binary, begin + (binary ? "\x43\x89\x00\x05\x00\x04\x00\x01\x00\xa0\x00\x00\x02\x80"s
+        : "BITONALTILE 5 4 0 1 '' A; ENDTILEARRAY;"), 3);
+    readElements(*input.reader, 1);
+
+    const cgm::BitonalTile tile = std::get<cgm::BitonalTile>(*input.reader->next());
+
+    CHECK(tile.payload.cells.bitCount == 4);
+    CHECK(tile.payload.cells.bytes == std::vector<std::uint8_t>{0xa0});
+    CHECK(std::holds_alternative<cgm::EndTileArray>(*input.reader->next()));
+}
+
+TEST_CASE("Tile readers preserve opaque compressed data across encoding boundaries", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x02\x7f\x00\x20\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01"
+          "\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x01\x00\x01"
+          "\x43\x9f\x80\x08\x00\x02\x00\x00\x00\x01\x00\x12\x00\x03\x34\x56\x78\x00\x02\x80"s
+        : "BEGTILEARRAY 0,0 0 90 1 1 1 1 1 1 0 0 1 1;"
+          "BITONALTILE 2 0 0 1 '' 1234 5678; ENDTILEARRAY;", 3);
+    readElements(*input.reader, 1);
+
+    const cgm::BitonalTile tile = std::get<cgm::BitonalTile>(*input.reader->next());
+
+    CHECK(tile.payload.cells.bitCount == 32);
+    CHECK(tile.payload.cells.bytes == std::vector<std::uint8_t>{0x12, 0x34, 0x56, 0x78});
+}
