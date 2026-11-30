@@ -2181,6 +2181,32 @@ void ClearTextMetafileWriter::interpolatedInterior(InterpolationStyle style, con
     flushElement();
 }
 
+void ClearTextMetafileWriter::textScoreType(const std::vector<TextScoreFlag> &scores)
+{
+    if (scores.empty())
+        throw std::invalid_argument("At least one text score is required");
+    for (const TextScoreFlag &score : scores)
+        if (score.type <= 0)
+            throw std::out_of_range("Text score index is out of range");
+
+    startElement(5, TextScore);
+    for (const TextScoreFlag &score : scores)
+    {
+        writeSignedInt(score.type);
+        writeString(score.enabled ? " On" : " Off");
+    }
+    flushElement();
+}
+
+void ClearTextMetafileWriter::restrictedTextType(int type)
+{
+    if (type <= 0)
+        throw std::out_of_range("Restricted text type is out of range");
+    startElement(5, RestrictedTextTypeId);
+    writeSignedInt(type);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::interiorStyle(InteriorStyle value)
 {
     const char *name = interiorStyleName(value, m_metafileVersion);

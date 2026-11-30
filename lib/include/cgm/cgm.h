@@ -131,6 +131,7 @@ enum class InteriorStyle
 };
 
 enum class HatchStyle { Parallel, Crosshatch };
+struct TextScoreFlag { int type; bool enabled; };
 enum class InterpolationStyle { Parallel = 1, Elliptical, Triangular };
 
 enum class Aspect
@@ -544,6 +545,8 @@ public:
     virtual void interiorStyleSpecificationMode(SpecificationMode mode);
     virtual void interpolatedInterior(InterpolationStyle style, const std::vector<BundleSize> &geometry,
         const std::vector<RealOperand> &stages, const std::vector<ColorValue> &colors);
+    virtual void textScoreType(const std::vector<TextScoreFlag> &scores);
+    virtual void restrictedTextType(int type);
     virtual void interiorStyle(InteriorStyle value) = 0;
     virtual void fillColor(int value) = 0;
     virtual void fillColor(ColorValue color);

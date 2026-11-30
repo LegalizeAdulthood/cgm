@@ -2371,6 +2371,34 @@ void BinaryMetafileWriter::interpolatedInterior(InterpolationStyle style, const 
     flushBuffer();
 }
 
+void BinaryMetafileWriter::textScoreType(const std::vector<TextScoreFlag> &scores)
+{
+    if (scores.empty())
+        throw std::invalid_argument("At least one text score is required");
+    for (const TextScoreFlag &score : scores)
+        if (score.type <= 0 || score.type >= signedIntegerLimit(m_indexPrecision))
+            throw std::out_of_range("Text score index is out of range");
+
+    startElement(5, TextScore);
+    for (const TextScoreFlag &score : scores)
+    {
+        writeSignedIndex(score.type);
+        writeEnumeration(score.enabled ? 1 : 0);
+    }
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::restrictedTextType(int type)
+{
+    if (type <= 0 || type >= signedIntegerLimit(m_indexPrecision))
+        throw std::out_of_range("Restricted text type is out of range");
+    startElement(5, RestrictedTextTypeId);
+    writeSignedIndex(type);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::interiorStyle(InteriorStyle value)
 {
     interiorStyleName(value, m_metafileVersion);

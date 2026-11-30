@@ -273,7 +273,7 @@ bool isMetafileDefaultElement(int elementClass, int elementId)
     // These picture descriptors, controls and attributes have metafile defaults.
     return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId) || (elementId >= InteriorModeId && elementId <= GeoPatternDef)))
         || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == ProtRegion || elementId == GenTextMode || elementId == MitreLimitId || elementId == TranspCellColor))
-        || (elementClass == 5 && ((elementId >= LBIndex && elementId <= PickId) || isAdvancedStrokeAttribute(elementId) || elementId == InterpInterior))
+        || (elementClass == 5 && ((elementId >= LBIndex && elementId <= PickId) || isAdvancedStrokeAttribute(elementId) || (elementId >= TextScore && elementId <= InterpInterior)))
         || (elementClass == 6 && elementId == C_Escape)
         || (elementClass == 7 && (elementId == Message || elementId == Ap_Data))
         || (elementClass == 8 && (elementId == InhFilter || elementId == ClipInh));
@@ -559,7 +559,7 @@ int scopeElementVersion(int elementClass, int id)
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
         || (elementClass == 2 && id >= InteriorModeId && id <= GeoPatternDef)
-        || (elementClass == 5 && id == InterpInterior)
+        || (elementClass == 5 && id >= TextScore && id <= InterpInterior)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == SegPriExt))

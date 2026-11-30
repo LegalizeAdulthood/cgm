@@ -203,6 +203,8 @@ public:
     void interiorStyleSpecificationMode(SpecificationMode mode) override;
     void interpolatedInterior(InterpolationStyle style, const std::vector<BundleSize> &geometry,
         const std::vector<RealOperand> &stages, const std::vector<ColorValue> &colors) override;
+    void textScoreType(const std::vector<TextScoreFlag> &scores) override;
+    void restrictedTextType(int type) override;
     void interiorStyle(InteriorStyle value) override;
     void fillColor(int value) override;
     void fillColor(ColorValue color) override;

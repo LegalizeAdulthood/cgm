@@ -461,3 +461,28 @@ TEST_CASE("Geometric patterns encode a previously defined segment name and exten
     CHECK(out.stream.str() == (binary ? "\x22\x6c\x00\x07\xff\xfe\x00\x00\x00\x00\x00\x0a\x00\x0b"s
         : "GeoPatDef 7 -2 0 0 10 11;\n"));
 }
+
+TEST_CASE("Text score types encode ordered pairs of index and flag", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->textScoreType({{1, true}, {4, false}});
+
+    CHECK(out.stream.str() == (binary ? "\x55\x28\x00\x01\x00\x01\x00\x04\x00\x00"s
+        : "TextScoreType 1 On 4 Off;\n"));
+}
+
+TEST_CASE("Restricted text types encode an index", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->restrictedTextType(6);
+
+    CHECK(out.stream.str() == (binary ? "\x55\x42\x00\x06"s : "RestrTextType 6;\n"));
+}

@@ -194,6 +194,16 @@ void MetafileWriter::geometricPatternDefinition(int index, int segment, const Vd
     throw std::logic_error("Pattern descriptor is not supported");
 }
 
+void MetafileWriter::textScoreType(const std::vector<TextScoreFlag> &scores)
+{
+    throw std::logic_error("textScoreType is not supported");
+}
+
+void MetafileWriter::restrictedTextType(int type)
+{
+    throw std::logic_error("restrictedTextType is not supported");
+}
+
 void MetafileWriter::edgeWidth(float value)
 {
     throw std::logic_error("Edge width is unsupported by this writer");
