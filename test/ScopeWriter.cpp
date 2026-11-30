@@ -405,3 +405,30 @@ TEST_CASE("A line definition requires dash elements", "[scopes]")
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Triangular interiors encode signed geometry and three reference colours", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->interpolatedInterior(cgm::InterpolationStyle::Triangular, {-2, 0, 0, 2}, {},
+        {cgm::ColorIndex{1}, cgm::ColorIndex{2}, cgm::ColorIndex{3}});
+
+    CHECK(out.stream.str() == (binary ? "\x55\x6f\x00\x03\xff\xfe\x00\x00\x00\x00\x00\x02\x00\x00\x01\x02\x03\x00"s
+        : "InterpInt 3 -2 0 0 2 0 1 2 3;\n"));
+}
+
+TEST_CASE("Interpolated interiors require the style-dependent colour count", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->interpolatedInterior(cgm::InterpolationStyle::Parallel, {1, 0}, {1.0},
+        {cgm::ColorIndex{1}}), std::invalid_argument);
+
+    CHECK(out.stream.str() == prefix);
+}

@@ -196,6 +196,9 @@ public:
     void textPath(TextPath value) override;
     void textAlignment(HorizAlign horiz, VertAlign vert, float contHoriz, float contVert) override;
     void aspectSourceFlags(const std::vector<AspectSourceFlag> &flags) override;
+    void interiorStyleSpecificationMode(SpecificationMode mode) override;
+    void interpolatedInterior(InterpolationStyle style, const std::vector<BundleSize> &geometry,
+        const std::vector<RealOperand> &stages, const std::vector<ColorValue> &colors) override;
     void interiorStyle(InteriorStyle value) override;
     void fillColor(int value) override;
     void fillColor(ColorValue color) override;
@@ -264,7 +267,7 @@ private:
         std::optional<bool> applySegmentTransform);
     void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
-    std::string formatSizeOperand(SpecificationMode mode, const BundleSize &size) const;
+    std::string formatSizeOperand(SpecificationMode mode, const BundleSize &size, bool allowNegative = false) const;
     void writeClippingMode(int elementCode, ClippingMode mode);
     void writeName(int name);
     void writeIntPoint(int x, int y);

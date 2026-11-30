@@ -187,6 +187,35 @@ enum class PrimitiveScope { None, Figure, ProtectionRegion, CompoundLine, Compou
 bool isPrimitiveScopeDelimiter(int id);
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
 PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
+int maximumInteriorStyle(int version);
+const char *interiorStyleName(cgm::InteriorStyle style, int version);
+std::size_t interpolationGeometrySize(cgm::InterpolationStyle style);
+std::size_t interpolationColorCount(cgm::InterpolationStyle style, std::size_t stages);
+double realValue(const cgm::RealOperand &value);
+bool validInterpolationStages(cgm::InterpolationStyle style, const std::vector<cgm::RealOperand> &stages);
+
+template<typename... Operands>
+bool validInterpolationGeometry(const std::vector<std::variant<Operands...>> &geometry)
+{
+    const auto number = [](const std::variant<Operands...> &value) {
+        return std::visit([](auto operand) -> double {
+            if constexpr (std::is_same_v<decltype(operand), cgm::FixedPointReal>)
+                return realValue(cgm::RealOperand{operand});
+            else
+                return static_cast<double>(operand);
+        }, value);
+    };
+    const double x = number(geometry[0]);
+    const double y = number(geometry[1]);
+    if (x == 0 && y == 0)
+        return false;
+    if (geometry.size() == 2)
+        return true;
+    const double nextX = number(geometry[2]);
+    const double nextY = number(geometry[3]);
+    return (nextX != 0 || nextY != 0) && (nextX != x || nextY != y);
+}
+
 bool isAdvancedStrokeAttribute(int id);
 bool validStrokeReal(int id, const cgm::RealOperand &value);
 int scopeElementVersion(int elementClass, int id);

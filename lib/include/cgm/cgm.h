@@ -125,8 +125,12 @@ enum class InteriorStyle
     Solid,
     Pattern,
     Hatch,
-    Empty
+    Empty,
+    GeometricPattern,
+    Interpolated
 };
+
+enum class InterpolationStyle { Parallel = 1, Elliptical, Triangular };
 
 enum class Aspect
 {
@@ -533,6 +537,9 @@ public:
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert);
     virtual void textAlignment(HorizAlign horiz, VertAlign vert, FloatingPointReal contHoriz, FloatingPointReal contVert);
     virtual void aspectSourceFlags(const std::vector<AspectSourceFlag> &flags);
+    virtual void interiorStyleSpecificationMode(SpecificationMode mode);
+    virtual void interpolatedInterior(InterpolationStyle style, const std::vector<BundleSize> &geometry,
+        const std::vector<RealOperand> &stages, const std::vector<ColorValue> &colors);
     virtual void interiorStyle(InteriorStyle value) = 0;
     virtual void fillColor(int value) = 0;
     virtual void fillColor(ColorValue color);

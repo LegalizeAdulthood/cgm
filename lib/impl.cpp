@@ -271,9 +271,9 @@ int minimumElementListVersion(const std::vector<cgm::MetafileElementEntry> &entr
 bool isMetafileDefaultElement(int elementClass, int elementId)
 {
     // These picture descriptors, controls and attributes have metafile defaults.
-    return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId) || elementId == LineEdgeTypeDef))
+    return (elementClass == 2 && elementId >= ScalMode && (elementId <= BackCol || isVersionTwoPictureDescriptor(elementId) || elementId == InteriorModeId || elementId == LineEdgeTypeDef))
         || (elementClass == 3 && ((elementId >= vdcIntPrec && elementId <= EdgeClipMode) || elementId == ProtRegion || elementId == GenTextMode || elementId == MitreLimitId || elementId == TranspCellColor))
-        || (elementClass == 5 && ((elementId >= LBIndex && elementId <= PickId) || isAdvancedStrokeAttribute(elementId)))
+        || (elementClass == 5 && ((elementId >= LBIndex && elementId <= PickId) || isAdvancedStrokeAttribute(elementId) || elementId == InterpInterior))
         || (elementClass == 6 && elementId == C_Escape)
         || (elementClass == 7 && (elementId == Message || elementId == Ap_Data))
         || (elementClass == 8 && (elementId == InhFilter || elementId == ClipInh));
@@ -463,6 +463,59 @@ void validateClipInheritance(cgm::ClipInheritance value)
         throw std::invalid_argument("Invalid clip inheritance mode");
 }
 
+int maximumInteriorStyle(int version)
+{
+    return version >= 3 ? 6 : 4;
+}
+
+const char *interiorStyleName(cgm::InteriorStyle style, int version)
+{
+    constexpr const char *names[] = {" Hollow", " Solid", " Pat", " Hatch", " Empty", " GeoPat", " Interp"};
+    const int ordinal = static_cast<int>(style);
+    if (ordinal < 0 || ordinal > maximumInteriorStyle(version))
+        throw std::invalid_argument("Invalid interior style for metafile version");
+    return names[ordinal];
+}
+
+std::size_t interpolationGeometrySize(cgm::InterpolationStyle style)
+{
+    switch (style)
+    {
+    case cgm::InterpolationStyle::Parallel: return 2;
+    case cgm::InterpolationStyle::Elliptical:
+    case cgm::InterpolationStyle::Triangular: return 4;
+    }
+    return 0;
+}
+
+std::size_t interpolationColorCount(cgm::InterpolationStyle style, std::size_t stages)
+{
+    return style == cgm::InterpolationStyle::Triangular ? 3 : stages + 1;
+}
+
+double realValue(const cgm::RealOperand &value)
+{
+    if (const double *number = std::get_if<double>(&value))
+        return *number;
+    const cgm::FixedPointReal fixed = std::get<cgm::FixedPointReal>(value);
+    return fixed.whole + std::ldexp(static_cast<double>(fixed.fraction), -32);
+}
+
+bool validInterpolationStages(cgm::InterpolationStyle style, const std::vector<cgm::RealOperand> &stages)
+{
+    if (style == cgm::InterpolationStyle::Triangular)
+        return stages.empty();
+    double previous = 0;
+    for (const cgm::RealOperand &stage : stages)
+    {
+        const double value = realValue(stage);
+        if (!std::isfinite(value) || value <= previous)
+            return false;
+        previous = value;
+    }
+    return !stages.empty();
+}
+
 bool isAdvancedStrokeAttribute(int id)
 {
     return (id >= LCap && id <= LTypeOffset) || (id >= ECap && id <= ETypeOffset);
@@ -481,7 +534,8 @@ int scopeElementVersion(int elementClass, int id)
 {
     if ((elementClass == 3 && (id == TranspCellColor || id == ProtRegion || id == GenTextMode || id == MitreLimitId))
         || (elementClass == 5 && isAdvancedStrokeAttribute(id))
-        || (elementClass == 2 && id == LineEdgeTypeDef)
+        || (elementClass == 2 && (id == InteriorModeId || id == LineEdgeTypeDef))
+        || (elementClass == 5 && id == InterpInterior)
         || (elementClass == 0 && id >= B_ProtRegion && id <= E_CompoundTextPath))
         return 3;
     if (elementClass == 8 || (elementClass == 1 && (id == NamePrec || id == SegPriExt))
@@ -633,7 +687,7 @@ bool isNegativeVdc(const cgm::RealVdcCoordinate &coordinate)
 
 bool isSizeSpecificationModeElement(int elementId)
 {
-    return elementId == LWidSpecMode || elementId == MarkSizSpecMode || elementId == EdWidSpecMode;
+    return elementId == LWidSpecMode || elementId == MarkSizSpecMode || elementId == EdWidSpecMode || elementId == InteriorModeId;
 }
 
 bool supportsSizeSpecificationMode(cgm::SpecificationMode mode, int version)

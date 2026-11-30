@@ -49,6 +49,7 @@ protected:
         SpecificationMode lineWidth = SpecificationMode::Scaled;
         SpecificationMode markerSize = SpecificationMode::Scaled;
         SpecificationMode edgeWidth = SpecificationMode::Scaled;
+        SpecificationMode interior = SpecificationMode::Absolute;
         ColorMode color = ColorMode::Indexed;
         DeviceViewportMode viewport = DeviceViewportMode::Fraction;
     };

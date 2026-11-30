@@ -172,6 +172,17 @@ void MetafileWriter::lineAndEdgeTypeDefinition(int type, const BundleSize &repea
     throw std::logic_error("lineAndEdgeTypeDefinition is not supported");
 }
 
+void MetafileWriter::interiorStyleSpecificationMode(SpecificationMode mode)
+{
+    throw std::logic_error("Interior style specification mode is not supported");
+}
+
+void MetafileWriter::interpolatedInterior(InterpolationStyle style, const std::vector<BundleSize> &geometry,
+        const std::vector<RealOperand> &stages, const std::vector<ColorValue> &colors)
+{
+    throw std::logic_error("Interpolated interior is not supported");
+}
+
 void MetafileWriter::edgeWidth(float value)
 {
     throw std::logic_error("Edge width is unsupported by this writer");

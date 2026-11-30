@@ -197,6 +197,9 @@ public:
     void textAlignment(HorizAlign horiz, VertAlign vert, FixedPointReal contHoriz, FixedPointReal contVert) override;
     void textAlignment(HorizAlign horiz, VertAlign vert, FloatingPointReal contHoriz, FloatingPointReal contVert) override;
     void aspectSourceFlags(const std::vector<AspectSourceFlag> &flags) override;
+    void interiorStyleSpecificationMode(SpecificationMode mode) override;
+    void interpolatedInterior(InterpolationStyle style, const std::vector<BundleSize> &geometry,
+        const std::vector<RealOperand> &stages, const std::vector<ColorValue> &colors) override;
     void interiorStyle(InteriorStyle value) override;
     void fillColor(int value) override;
     void fillColor(ColorValue color) override;
@@ -262,8 +265,8 @@ private:
     void writeAttribute(int elementCode, std::uint64_t bits, int width);
     void writeSizeMode(int elementCode, SpecificationMode mode);
     struct EncodedSize { std::uint64_t bits; int width; };
-    EncodedSize encodeSize(SpecificationMode mode, double value) const;
-    EncodedSize encodeSize(SpecificationMode mode, FixedPointReal value) const;
+    EncodedSize encodeSize(SpecificationMode mode, double value, bool allowNegative = false) const;
+    EncodedSize encodeSize(SpecificationMode mode, FixedPointReal value, bool allowNegative = false) const;
     void writeSizeAttribute(int elementCode, SpecificationMode mode, double value);
     void writeSizeAttribute(int elementCode, SpecificationMode mode, FixedPointReal value);
     void writeRealTextAlignment(

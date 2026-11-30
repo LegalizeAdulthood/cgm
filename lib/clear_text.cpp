@@ -871,13 +871,13 @@ void ClearTextMetafileWriter::textRepresentation(int index, int fontIndex, TextP
 void ClearTextMetafileWriter::fillRepresentation(int index, InteriorStyle style, const ColorValue &color, int hatchIndex, int patternIndex)
 {
     const int ordinal = static_cast<int>(style);
-    if (index <= 0 || patternIndex <= 0 || hatchIndex == 0 || ordinal < 0 || ordinal > 4)
+    if (index <= 0 || patternIndex <= 0 || hatchIndex == 0 || ordinal < 0 || ordinal > maximumInteriorStyle(m_metafileVersion))
         throw std::invalid_argument("Invalid fill representation operand");
     validateColorOperand(color, m_modes.color == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit);
-    constexpr const char *names[] = {" Hollow", " Solid", " Pat", " Hatch", " Empty"};
+    const char *name = interiorStyleName(style, m_metafileVersion);
     startElement(2, FRep);
     writeSignedInt(index);
-    writeString(names[ordinal]);
+    writeString(name);
     writeColorOperand(color);
     writeSignedInt(hatchIndex);
     writeSignedInt(patternIndex);
@@ -1803,14 +1803,14 @@ void ClearTextMetafileWriter::writeColorAttribute(int elementCode, const ColorVa
     flushElement();
 }
 
-std::string ClearTextMetafileWriter::formatSizeOperand(SpecificationMode mode, const BundleSize &size) const
+std::string ClearTextMetafileWriter::formatSizeOperand(SpecificationMode mode, const BundleSize &size, bool allowNegative) const
 {
     const bool absolute = mode == SpecificationMode::Absolute;
-    return std::visit([this, absolute](auto value) -> std::string {
+    return std::visit([this, absolute, allowNegative](auto value) -> std::string {
         using Value = decltype(value);
         if constexpr (std::is_same_v<Value, FixedPointReal>)
         {
-            if (value.whole < 0)
+            if (!allowNegative && value.whole < 0)
                 throw std::out_of_range("Size must be nonnegative");
             if (absolute && m_vdcType == VdcType::Integer && value.fraction != 0)
                 throw std::out_of_range("Absolute size requires an integer VDC operand");
@@ -1819,7 +1819,7 @@ std::string ClearTextMetafileWriter::formatSizeOperand(SpecificationMode mode, c
         }
         else
         {
-            if (value < 0)
+            if (!allowNegative && value < 0)
                 throw std::out_of_range("Size must be nonnegative");
             if (absolute && m_vdcType == VdcType::Integer)
                 return " " + std::to_string(integerVdcSize(value));
@@ -2099,33 +2099,50 @@ void ClearTextMetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFl
     flushElement();
 }
 
+void ClearTextMetafileWriter::interiorStyleSpecificationMode(SpecificationMode mode)
+{
+    writeSizeMode(InteriorModeId, mode);
+    m_modes.interior = mode;
+}
+
+void ClearTextMetafileWriter::interpolatedInterior(InterpolationStyle style, const std::vector<BundleSize> &geometry,
+    const std::vector<RealOperand> &stages, const std::vector<ColorValue> &colors)
+{
+    const std::size_t geometrySize = interpolationGeometrySize(style);
+    if (geometrySize == 0 || geometry.size() != geometrySize || !validInterpolationGeometry(geometry)
+        || !validInterpolationStages(style, stages) || colors.size() != interpolationColorCount(style, stages.size()))
+        throw std::invalid_argument("Invalid interpolated interior operands");
+    for (const ColorValue &color : colors)
+        validateColorOperand(color, m_modes.color == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit);
+
+    if (stages.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        throw std::out_of_range("Interpolation stage count exceeds integer range");
+    std::vector<std::string> encodedGeometry;
+    for (const BundleSize &item : geometry)
+        encodedGeometry.push_back(formatSizeOperand(m_modes.interior, item, true));
+    std::vector<std::string> encodedStages;
+    for (const RealOperand &stage : stages)
+    {
+        const double *number = std::get_if<double>(&stage);
+        encodedStages.push_back(number ? formatReal(*number) : " " + formatFixedPoint(std::get<FixedPointReal>(stage)));
+    }
+    startElement(5, InterpInterior);
+    writeSignedInt(static_cast<int>(style));
+    for (const std::string &value : encodedGeometry)
+        writeString(value);
+    writeSignedInt(static_cast<int>(stages.size()));
+    for (const std::string &value : encodedStages)
+        writeString(value);
+    for (const ColorValue &color : colors)
+        writeColorOperand(color);
+    flushElement();
+}
+
 void ClearTextMetafileWriter::interiorStyle(InteriorStyle value)
 {
-    startElement(5, (int) IntStyle);
-
-    switch (static_cast<int>(value))
-    {
-    case hollow:
-        writeString(" Hollow");
-        break;
-
-    case solid_i:
-        writeString(" Solid");
-        break;
-
-    case pattern:
-        writeString(" Pat");
-        break;
-
-    case hatch:
-        writeString(" Hatch");
-        break;
-
-    case empty:
-        writeString(" Empty");
-        break;
-    }
-
+    const char *name = interiorStyleName(value, m_metafileVersion);
+    startElement(5, IntStyle);
+    writeString(name);
     flushElement();
 }
 

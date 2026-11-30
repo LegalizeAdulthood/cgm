@@ -277,9 +277,9 @@ void BinaryMetafileWriter::writeRealAttribute(int elementCode, std::uint64_t bit
     writeAttribute(elementCode, bits, m_realWidth);
 }
 
-BinaryMetafileWriter::EncodedSize BinaryMetafileWriter::encodeSize(SpecificationMode mode, double value) const
+BinaryMetafileWriter::EncodedSize BinaryMetafileWriter::encodeSize(SpecificationMode mode, double value, bool allowNegative) const
 {
-    if (value < 0)
+    if (!allowNegative && value < 0)
         throw std::out_of_range("Size must be nonnegative");
     if (mode != SpecificationMode::Absolute)
         return {encodeReal(value), m_realWidth};
@@ -291,9 +291,9 @@ BinaryMetafileWriter::EncodedSize BinaryMetafileWriter::encodeSize(Specification
     return {static_cast<std::uint64_t>(coordinate), m_vdcPrecision.integerWidth};
 }
 
-BinaryMetafileWriter::EncodedSize BinaryMetafileWriter::encodeSize(SpecificationMode mode, FixedPointReal value) const
+BinaryMetafileWriter::EncodedSize BinaryMetafileWriter::encodeSize(SpecificationMode mode, FixedPointReal value, bool allowNegative) const
 {
-    if (value.whole < 0)
+    if (!allowNegative && value.whole < 0)
         throw std::out_of_range("Size must be nonnegative");
     if (mode != SpecificationMode::Absolute)
         return {encodeFixedPoint(value), m_realWidth};
@@ -301,7 +301,7 @@ BinaryMetafileWriter::EncodedSize BinaryMetafileWriter::encodeSize(Specification
         return {encodeVdcReal(value), m_vdcPrecision.realWidth};
     if (value.fraction != 0)
         throw std::out_of_range("Absolute size requires an integer VDC operand");
-    return encodeSize(mode, static_cast<double>(value.whole));
+    return encodeSize(mode, static_cast<double>(value.whole), allowNegative);
 }
 
 void BinaryMetafileWriter::writeSizeAttribute(int elementCode, SpecificationMode mode, double value)
@@ -1090,7 +1090,7 @@ void BinaryMetafileWriter::textRepresentation(int index, int fontIndex, TextPrec
 void BinaryMetafileWriter::fillRepresentation(int index, InteriorStyle style, const ColorValue &color, int hatchIndex, int patternIndex)
 {
     const int ordinal = static_cast<int>(style);
-    if (index <= 0 || patternIndex <= 0 || hatchIndex == 0 || ordinal < 0 || ordinal > 4)
+    if (index <= 0 || patternIndex <= 0 || hatchIndex == 0 || ordinal < 0 || ordinal > maximumInteriorStyle(m_metafileVersion))
         throw std::invalid_argument("Invalid fill representation operand");
     validateColorOperand(color, m_modes.color == ColorMode::Indexed ? colorIndexLimit() : colorComponentLimit());
     const std::int64_t limit = signedIntegerLimit(m_indexPrecision);
@@ -2279,8 +2279,49 @@ void BinaryMetafileWriter::aspectSourceFlags(const std::vector<AspectSourceFlag>
     flushBuffer();
 }
 
+void BinaryMetafileWriter::interiorStyleSpecificationMode(SpecificationMode mode)
+{
+    writeSizeMode(InteriorModeId, mode);
+    m_modes.interior = mode;
+}
+
+void BinaryMetafileWriter::interpolatedInterior(InterpolationStyle style, const std::vector<BundleSize> &geometry,
+    const std::vector<RealOperand> &stages, const std::vector<ColorValue> &colors)
+{
+    const std::size_t geometrySize = interpolationGeometrySize(style);
+    if (geometrySize == 0 || geometry.size() != geometrySize || !validInterpolationGeometry(geometry)
+        || !validInterpolationStages(style, stages) || colors.size() != interpolationColorCount(style, stages.size()))
+        throw std::invalid_argument("Invalid interpolated interior operands");
+    for (const ColorValue &color : colors)
+        validateColorOperand(color, m_modes.color == ColorMode::Indexed ? colorIndexLimit() : colorComponentLimit());
+
+    if (stages.size() >= static_cast<std::uint64_t>(signedIntegerLimit(m_intPrecision)))
+        throw std::out_of_range("Interpolation stage count exceeds integer precision");
+    std::vector<EncodedSize> encodedGeometry;
+    for (const BundleSize &item : geometry)
+        encodedGeometry.push_back(std::visit([this](auto value) { return encodeSize(m_modes.interior, value, true); }, item));
+    std::vector<std::uint64_t> encodedStages;
+    for (const RealOperand &stage : stages)
+    {
+        const double *number = std::get_if<double>(&stage);
+        encodedStages.push_back(number ? encodeReal(*number) : encodeFixedPoint(std::get<FixedPointReal>(stage)));
+    }
+    startElement(5, InterpInterior);
+    writeSignedIndex(static_cast<int>(style));
+    for (const EncodedSize &value : encodedGeometry)
+        writeUnsignedInt(value.bits, value.width);
+    writeSignedInt(static_cast<int>(stages.size()));
+    for (std::uint64_t value : encodedStages)
+        writeUnsignedInt(value, m_realWidth);
+    for (const ColorValue &color : colors)
+        writeColorOperand(color);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
 void BinaryMetafileWriter::interiorStyle(InteriorStyle value)
 {
+    interiorStyleName(value, m_metafileVersion);
     startElement(5, (int) IntStyle);
 
     writeEnumeration(static_cast<int>(value));
