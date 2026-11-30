@@ -192,6 +192,9 @@ private:
         BinaryRealPrecision precision) const;
     Element clearTextOrFillBundle(int id, const std::vector<ClearToken> &parameters) const;
     Element binaryTextOrFillBundle(int id, const std::vector<std::uint8_t> &data) const;
+    LineAndEdgeTypeDefinition clearLineDefinition(const std::vector<ClearToken> &parameters) const;
+    LineAndEdgeTypeDefinition binaryLineDefinition(const std::vector<std::uint8_t> &data) const;
+    void validateLineDefinition(const LineAndEdgeTypeDefinition &definition) const;
     Element clearBundle(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const;
     Element binaryBundle(SizeAttribute attribute, const std::vector<std::uint8_t> &data) const;
     Element bundle(std::int64_t index, std::int64_t type, const AttributeSize &size, const ColorValue &color) const;
@@ -631,6 +634,8 @@ std::optional<Element> StreamReader::nextClear()
         if (id == TRep || id == FRep)
             return clearTextOrFillBundle(id, parameters);
     }
+    if (m_element->elementClass == 2 && id == LineEdgeTypeDef)
+        return clearLineDefinition(parameters);
     if (m_element->elementClass == 2 && id == DevVP)
         return clearViewport(parameters);
     if (m_element->elementClass == 2 && id == DevVPMode)
@@ -2201,6 +2206,42 @@ Element StreamReader::binaryTextOrFillBundle(int id, const std::vector<std::uint
     return result;
 }
 
+void StreamReader::validateLineDefinition(const LineAndEdgeTypeDefinition &definition) const
+{
+    if (definition.type >= 0 || isNegative(definition.repeatLength) || definition.dashes.empty()
+        || std::any_of(definition.dashes.begin(), definition.dashes.end(),
+            [](std::int64_t dash) { return dash < 0; }))
+        fail(ReadErrorKind::Malformed, "Invalid line and edge type definition");
+}
+
+LineAndEdgeTypeDefinition StreamReader::clearLineDefinition(const std::vector<ClearToken> &parameters) const
+{
+    std::size_t position = 0;
+    const std::int64_t type = clearInteger(clearOperand(parameters, position, false));
+    clearPointSeparator(parameters, position);
+    const NumericOperand length = clearSizeOperand(SizeAttribute::LineWidth, clearOperand(parameters, position, false));
+    LineAndEdgeTypeDefinition definition{type, m_picture.sizeModes[0], length, {}};
+    while (position < parameters.size())
+    {
+        clearPointSeparator(parameters, position);
+        definition.dashes.push_back(clearInteger(clearOperand(parameters, position, false)));
+    }
+    validateLineDefinition(definition);
+    return definition;
+}
+
+LineAndEdgeTypeDefinition StreamReader::binaryLineDefinition(const std::vector<std::uint8_t> &data) const
+{
+    std::size_t position = 0;
+    const std::int64_t type = binaryInteger(data, position, m_indexWidth);
+    const NumericOperand length = binarySizeOperand(SizeAttribute::LineWidth, data, position);
+    LineAndEdgeTypeDefinition definition{type, m_picture.sizeModes[0], length, {}};
+    while (position < data.size())
+        definition.dashes.push_back(binaryInteger(data, position, m_integerWidth));
+    validateLineDefinition(definition);
+    return definition;
+}
+
 Element StreamReader::clearBundle(SizeAttribute attribute, const std::vector<ClearToken> &parameters) const
 {
     std::size_t position = 0;
@@ -3364,6 +3405,8 @@ Element StreamReader::nextBinary()
         if (id == TRep || id == FRep)
             return binaryTextOrFillBundle(id, data);
     }
+    if (m_element->elementClass == 2 && id == LineEdgeTypeDef)
+        return binaryLineDefinition(data);
     if (m_element->elementClass == 2 && id == DevVP)
         return binaryViewport(data);
     if (m_element->elementClass == 2 && id == DevVPMode)

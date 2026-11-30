@@ -539,3 +539,31 @@ TEST_CASE("Stroke offsets cannot exceed one", "[scopes]")
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Line definitions preserve the active width mode and dash sequence", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary
+        ? "\x00\x62\x01p\x20\x62\x00\x00\x22\x28\xff\xf9\x00\x01\x00\x03\x00\x00"s
+        : "BEGPIC 'p'; LINEWIDTHMODE ABS; LINEEDGETYPEDEF -7 1 3 0;", 3, false);
+    readElements(*input.reader, 2);
+
+    const cgm::LineAndEdgeTypeDefinition type = std::get<cgm::LineAndEdgeTypeDefinition>(*input.reader->next());
+
+    CHECK(type.type == -7);
+    CHECK(type.mode == cgm::SpecificationMode::Absolute);
+    CHECK(std::get<std::int64_t>(type.repeatLength) == 1);
+    CHECK(type.dashes == std::vector<std::int64_t>{3, 0});
+}
+
+TEST_CASE("Line definitions reject an empty dash sequence", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeInput input(binary, binary ? "\x00\x62\x01p\x22\x26\xff\xf9\x00\x01\x00\x00"s
+        : "BEGPIC 'p'; LINEEDGETYPEDEF -7 1;", 3, false);
+    readElements(*input.reader, 1);
+
+    const cgm::ReadError error = readFailure(*input.reader);
+
+    CHECK(error.kind == cgm::ReadErrorKind::Malformed);
+}

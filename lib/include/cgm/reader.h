@@ -390,6 +390,14 @@ struct FillRepresentation
     std::int64_t patternIndex;
 };
 
+struct LineAndEdgeTypeDefinition
+{
+    std::int64_t type;
+    SpecificationMode mode;
+    NumericOperand repeatLength;
+    std::vector<std::int64_t> dashes;
+};
+
 struct LineRepresentation
 {
     std::int64_t index;
@@ -482,7 +490,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     CharacterSetIndex, TextPrecision, TextPath, CharacterExpansion, CharacterSpacing, TextAlignment,
     StrokeCap, StrokeJoin, StrokeContinuation, StrokeInitialOffset, MitreLimit,
     DeviceViewport, DeviceViewportSpecification, DeviceViewportMapping,
-    LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
+    LineAndEdgeTypeDefinition, LineRepresentation, MarkerRepresentation, EdgeRepresentation, TextRepresentation, FillRepresentation,
     SavePrimitiveContext, RestorePrimitiveContext, PickIdentifier, AuxiliaryColor, Transparency, TransparentCellColor, ClippingModeControl, SegmentTransformation, SegmentHighlighting, SegmentDisplayPriority, SegmentPickPriority,
     CopySegment, InheritanceFilter, ClipInheritance, BeginSegment, EndSegment, NamePrecision, SegmentPriorityExtent, BeginProtectionRegion, EndProtectionRegion, ProtectionRegionIndicator, BeginCompoundLine, EndCompoundLine, BeginCompoundTextPath, EndCompoundTextPath, GeneralizedTextPath,
     BeginFigure, EndFigure, NewRegion, ConnectingEdge, GeneralizedDrawingPrimitive, EscapeRecord, MetafileMessage, ApplicationData, MetafileDefaultsReplacement>;
