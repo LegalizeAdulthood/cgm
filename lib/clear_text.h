@@ -308,7 +308,7 @@ private:
     std::string formatSizeOperand(SpecificationMode mode, const BundleSize &size, bool allowNegative = false) const;
     void writeSpline(int id, const SplineCurve &curve, const std::vector<RealOperand> &weights);
     void writeSymbols(int index, const std::vector<VdcPoint> &positions, bool incremental);
-    void writeTile(int id, const TilePayload &payload, std::uint32_t precision, const BitonalTile *bitonal);
+    void writeTile(int id, const TilePayload &payload, std::int64_t precision, const BitonalTile *bitonal);
     void writeConic(int id, std::initializer_list<VdcPoint> points);
     std::string formatVdcOperandPoint(const VdcPoint &point) const;
     std::string encodeSdr(const StructuredDataRecord &record, char outerQuote, std::size_t depth) const;

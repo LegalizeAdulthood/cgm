@@ -3516,7 +3516,7 @@ void StreamReader::finishTile(TilePayload &payload, unsigned width, unsigned ali
         fail(ReadErrorKind::Malformed, "A tile requires an open tile array");
     try
     {
-        payload.cells.bitCount = validateTilePayload(payload, *m_tileArray, width, alignment);
+        payload.cells.bitCount = validateTilePayload(payload, *m_tileArray, {width, 1, UINT32_MAX}, alignment);
         payload.cells.bytes.resize(payload.cells.bitCount / 8 + (payload.cells.bitCount % 8 != 0));
     }
     catch (const std::invalid_argument &error)

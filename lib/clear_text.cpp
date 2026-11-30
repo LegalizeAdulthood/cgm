@@ -1997,15 +1997,24 @@ void ClearTextMetafileWriter::tile(const ColorTile &tile)
     writeTile(TileId, tile.payload, tile.localColorPrecision, nullptr);
 }
 
-void ClearTextMetafileWriter::writeTile(int id, const TilePayload &payload, std::uint32_t precision, const BitonalTile *bitonal)
+void ClearTextMetafileWriter::writeTile(int id, const TilePayload &payload, std::int64_t precision, const BitonalTile *bitonal)
 {
     if (!m_tileArray || m_tilesRemaining == 0)
         throw std::logic_error("Tile requires an open array with unused positions");
     const int method = static_cast<int>(payload.compression);
-    const int width = bitonal ? 1 : componentBitWidth(rasterColorLimit(precision));
-    const unsigned components = bitonal || m_modes.color == ColorMode::Indexed
-        ? 1 : static_cast<unsigned>(directColorComponentCount(m_colorModel));
-    validateTilePayload(payload, *m_tileArray, components * static_cast<unsigned>(width), 1);
+    if (precision < 0 || precision > UINT32_MAX)
+        throw std::out_of_range("Tile colour precision exceeds the clear-text range");
+    const std::uint32_t encodedPrecision = static_cast<std::uint32_t>(precision);
+    TileColorFormat format{1, 1, 1};
+    if (!bitonal)
+    {
+        const bool indexed = m_modes.color == ColorMode::Indexed;
+        const std::uint32_t limit = rasterColorLimit(encodedPrecision);
+        format = {static_cast<unsigned>(componentBitWidth(limit)),
+            indexed ? 1u : static_cast<unsigned>(directColorComponentCount(m_colorModel)),
+            indexed ? std::min(limit, m_maximumColorIndex.value_or(limit)) : limit};
+    }
+    validateTilePayload(payload, *m_tileArray, format, 1);
     if (bitonal)
     {
         const std::uint32_t limit = m_modes.color == ColorMode::Indexed ? m_colorIndexLimit : m_colorComponentLimit;
@@ -2023,7 +2032,7 @@ void ClearTextMetafileWriter::writeTile(int id, const TilePayload &payload, std:
         writeColorOperand(bitonal->foreground);
     }
     else
-        writeUnsignedColorValue(precision);
+        writeUnsignedColorValue(encodedPrecision);
     writeQuotedString(parameters);
     constexpr char digits[] = "0123456789ABCDEF";
     const std::size_t count = payload.cells.bitCount / 4 + (payload.cells.bitCount % 4 != 0);

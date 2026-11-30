@@ -225,8 +225,20 @@ bool validInterpolationGeometry(const std::vector<std::variant<Operands...>> &ge
 bool positiveVdc(const cgm::NumericOperand &operand);
 cgm::VdcPoint vdcPair(const cgm::NumericOperand &first, const cgm::NumericOperand &second);
 bool validSymbolOrientation(const cgm::VdcPoint &up, const cgm::VdcPoint &base);
+struct TileColorFormat
+{
+    unsigned componentWidth;
+    unsigned components;
+    std::uint32_t maximumValue;
+};
+
+constexpr bool isRegisteredTileCompression(cgm::TileCompression compression)
+{
+    return static_cast<int>(compression) > static_cast<int>(cgm::TileCompression::RunLength);
+}
+
 std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::TileArrayDefinition &array,
-    unsigned colorBits, unsigned alignment);
+    const TileColorFormat &format, unsigned alignment);
 int componentBitWidth(std::uint32_t limit);
 constexpr int ApplicationAttributeId = 1;
 constexpr unsigned char iso2022Escape = 0x1b;

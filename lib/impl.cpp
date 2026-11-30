@@ -603,6 +603,21 @@ static bool zeroTileBits(const cgm::TileBitstream &bits, std::size_t start, std:
     return true;
 }
 
+static std::uint64_t readTileBits(const cgm::TileBitstream &bits, std::size_t &position, unsigned width)
+{
+    std::uint64_t value = 0;
+    for (unsigned bit = 0; bit < width; ++bit)
+        value = (value << 1) | static_cast<std::uint64_t>(tileBit(bits, position++));
+    return value;
+}
+
+static void validateTileColor(const cgm::TileBitstream &bits, std::size_t position, const TileColorFormat &format)
+{
+    for (unsigned component = 0; component < format.components; ++component)
+        if (readTileBits(bits, position, format.componentWidth) > format.maximumValue)
+            throw std::invalid_argument("Packed tile colour exceeds its component or index limit");
+}
+
 static int tileRunPrecision(const cgm::StructuredDataRecord &parameters)
 {
     if (parameters.members.size() == 1)
@@ -616,7 +631,7 @@ static int tileRunPrecision(const cgm::StructuredDataRecord &parameters)
 }
 
 std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::TileArrayDefinition &array,
-    unsigned colorBits, unsigned alignment)
+    const TileColorFormat &format, unsigned alignment)
 {
     using cgm::TileCompression;
     const cgm::TileBitstream &bits = payload.cells;
@@ -638,6 +653,9 @@ std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::Tile
     if (payload.compression != TileCompression::Bitmap && payload.compression != TileCompression::RunLength)
         return bits.bitCount;
 
+    const unsigned colorBits = format.componentWidth * format.components;
+    const bool checkColor = format.maximumValue != UINT32_MAX
+        && format.maximumValue < (std::uint64_t{1} << format.componentWidth) - 1;
     const std::uint64_t columns = static_cast<std::uint64_t>(array.path.cellsPerTile);
     const std::uint64_t rows = static_cast<std::uint64_t>(array.line.cellsPerTile);
     const std::uint64_t multiple = static_cast<std::uint64_t>(payload.rowPadding);
@@ -649,11 +667,17 @@ std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::Tile
         if (cellCount > bits.bitCount / colorBits)
             throw std::invalid_argument("Truncated bitmap tile");
         logical = static_cast<std::size_t>(cellCount * colorBits);
-        if (rowWidth != columns)
+        if (checkColor || rowWidth != columns)
             for (std::uint64_t row = 0; row < rows; ++row)
-                if (!zeroTileBits(bits, static_cast<std::size_t>((row * rowWidth + columns) * colorBits),
-                    static_cast<std::size_t>((row + 1) * rowWidth * colorBits)))
+            {
+                const std::size_t start = static_cast<std::size_t>(row * rowWidth * colorBits);
+                const std::size_t end = static_cast<std::size_t>((row * rowWidth + columns) * colorBits);
+                if (checkColor)
+                    for (std::size_t position = start; position < end; position += colorBits)
+                        validateTileColor(bits, position, format);
+                if (!zeroTileBits(bits, end, static_cast<std::size_t>((row + 1) * rowWidth * colorBits)))
                     throw std::invalid_argument("Tile row padding must be zero");
+            }
     }
     else
     {
@@ -663,13 +687,13 @@ std::size_t validateTilePayload(const cgm::TilePayload &payload, const cgm::Tile
         {
             if (bits.bitCount - logical < precision + colorBits)
                 throw std::invalid_argument("Truncated tile run");
-            std::uint64_t length = 0;
-            for (unsigned bit = 0; bit < precision; ++bit)
-                length = (length << 1) | static_cast<std::uint64_t>(tileBit(bits, logical++));
+            const std::uint64_t length = readTileBits(bits, logical, precision);
             if (length == 0 || length > cellCount - cells)
                 throw std::invalid_argument("Tile run exceeds the array dimensions");
-            const bool zero = zeroTileBits(bits, logical, logical + colorBits);
-            if (rowWidth != columns && !zero && length > columns - std::min(columns, cells % rowWidth))
+            if (checkColor)
+                validateTileColor(bits, logical, format);
+            if (rowWidth != columns && length > columns - std::min(columns, cells % rowWidth)
+                && !zeroTileBits(bits, logical, logical + colorBits))
                 throw std::invalid_argument("Tile run contains nonzero row padding");
             logical += colorBits;
             cells += length;

@@ -1,5 +1,6 @@
 #include "WriterFixture.h"
 #include "AnnexFixture.h"
+#include "TileFixture.h"
 
 #include <catch2/catch.hpp>
 
@@ -967,4 +968,78 @@ TEST_CASE("COPY SEGMENT accepts names visible to the application's inherited con
     const cgm::SegmentTransform identity{{1.0, 0.0, 0.0, 1.0}, cgm::Point<std::int64_t>{0, 0}};
 
     CHECK_NOTHROW(out.writer->copySegment(4, identity, false));
+}
+
+namespace
+{
+struct SingleTileOutput : ScopeOutput
+{
+    explicit SingleTileOutput(bool binary) : ScopeOutput(binary, 3) {}
+
+    void beginTile(cgm::ColorMode mode)
+    {
+        writer->beginPicture("p");
+        writer->colorSelectionMode(mode);
+        writer->beginPictureBody();
+        writer->beginTileArray(cgm_test::singleCellTileArray());
+        stream.str("");
+    }
+};
+
+}
+
+TEST_CASE("Packed tile writes reject indexes above the maximum palette index", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool runs = GENERATE(false, true);
+    SingleTileOutput out(binary);
+    out.writer->maximumColorIndex(2);
+    out.beginTile(cgm::ColorMode::Indexed);
+    const cgm::TileBitstream bits = runs ? cgm::TileBitstream{{0x98}, 5} : cgm::TileBitstream{{0x30}, 4};
+    const cgm::ColorTile tile{cgm_test::singleCellTilePayload(runs, bits), binary ? 4u : 15u};
+
+    CHECK_THROWS_AS(out.writer->tile(tile), std::invalid_argument);
+
+    CHECK(out.stream.str().empty());
+}
+
+TEST_CASE("Packed clear-text tile writes reject components above the local limit", "[scopes]")
+{
+    const bool runs = GENERATE(false, true);
+    SingleTileOutput out(false);
+    out.beginTile(cgm::ColorMode::Direct);
+    const cgm::TileBitstream bits = runs ? cgm::TileBitstream{{0x9c, 0x80}, 10}
+        : cgm::TileBitstream{{0x39, 0x00}, 9};
+    const cgm::ColorTile tile{cgm_test::singleCellTilePayload(runs, bits), 5};
+
+    CHECK_THROWS_AS(out.writer->tile(tile), std::invalid_argument);
+
+    CHECK(out.stream.str().empty());
+}
+
+TEST_CASE("Packed tile writes accept a colour index at the palette limit", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    const bool runs = GENERATE(false, true);
+    SingleTileOutput out(binary);
+    out.writer->maximumColorIndex(2);
+    out.beginTile(cgm::ColorMode::Indexed);
+    const cgm::TileBitstream bits = runs ? cgm::TileBitstream{{0x90}, 5} : cgm::TileBitstream{{0x20}, 4};
+    const cgm::ColorTile tile{cgm_test::singleCellTilePayload(runs, bits), binary ? 4u : 15u};
+
+    CHECK_NOTHROW(out.writer->tile(tile));
+}
+
+TEST_CASE("Registered binary tiles preserve the supplied signed precision operand", "[scopes]")
+{
+    const int precision = GENERATE(3, -3);
+    SingleTileOutput out(true);
+    out.beginTile(cgm::ColorMode::Indexed);
+    cgm::ColorTile tile{{static_cast<cgm::TileCompression>(7), 0, {}, {{0xde, 0xad}, 16}}, 0};
+    tile.localColorPrecision = precision;
+
+    out.writer->tile(tile);
+
+    CHECK(out.stream.str() == (precision > 0 ? "\x43\xa9\x00\x07\x00\x00\x00\x03\x00\xde\xad\x00"s
+        : "\x43\xa9\x00\x07\x00\x00\xff\xfd\x00\xde\xad\x00"s));
 }

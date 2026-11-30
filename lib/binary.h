@@ -336,7 +336,7 @@ private:
     void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
     void writeStrokeReal(int elementClass, int id, const RealOperand &value);
     void writeSpline(int id, const SplineCurve &curve, const std::vector<RealOperand> &weights);
-    void writeTile(int id, const TilePayload &payload, std::uint32_t precision, const BitonalTile *bitonal);
+    void writeTile(int id, const TilePayload &payload, std::int64_t precision, const BitonalTile *bitonal);
     void writeConic(int id, std::initializer_list<VdcPoint> points);
     Point<std::uint64_t> encodeVdcOperandPoint(const VdcPoint &point) const;
     std::string encodeSdr(const StructuredDataRecord &record, std::size_t depth) const;

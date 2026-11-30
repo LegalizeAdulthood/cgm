@@ -2240,17 +2240,26 @@ void BinaryMetafileWriter::tile(const ColorTile &tile)
     writeTile(TileId, tile.payload, tile.localColorPrecision, nullptr);
 }
 
-void BinaryMetafileWriter::writeTile(int id, const TilePayload &payload, std::uint32_t precision, const BitonalTile *bitonal)
+void BinaryMetafileWriter::writeTile(int id, const TilePayload &payload, std::int64_t precision, const BitonalTile *bitonal)
 {
     if (!m_tileArray || m_tilesRemaining == 0)
         throw std::logic_error("Tile requires an open array with unused positions");
     const int method = static_cast<int>(payload.compression);
-    if (method >= signedIntegerLimit(m_indexPrecision) || payload.rowPadding >= signedIntegerLimit(m_intPrecision))
+    const std::int64_t integerLimit = signedIntegerLimit(m_intPrecision);
+    if (method >= signedIntegerLimit(m_indexPrecision) || payload.rowPadding >= integerLimit
+        || precision < -integerLimit || precision >= integerLimit)
         throw std::out_of_range("Tile metadata exceeds binary precision");
-    const int width = bitonal ? 1 : rasterWidth(precision);
-    const unsigned components = bitonal || m_modes.color == ColorMode::Indexed
-        ? 1 : static_cast<unsigned>(directColorComponentCount(m_colorModel));
-    validateTilePayload(payload, *m_tileArray, components * static_cast<unsigned>(width), 1);
+    TileColorFormat format{1, 1, 1};
+    if (!bitonal && !isRegisteredTileCompression(payload.compression))
+    {
+        if (precision < 0)
+            throw std::invalid_argument("Negative tile colour precision");
+        const bool indexed = m_modes.color == ColorMode::Indexed;
+        format = {static_cast<unsigned>(rasterWidth(static_cast<std::uint32_t>(precision))),
+            indexed ? 1u : static_cast<unsigned>(directColorComponentCount(m_colorModel)),
+            indexed ? m_maximumColorIndex.value_or(UINT32_MAX) : UINT32_MAX};
+    }
+    validateTilePayload(payload, *m_tileArray, format, 1);
     if (bitonal)
     {
         const std::uint32_t limit = m_modes.color == ColorMode::Indexed ? colorIndexLimit() : colorComponentLimit();

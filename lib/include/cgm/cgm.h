@@ -483,8 +483,9 @@ struct BitonalTile
 struct ColorTile
 {
     TilePayload payload;
-    // Binary uses a bit width. Clear text uses the maximum component value.
-    std::uint32_t localColorPrecision;
+    // Standard methods use a binary bit width or a clear-text maximum
+    // component value. Registered binary methods use their signed operand.
+    std::int64_t localColorPrecision;
 };
 
 enum class ApplicationInheritance { StateList, ApplicationStructure };
