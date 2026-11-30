@@ -286,6 +286,7 @@ struct ParabolicArc
 
 struct NonUniformBSpline { SplineCurve curve; };
 struct NonUniformRationalBSpline { SplineCurve curve; std::vector<RealOperand> weights; };
+struct PolySymbol { std::int64_t index; VdcPointList positions; };
 struct PolyBezier { BezierContinuity continuity; VdcPointList points; };
 
 struct EllipticalArc
@@ -555,7 +556,7 @@ using Element = std::variant<BeginMetafile, NoOp, EndMetafile, MetafileVersion, 
     MetafileElementList, BeginPicture, BeginPictureBody, EndPicture, IntegerPrecision, IndexPrecision,
     GeneralRealPrecision, VdcType, VdcIntegerPrecision, IntegerPolyline, VdcRealPrecision, RealPolyline,
     Polymarker, Polygon, DisjointPolyline, PolygonSet, Rectangle, Circle, Ellipse,
-    CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, HyperbolicArc, ParabolicArc, NonUniformBSpline, NonUniformRationalBSpline, PolyBezier, VdcExtent, MaximumVdcExtent, PictureDirectory, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
+    CircularArcThreePoint, CircularArcCenter, CircularArcCenterReversed, EllipticalArc, HyperbolicArc, ParabolicArc, NonUniformBSpline, NonUniformRationalBSpline, PolyBezier, PolySymbol, VdcExtent, MaximumVdcExtent, PictureDirectory, ClipRectangle, ClipIndicator, PictureScaling, SizeSpecification, AttributeSize, TextElement, RestrictedText, AppendText, CharacterHeight, CharacterOrientation,
     ColorPrecision, ColorIndexPrecision, MaximumColorIndex, ColorValueExtent, ColorScaleOffsetExtent, ColorModel, ColorCalibration, ColorMode, BackgroundColor, ColorAttribute, ColorTable, CellArray, PatternTable, FillReferencePoint, PatternSize, BundleIndex, TypeAttribute, EdgeVisibility, InteriorStyle, HatchIndexAttribute, PatternIndexAttribute,
     AspectSourceFlags, FontListDescriptor, FontProperties, GlyphMapping, SymbolLibraries,
     SymbolLibraryIndex, SymbolColor, SymbolSize, SymbolOrientation, CharacterSetList, CharCodeAnnouncer, TextFontIndex,

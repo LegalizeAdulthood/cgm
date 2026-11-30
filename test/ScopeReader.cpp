@@ -928,3 +928,20 @@ TEST_CASE("Symbol orientation rejects collinear vectors", "[scopes]")
 
     CHECK(error.kind == cgm::ReadErrorKind::Malformed);
 }
+
+TEST_CASE("Symbol positions are decoded without resolving their content", "[scopes]")
+{
+    const int encoding = GENERATE(0, 1, 2);
+    ScopeInput input(encoding == 0, encoding == 0
+        ? "\x43\x6a\x00\x07\x00\x03\x00\x04\x00\x05\x00\x06"s
+        : encoding == 1 ? "SYMBOL 7 3,4 5,6;" : "INCRSYMBOL 7 3,4 2,2;", 3);
+
+    const cgm::PolySymbol symbol = std::get<cgm::PolySymbol>(*input.reader->next());
+
+    CHECK(symbol.index == 7);
+    const std::vector<cgm::Point<std::int64_t>> &positions =
+        std::get<std::vector<cgm::Point<std::int64_t>>>(symbol.positions);
+    REQUIRE(positions.size() == 2);
+    CHECK(positions[1].x == 5);
+    CHECK(positions[1].y == 6);
+}

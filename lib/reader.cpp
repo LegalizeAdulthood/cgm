@@ -877,6 +877,13 @@ std::optional<Element> StreamReader::nextClear()
         return clearTextPiece(parameters, 0);
     if (m_element->elementClass == 4 && id == C_Rectangle)
         return Rectangle{rectangle(clearPointList(parameters, 2))};
+    if (m_element->elementClass == 4 && id == PolySymbolId)
+    {
+        std::size_t position = 0;
+        const std::int64_t index = attributeIndex(clearInteger(clearOperand(parameters, position, false)), true);
+        clearPointSeparator(parameters, position);
+        return PolySymbol{index, clearPointList(parameters, 1, incremental, position, parameters.size())};
+    }
     if (m_element->elementClass == 4 && (id == NubId || id == NurbId))
         return clearSpline(id, parameters);
     if (m_element->elementClass == 4 && id == PolyBezierId)
@@ -3038,7 +3045,7 @@ std::optional<ElementId> clearTextElementListId(std::string_view name)
     if (name == "INCRPOLYGONSET")
         return ElementId{4, Poly_Set};
     if (name == "INCRSYMBOL")
-        return ElementId{4, 27};
+        return ElementId{4, PolySymbolId};
     return clearTextElementId(name);
 }
 
@@ -4610,6 +4617,12 @@ Element StreamReader::nextBinary()
         return binaryTextPiece(data, 0);
     if (m_element->elementClass == 4 && id == C_Rectangle)
         return Rectangle{rectangle(binaryPointList(data, 2))};
+    if (m_element->elementClass == 4 && id == PolySymbolId)
+    {
+        std::size_t position = 0;
+        const std::int64_t index = attributeIndex(binaryInteger(data, position, m_indexWidth), true);
+        return PolySymbol{index, binaryPointList(data, 1, position, data.size())};
+    }
     if (m_element->elementClass == 4 && (id == NubId || id == NurbId))
         return binarySpline(id, data);
     if (m_element->elementClass == 4 && id == PolyBezierId)
