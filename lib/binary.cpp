@@ -1939,6 +1939,75 @@ void BinaryMetafileWriter::lineType(int value)
     flushBuffer();
 }
 
+void BinaryMetafileWriter::writeStrokeIndexes(int id, int first, std::optional<int> second)
+{
+    if (first <= 0 || (second && *second <= 0))
+        throw std::invalid_argument("Stroke indexes must be positive");
+    startElement(5, id);
+    writeSignedIndex(first);
+    if (second)
+        writeSignedIndex(*second);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::writeStrokeReal(int elementClass, int id, const RealOperand &value)
+{
+    if (!validStrokeReal(id, value))
+        throw std::invalid_argument("Stroke real operand is out of range");
+    const double *number = std::get_if<double>(&value);
+    const std::uint64_t operand = number ? encodeReal(*number) : encodeFixedPoint(std::get<FixedPointReal>(value));
+    startElement(elementClass, id);
+    writeUnsignedInt(operand, m_realWidth);
+    flushElement(Flush::Final);
+    flushBuffer();
+}
+
+void BinaryMetafileWriter::lineCap(int cap, int dashCap)
+{
+    writeStrokeIndexes(LCap, cap, dashCap);
+}
+
+void BinaryMetafileWriter::lineJoin(int join)
+{
+    writeStrokeIndexes(LJoin, join);
+}
+
+void BinaryMetafileWriter::lineTypeContinuation(int mode)
+{
+    writeStrokeIndexes(LTypeCont, mode);
+}
+
+void BinaryMetafileWriter::edgeCap(int cap, int dashCap)
+{
+    writeStrokeIndexes(ECap, cap, dashCap);
+}
+
+void BinaryMetafileWriter::edgeJoin(int join)
+{
+    writeStrokeIndexes(EJoin, join);
+}
+
+void BinaryMetafileWriter::edgeTypeContinuation(int mode)
+{
+    writeStrokeIndexes(ETypeCont, mode);
+}
+
+void BinaryMetafileWriter::lineTypeInitialOffset(const RealOperand &value)
+{
+    writeStrokeReal(5, LTypeOffset, value);
+}
+
+void BinaryMetafileWriter::edgeTypeInitialOffset(const RealOperand &value)
+{
+    writeStrokeReal(5, ETypeOffset, value);
+}
+
+void BinaryMetafileWriter::mitreLimit(const RealOperand &value)
+{
+    writeStrokeReal(3, MitreLimitId, value);
+}
+
 void BinaryMetafileWriter::lineWidth(float value)
 {
     lineWidth(FloatingPointReal{value});

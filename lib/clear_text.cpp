@@ -58,9 +58,9 @@ void ClearTextMetafileWriter::appendBufferByte(char value)
     m_output[m_outputIndex++] = value;
 }
 
-void ClearTextMetafileWriter::writeString(const char *text)
+void ClearTextMetafileWriter::writeString(std::string_view text)
 {
-    if (m_outputIndex != 0 && m_outputIndex + strlen(text) >= cgmt_recl)
+    if (m_outputIndex != 0 && m_outputIndex + text.size() >= cgmt_recl)
     {
         finishLine();
         for (int column = 0; column < 3; ++column)
@@ -69,10 +69,8 @@ void ClearTextMetafileWriter::writeString(const char *text)
         }
     }
 
-    for (; *text; ++text)
-    {
-        appendBufferByte(*text);
-    }
+    for (char value : text)
+        appendBufferByte(value);
 }
 
 void ClearTextMetafileWriter::startElement(int elemClass, int elemCode)
@@ -1697,6 +1695,73 @@ void ClearTextMetafileWriter::lineType(int value)
     writeSignedInt((int) value);
 
     flushElement();
+}
+
+void ClearTextMetafileWriter::writeStrokeIndexes(int id, int first, std::optional<int> second)
+{
+    if (first <= 0 || (second && *second <= 0))
+        throw std::invalid_argument("Stroke indexes must be positive");
+    startElement(5, id);
+    writeSignedInt(first);
+    if (second)
+        writeSignedInt(*second);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::writeStrokeReal(int elementClass, int id, const RealOperand &value)
+{
+    if (!validStrokeReal(id, value))
+        throw std::invalid_argument("Stroke real operand is out of range");
+    const double *number = std::get_if<double>(&value);
+    const std::string operand = number ? formatReal(*number) : " " + formatFixedPoint(std::get<FixedPointReal>(value));
+    startElement(elementClass, id);
+    writeString(operand);
+    flushElement();
+}
+
+void ClearTextMetafileWriter::lineCap(int cap, int dashCap)
+{
+    writeStrokeIndexes(LCap, cap, dashCap);
+}
+
+void ClearTextMetafileWriter::lineJoin(int join)
+{
+    writeStrokeIndexes(LJoin, join);
+}
+
+void ClearTextMetafileWriter::lineTypeContinuation(int mode)
+{
+    writeStrokeIndexes(LTypeCont, mode);
+}
+
+void ClearTextMetafileWriter::edgeCap(int cap, int dashCap)
+{
+    writeStrokeIndexes(ECap, cap, dashCap);
+}
+
+void ClearTextMetafileWriter::edgeJoin(int join)
+{
+    writeStrokeIndexes(EJoin, join);
+}
+
+void ClearTextMetafileWriter::edgeTypeContinuation(int mode)
+{
+    writeStrokeIndexes(ETypeCont, mode);
+}
+
+void ClearTextMetafileWriter::lineTypeInitialOffset(const RealOperand &value)
+{
+    writeStrokeReal(5, LTypeOffset, value);
+}
+
+void ClearTextMetafileWriter::edgeTypeInitialOffset(const RealOperand &value)
+{
+    writeStrokeReal(5, ETypeOffset, value);
+}
+
+void ClearTextMetafileWriter::mitreLimit(const RealOperand &value)
+{
+    writeStrokeReal(3, MitreLimitId, value);
 }
 
 void ClearTextMetafileWriter::lineWidth(float value)

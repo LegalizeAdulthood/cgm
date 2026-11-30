@@ -85,7 +85,7 @@ enum cgm_class_2 {
 /* class 3, control elements */
 
 enum cgm_class_3 {
-    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion, SavePrimCtx, RestorePrimCtx, ProtRegion = 17, GenTextMode, TranspCellColor = 20 };
+    vdcIntPrec = 1, vdcRPrec, AuxCol, Transp, ClipRect, ClipIndic, LineClipMode, MarkerClipMode, EdgeClipMode, NewRegion, SavePrimCtx, RestorePrimCtx, ProtRegion = 17, GenTextMode, MitreLimitId, TranspCellColor };
 
 
 /* class 4, graphical primitives */
@@ -104,7 +104,8 @@ enum cgm_class_5 {
     TBIndex, TFIndex, TPrec, CExpFac,  CSpace, TColour, CHeight,  COrient,  
     TPath, TAlign, CSetIndex, AltCSetIndex, FillBIndex, IntStyle, FillColour,
     HatchIndex,  PatIndex, EdBIndex, EType, EdWidth, EdColour, EdVis, FillRef,
-    PatTab,  PatSize, ColTab,  AspsFlags, PickId };
+    PatTab,  PatSize, ColTab,  AspsFlags, PickId, LCap, LJoin, LTypeCont, LTypeOffset,
+    TextScore, RestrictedTextTypeId, InterpInterior, ECap, EJoin, ETypeCont, ETypeOffset };
 
 
 /* class 6, escape element */
@@ -186,6 +187,8 @@ enum class PrimitiveScope { None, Figure, ProtectionRegion, CompoundLine, Compou
 bool isPrimitiveScopeDelimiter(int id);
 bool allowsPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
 PrimitiveScope nextPrimitiveScope(PrimitiveScope scope, int elementClass, int id);
+bool isAdvancedStrokeAttribute(int id);
+bool validStrokeReal(int id, const cgm::RealOperand &value);
 int scopeElementVersion(int elementClass, int id);
 enum SegmentElement { CopySeg = 1, InhFilter, ClipInh, SegTran, SegHigl, SegDispPri, SegPickPri };
 const char *inheritanceSelectorName(cgm::InheritanceSelector selector);

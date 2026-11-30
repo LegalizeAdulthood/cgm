@@ -351,3 +351,27 @@ TEST_CASE("A context saved outside a segment is unavailable inside it", "[scopes
 
     CHECK(out.stream.str() == prefix);
 }
+
+TEST_CASE("Line caps retain both index operands", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary, 3);
+    out.beginPicture();
+    out.stream.str("");
+
+    out.writer->lineCap(3, 2);
+
+    CHECK(out.stream.str() == (binary ? "\x54\xa4\x00\x03\x00\x02"s : "LineCap 3 2;\n"));
+}
+
+TEST_CASE("An advanced line attribute requires version three", "[scopes]")
+{
+    const bool binary = GENERATE(false, true);
+    ScopeOutput out(binary);
+    out.beginPicture();
+    const std::string prefix = out.stream.str();
+
+    CHECK_THROWS_AS(out.writer->edgeJoin(2), std::logic_error);
+
+    CHECK(out.stream.str() == prefix);
+}

@@ -165,6 +165,15 @@ public:
         const ColorRowGrid &grid) override;
     void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) override;
     void lineType(int value) override;
+    void lineCap(int cap, int dashCap) override;
+    void lineJoin(int join) override;
+    void lineTypeContinuation(int mode) override;
+    void edgeCap(int cap, int dashCap) override;
+    void edgeJoin(int join) override;
+    void edgeTypeContinuation(int mode) override;
+    void lineTypeInitialOffset(const RealOperand &value) override;
+    void edgeTypeInitialOffset(const RealOperand &value) override;
+    void mitreLimit(const RealOperand &value) override;
     void lineWidth(float value) override;
     void edgeWidth(float value) override;
     void lineColor(int value) override;
@@ -240,7 +249,7 @@ private:
 
     void finishLine();
     void appendBufferByte(char value);
-    void writeString(const char *text);
+    void writeString(std::string_view text);
     void startElement(int elemClass, int elemCode);
     void flushElement();
     void writeQuotedString(std::string_view value);
@@ -252,6 +261,8 @@ private:
     int m_nameMaximum = 32767;
     void writeSegmentMatrix(int elementCode, int name, const SegmentTransform &transform,
         std::optional<bool> applySegmentTransform);
+    void writeStrokeIndexes(int id, int first, std::optional<int> second = std::nullopt);
+    void writeStrokeReal(int elementClass, int id, const RealOperand &value);
     void writeClippingMode(int elementCode, ClippingMode mode);
     void writeName(int name);
     void writeIntPoint(int x, int y);

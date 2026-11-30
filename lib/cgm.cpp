@@ -122,6 +122,51 @@ void MetafileWriter::edgeWidthSpecificationMode(SpecificationMode mode)
     throw std::logic_error("Edge width specification is unsupported by this writer");
 }
 
+void MetafileWriter::lineCap(int cap, int dashCap)
+{
+    throw std::logic_error("lineCap is not supported");
+}
+
+void MetafileWriter::lineJoin(int join)
+{
+    throw std::logic_error("lineJoin is not supported");
+}
+
+void MetafileWriter::lineTypeContinuation(int mode)
+{
+    throw std::logic_error("lineTypeContinuation is not supported");
+}
+
+void MetafileWriter::edgeCap(int cap, int dashCap)
+{
+    throw std::logic_error("edgeCap is not supported");
+}
+
+void MetafileWriter::edgeJoin(int join)
+{
+    throw std::logic_error("edgeJoin is not supported");
+}
+
+void MetafileWriter::edgeTypeContinuation(int mode)
+{
+    throw std::logic_error("edgeTypeContinuation is not supported");
+}
+
+void MetafileWriter::lineTypeInitialOffset(const RealOperand &value)
+{
+    throw std::logic_error("lineTypeInitialOffset is not supported");
+}
+
+void MetafileWriter::edgeTypeInitialOffset(const RealOperand &value)
+{
+    throw std::logic_error("edgeTypeInitialOffset is not supported");
+}
+
+void MetafileWriter::mitreLimit(const RealOperand &value)
+{
+    throw std::logic_error("mitreLimit is not supported");
+}
+
 void MetafileWriter::edgeWidth(float value)
 {
     throw std::logic_error("Edge width is unsupported by this writer");

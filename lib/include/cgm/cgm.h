@@ -489,6 +489,15 @@ public:
     virtual void cellArrayRowsReal(const RealVdcPoint &p, const RealVdcPoint &q, const RealVdcPoint &r,
         const ColorRowGrid &grid);
     virtual void cellArray(Point<int> c1, Point<int> c2, Point<int> c3, int colorPrecision, int nx, int ny, const int *colors) = 0;
+    virtual void lineCap(int cap, int dashCap);
+    virtual void lineJoin(int join);
+    virtual void lineTypeContinuation(int mode);
+    virtual void edgeCap(int cap, int dashCap);
+    virtual void edgeJoin(int join);
+    virtual void edgeTypeContinuation(int mode);
+    virtual void lineTypeInitialOffset(const RealOperand &value);
+    virtual void edgeTypeInitialOffset(const RealOperand &value);
+    virtual void mitreLimit(const RealOperand &value);
     virtual void lineType(int value) = 0;
     virtual void lineWidth(float value) = 0;
     virtual void edgeWidth(float value);
