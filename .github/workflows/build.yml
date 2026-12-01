@@ -1,0 +1,33 @@
+name: Build
+
+on:
+  push:
+    branches: [master, develop]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out source and vcpkg
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          # The Catch2 override uses a historical vcpkg port tree.
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+
+      - name: Set up vcpkg package cache
+        uses: LegalizeAdulthood/vcpkg-github-cache@6d1a67d46e53cb0f154eced79e4d9f7ec69c0586 # v1.6.0
+        with:
+          token: ${{ github.token }}
+          vcpkg-root: vcpkg
+          access: ${{ github.event_name == 'pull_request' && 'read' || 'readwrite' }}
+
+      - name: Configure, build, and test
+        run: cmake --workflow --preset default
