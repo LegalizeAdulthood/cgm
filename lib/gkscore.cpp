@@ -50,16 +50,13 @@ void gks_perror(const char *format, ...)
 {
     va_list ap;
 
-    if (gks_a_error_file == NULL)
-        gks_a_error_file = stderr;
-
-    fprintf(gks_a_error_file, "GKS: ");
+    fputs("GKS: ", stderr);
 
     va_start(ap, format);
-    vfprintf(gks_a_error_file, format, ap);
+    vfprintf(stderr, format, ap);
     va_end(ap);
 
-    fprintf(gks_a_error_file, "\n");
+    fputc('\n', stderr);
 }
 #endif
 
