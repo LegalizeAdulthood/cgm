@@ -36,5 +36,9 @@ add_executable(test-cgm
     )
 target_link_libraries(test-cgm PUBLIC cgm Catch2::Catch2)
 
+if(MSVC)
+    target_compile_options(test-cgm PRIVATE /bigobj)
+endif()
+
 catch_discover_tests(test-cgm)
 add_custom_command(TARGET test-cgm POST_BUILD COMMAND test-cgm)
