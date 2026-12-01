@@ -30,4 +30,14 @@ jobs:
           access: ${{ github.event_name == 'pull_request' && 'read' || 'readwrite' }}
 
       - name: Configure, build, and test
-        run: cmake --workflow --preset default
+        shell: pwsh
+        run: |
+          cmake --workflow --preset default 2>&1 | Tee-Object -FilePath build.log
+          exit $LASTEXITCODE
+
+      - name: Analyze vcpkg package cache
+        if: always()
+        uses: LegalizeAdulthood/vcpkg-github-cache/analyze@6d1a67d46e53cb0f154eced79e4d9f7ec69c0586 # v1.6.0
+        with:
+          token: ${{ github.token }}
+          build-log: build.log
